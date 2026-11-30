@@ -192,6 +192,18 @@ docs-serve: docs-sync
     @echo "Open http://localhost:4321/{{ slug }}/"
     ASTRO_TELEMETRY_DISABLED=1 pnpm -C docs-site run dev
 {%- endif %}
+{%- if docs_site %}
+
+{% if docs_starlight -%}
+# The base path the pages' links carry comes from docs-site/astro.config.mjs, as check.mjs reads it.
+{%- else -%}
+# Zensical links pages to their assets with relative paths, so the check needs no base path.
+{%- endif %}
+
+# Fail when a page in _docs/ is over its first-visit weight budget, set in .github/scripts/page-weight.mjs. Run after `just docs`.
+docs-page-weight:
+    node .github/scripts/page-weight.mjs _docs{% if docs_starlight %} "$(node --input-type=module -e 'console.log((await import("./docs-site/astro.config.mjs")).default.base ?? "")')"{% endif %}
+{%- endif %}
 {% if citable %}
 # The writer exits 1 whenever it changes a file, so the check that follows decides
 # the result.
