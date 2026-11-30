@@ -14,6 +14,7 @@ changes are marked **Breaking**.
 
 - With the `mutation` extra, `mutation.yml` also runs on a ready pull request that changes a library stack's source (the Python package, `src/` of a TypeScript or Rust library, or the Go module's `.go` files), as one advisory `<stack>-diff` job per library stack: `just py-mutation-diff`, `ts-mutation-diff`, `rs-mutation-diff` or `go-mutation-diff` against the pull request's base branch. The jobs are not required checks and show new survivors without blocking a merge; the weekly full run is unchanged and stays the gate. Run `copier update`; nothing else to do.
 - `just ts-mutation-diff` runs Stryker on the `src/` files the branch changed since it split off `origin/main`, for a TypeScript library with the `mutation` extra. Stryker has no diff mode, so a changed file is mutated whole.
+- A docs site fails CI when a built page's first visit, gzipped, weighs over the same 200 kB budget a site has, set in `.github/scripts/page-weight.mjs`. `docs.yml` runs `just docs-page-weight` after the build, for Zensical and Starlight alike. See [Documentation site](docs/usage.md#documentation-site).
 
 ### Changed
 
