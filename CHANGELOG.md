@@ -21,6 +21,8 @@ changes are marked **Breaking**.
 
 ### Fixed
 
+- `just down` in a project with the `docker` stack passes `--remove-orphans`, so containers from an overlay dropped from `COMPOSE_FILE` (a tunnel, say) are removed too.
+- The image's `.dockerignore` in a project with the `docker` stack lists `compose.yml` next to `compose.yaml`, so either Compose file name stays out of the build context.
 - `just release` treats its version argument as a literal string before validation, so an invalid argument containing spaces fails with `not a version` instead of running part of the argument as a shell command.
 - Repeating `just release X.Y.Z` before its release commit merges leaves the changelog and commit unchanged. It prints the merge instruction instead of adding a duplicate version section.
 - The weekly template updater publishes only from the default branch. A manual run on another branch or a tag cannot replace `chore/copier-update` with that ref's commits.

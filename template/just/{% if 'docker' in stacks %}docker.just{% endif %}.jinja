@@ -12,9 +12,9 @@ up:
     docker compose up -d --wait
 {%- endif %}
 
-# Stop it and remove the containers.
+# Stop it and remove the containers, including those of a Compose file dropped from COMPOSE_FILE.
 down:
-    docker compose down
+    docker compose down --remove-orphans
 
 # Follow the service logs.
 logs:
@@ -35,7 +35,7 @@ _shell-files:
 
 # Needs Docker. The linters run from the pinned images above.
 
-# Validate compose.yaml, then shellcheck and shfmt-check every shell script.
+# Validate the Compose file (Compose's default lookup, or COMPOSE_FILE), then shellcheck and shfmt-check every shell script.
 docker-check:
     #!/usr/bin/env bash
     set -euo pipefail

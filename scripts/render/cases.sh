@@ -365,7 +365,13 @@ if [ -n "${CI:-}" ] || { command -v just >/dev/null && docker info >/dev/null 2>
   git -C "$out/compose-site" init -q
   git -C "$out/compose-site" add -A
   (cd "$out/compose-site" && just docker-check)
+  # A project whose file is compose.yml needs no symlink: Compose finds it itself.
+  git -C "$out/compose-site" mv compose.yaml compose.yml
+  (cd "$out/compose-site" && just docker-check)
 fi
+# down removes the containers of an overlay dropped from COMPOSE_FILE; docker-check keeps Compose's own file lookup.
+grep -qxF '    docker compose down --remove-orphans' "$out/compose/just/docker.just"
+(lacks -qE 'compose .*-f ' "$out/compose/just/docker.just")
 # docker-check passes -i 2 itself; .editorconfig gives editors the same indent for *.sh.
 grep -zqF $'[*.sh]\nindent_size = 2\n' "$out/compose/.editorconfig"
 # compose.yaml and .env.example are the project's after the first render.
