@@ -248,7 +248,7 @@ jobs:
           BUNDLE: {% raw %}${{ steps.attest.outputs.bundle-path }}{% endraw %}
         run: |-
           set -euo pipefail
-          (cd dist && sha256sum * >"$RUNNER_TEMP/SHA256SUMS")
+          (cd dist && sha256sum -- * >"$RUNNER_TEMP/SHA256SUMS")
           for file in dist/*; do
             gh attestation verify "$file" --repo "$GH_REPO" --bundle "$BUNDLE" --signer-workflow "$GH_REPO/.github/workflows/rust-release.yml"
           done
