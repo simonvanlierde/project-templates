@@ -318,7 +318,7 @@ A library kind can select `property` and `mutation` in `extras`:
 
 Property tests run fast suites locally and in CI. Weekly scheduled jobs (`.github/workflows/property.yml`) execute extended runs (10,000 cases or 10 minutes of fuzzing).
 
-Mutation testing runs weekly via `.github/workflows/mutation.yml` and on demand via `just <stack>-mutation`. The Python and Rust jobs fail on a surviving mutant. The TypeScript and Go tools exit 0 when a mutant survives, so those jobs only print survivors.
+Mutation testing runs weekly via `.github/workflows/mutation.yml` and on demand via `just <stack>-mutation`. A ready (non-draft) pull request that changes a stack's source also runs that stack's diff recipe as the `<stack>-diff` job ([below](#test-extras)), as an advisory check: it shows new survivors in review, is not a required check, and never blocks a merge. It misses survivors in code the pull request left alone, so the weekly full run stays the gate. In a repo with several library stacks, any pull request touching one stack's source starts every diff job; a job whose stack has no changed code finds nothing to mutate and ends quickly after its setup. The Python and Rust jobs fail on a surviving mutant. The TypeScript and Go tools exit 0 when a mutant survives, so those jobs only print survivors.
 
 Python: `just py-mutation` fails on a survivor (a mutant the tests miss, or that no test reaches) that is not in `tests/mutation-baseline.txt`. It also fails on a listed mutant that no longer survives, so the list stays true. Each line is the mutant name, then the reason. List a mutant only when no test could see the change, and recheck the lines when a function changes, since mutant numbers shift. `copier update` adds the file with no entries: run the recipe once and list what it reports. To run only some mutants, give it mutmut patterns, such as `just py-mutation 'mypkg.core.x_parse__mutmut_*'`. That run skips the check for listed mutants that no longer survive.
 
@@ -329,7 +329,7 @@ A full run takes minutes to hours, so check each change with the diff recipe ins
 | Python | `just py-mutation-diff` | the mutants of functions and methods the branch changed since it split off `origin/main`, in the mutated modules (`just/mutation_diff.py` finds them) |
 | Rust | `just rs-mutation-diff` | `cargo mutants --in-diff` on the branch's changes since it split off `origin/main` |
 | Go | `just go-mutation-diff` | `gremlins unleash --diff` against the commit where the branch split off `origin/main` |
-| TypeScript | none | Stryker has no diff mode. Its `--incremental` reuses the results file of an earlier run, which needs a stored file between runs, so the template adds no recipe |
+| TypeScript | `just ts-mutation-diff` | Stryker with `--mutate` limited to the `src/*.ts` files (not `*.test.ts`) the branch changed since it split off `origin/main`. Stryker has no diff mode, so each changed file is mutated whole, not only its changed lines. Its `--incremental` needs a results file stored between runs, so the recipe does not use it. It lists survivors and does not fail on them |
 
 Each takes another git ref, e.g. `just py-mutation-diff main`.
 

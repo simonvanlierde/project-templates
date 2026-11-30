@@ -11,7 +11,7 @@ Every rendered project has these. A piece that depends on the stack or the `lice
 | Pinned action digests with version comments | Every workflow | Tags are mutable; SHA digests prevent supply-chain tampering. Dependabot bumps both |
 | Pinned git hook SHAs with `# frozen:` comments | `.pre-commit-config.yaml` | Reproducible hook execution across local machines and CI. Dependabot updates both |
 | Minimal default permissions (`contents: read` or `{}`) | Every workflow | Implements least privilege; elevated permissions granted per job |
-| `concurrency` with `cancel-in-progress` | Non-release workflows | Cancels stale PR runs when new commits push. Excludes release, property, mutation, and copier-update workflows |
+| `concurrency` with `cancel-in-progress` | Non-release workflows | Cancels stale PR runs when new commits push. Excludes release, property, and copier-update workflows. `mutation.yml` cancels only its pull request runs, never the weekly one |
 | `timeout-minutes` on all jobs | Every workflow | Prevents hung jobs from consuming runner minutes |
 | Caches saved only from `main` | Caching workflows | PRs restore caches saved on `main` without saving new ones, preventing cache eviction within the 10 GB limit |
 | `persist-credentials: false` on checkout | Every workflow | Prevents subsequent job steps from reusing the runner checkout token |
@@ -56,7 +56,7 @@ Each piece turns on with one value in `extras`.
 | Python tests on Windows | `python.yml` (`python_windows` extra) | Runs the tests on `windows-latest` with `python_version`, without lint or type checks |
 | Code coverage reporting | `python.yml`, `ts.yml`, `codecov.yml` (`codecov` extra) | Uploads coverage to Codecov; flags PR regressions exceeding 2 percentage points |
 | Scheduled extended property tests | `property.yml` (`property` extra) | Runs 10,000 cases per property (or 10 minutes of Go fuzzing) weekly; excluded from PRs |
-| Scheduled mutation testing | `mutation.yml` (`mutation` extra) | Measures test resilience against injected bugs weekly; excluded from PRs |
+| Mutation testing | `mutation.yml` (`mutation` extra) | Measures test resilience against injected bugs. The full run is weekly and fails on a new survivor. A ready pull request that touches the stack's source also gets an advisory diff job that mutates only the code it changed; it is not a required check and never replaces the weekly run |
 | Pull request benchmarks | `benchmarks.yml` (`codspeed` extra) | Runs CodSpeed instruction-count benchmarks on PRs that touch benchmarked code and on every push to `main`, using OIDC authentication. A public project's `CONTRIBUTING.md` asks for a benchmark case at the documented input bound for parsers and importers, and a release check of the capped entry points |
 | Documentation site build | `docs.yml` (`docs_site` extra) | Builds `docs/` on every pull request and push to `main` (Zensical in `--strict` mode, or Starlight followed by link, anchor, origin, script-hash and axe checks), and deploys that build from `main` to GitHub Pages |
 | Cold-install setup verification | `cold-install.yml` (`cold_install` extra) | Executes README development instructions in a minimal Debian container to catch missing prerequisites. Also runs when `pyproject.toml`, `uv.lock` or `.python-version` change |
