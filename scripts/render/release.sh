@@ -125,6 +125,10 @@ cp -R k "$rel/w"
   # The tag step refuses a main with no review stamp, and one that changed after it.
   (! just release 0.1.0 >release.log 2>&1)
   grep -qxF 'no release review recorded: review the release, then run just review-stamp and merge it' release.log
+  echo 'notes' >'café notes.txt'
+  git add 'café notes.txt'
+  git commit -q -s -m 'docs: add notes'
+  git push -q origin main
   just review-stamp >/dev/null
   stamped=$(git rev-parse --short HEAD)
   echo '# after the review' >>README.md
@@ -143,6 +147,8 @@ cp -R k "$rel/w"
   git push -q origin main
   # A commit that changes only the stamp's own file, or nothing, keeps the stamp valid.
   test "$(.github/scripts/review-stamp.sh)" = "$(.github/scripts/review-stamp.sh HEAD~1)"
+  # A path outside ASCII hashes the same whatever core.quotePath says.
+  test "$(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotePath GIT_CONFIG_VALUE_0=false .github/scripts/review-stamp.sh)" = "$(.github/scripts/review-stamp.sh)"
   # A stamp that already matches commits nothing.
   stamp_head=$(git rev-parse HEAD)
   test "$(just review-stamp 2>/dev/null)" = 'The release review stamp already matches HEAD: nothing to commit'
