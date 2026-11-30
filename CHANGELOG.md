@@ -23,6 +23,7 @@ changes are marked **Breaking**.
 
 ### Fixed
 
+- The dependency review check skips with a notice in a public repository whose dependency graph is off, instead of failing every pull request. `just repo-settings` turns the graph on.
 - `just down` in a project with the `docker` stack passes `--remove-orphans`, so containers from an overlay dropped from `COMPOSE_FILE` (a tunnel, say) are removed too.
 - The image's `.dockerignore` in a project with the `docker` stack lists `compose.yml` next to `compose.yaml`, so either Compose file name stays out of the build context.
 - `just release` treats its version argument as a literal string before validation, so an invalid argument containing spaces fails with `not a version` instead of running part of the argument as a shell command.
