@@ -22,7 +22,11 @@ no_image() {
 
 # Independent renders run in parallel, one per core: `bg cmd...` starts one, `bg_wait`
 # waits for all and fails if any failed. A failing job prints its own message.
-bg_limit=$(getconf _NPROCESSORS_ONLN)
+# Count assigned CPUs without OpenMP overrides. macOS falls back to online CPUs.
+bg_limit=$(
+  unset OMP_NUM_THREADS OMP_THREAD_LIMIT
+  nproc 2>/dev/null || getconf _NPROCESSORS_ONLN
+)
 bg_pids=()
 bg() {
   # Not wait -n: it also returns for jobs the area files start, such as the site servers.
