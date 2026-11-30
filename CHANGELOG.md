@@ -12,6 +12,7 @@ changes are marked **Breaking**.
 
 ### Added
 
+- Every release attaches a CycloneDX 1.5 SBOM of its runtime dependencies, exported by the stack's own package manager, with a signed provenance bundle (`<asset>.intoto.jsonl`) that the release job verifies first. `ts-release.yml` exports it with `pnpm sbom --prod` and now also attaches the npm tarball. `rust-release.yml` exports it with `cargo cyclonedx` (normal dependencies only) and now attests a library's `.crate` file and attaches it too. `release.yml`, which published notes only, gains `sbom` and `attest` jobs and attaches one SBOM per Python, TypeScript, Rust or Go stack (`uv export`, `pnpm sbom`, `cargo cyclonedx`, `cyclonedx-gomod`). A shared `.github/scripts/check-sbom.sh` fails the release when an SBOM is not CycloneDX 1.5, or lists no components while the lockfile has runtime dependencies. Run `copier update`; nothing else to do. A Compose-only project's release stays notes only. See [decision 0013](docs/decisions/0013-native-package-manager-sboms.md).
 - With the `mutation` extra, `mutation.yml` also runs on a ready pull request that changes a library stack's source (the Python package, `src/` of a TypeScript or Rust library, or the Go module's `.go` files), as one advisory `<stack>-diff` job per library stack: `just py-mutation-diff`, `ts-mutation-diff`, `rs-mutation-diff` or `go-mutation-diff` against the pull request's base branch. The jobs are not required checks and show new survivors without blocking a merge; the weekly full run is unchanged and stays the gate. Run `copier update`; nothing else to do.
 - `just ts-mutation-diff` runs Stryker on the `src/` files the branch changed since it split off `origin/main`, for a TypeScript library with the `mutation` extra. Stryker has no diff mode, so a changed file is mutated whole.
 
@@ -21,6 +22,7 @@ changes are marked **Breaking**.
 
 ### Changed
 
+- `docker.yml` runs Trivy from the `aquasec/trivy:0.76.2` image pinned by digest instead of `aquasecurity/trivy-action`, whose movable tags, and its call to `setup-trivy` by tag, spread the March 2026 compromise (GHSA-69fq-xp46-6x23). The scan is unchanged: HIGH and CRITICAL fixed vulnerabilities, failing only the weekly run. The cached database moves to `.cache/trivy/db` under a new `cache-trivy-<date>` entry, so the first run after the update downloads it again. Run `copier update`; nothing else to do.
 - **Breaking:** `robots.txt` renders only when the new `robots_txt` answer is yes. It defaults to yes for a site on a Worker or a web app at a host's root, and to no for docs and pages on a GitHub Pages project site, where crawlers never read the file under `/<repo>/`. A `copier update` removes that file from such a project; pass `--data robots_txt=true` to keep it. See [Crawler policy](docs/hosting.md#crawler-policy).
 - `mutation.yml`'s concurrency group includes the event, and a newer push to a pull request cancels its diff run; the weekly and manual runs are never cancelled.
 

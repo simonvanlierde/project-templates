@@ -371,7 +371,7 @@ for target in ("x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"):
 # Exercise the verification step before the registry upload.
 steps = workflow["jobs"]["publish"]["steps"]
 attest = next(i for i, s in enumerate(steps) if s.get("id") == "attest")
-verify = next(i for i, s in enumerate(steps) if s.get("name") == "verify binary attestations before publishing")
+verify = next(i for i, s in enumerate(steps) if s.get("name") == "verify attestations before publishing")
 publish = next(i for i, s in enumerate(steps) if s.get("name") == "publish to crates.io")
 assert attest < verify < publish
 assert steps[verify]["env"]["BUNDLE"] == "${{ steps.attest.outputs.bundle-path }}"
@@ -412,10 +412,12 @@ grep -qF -- '--signer-workflow "$GH_REPO/.github/workflows/rust-release.yml"' cb
 # shellcheck disable=SC2016 # literal workflow text
 grep -qF -- '--signer-workflow "$GH_REPO/.github/workflows/python-release.yml"' c/.github/workflows/python-release.yml
 grep -q 'x86_64-pc-windows-msvc' cb/.github/workflows/rust-release.yml
-# Library: no archives, no attestation, no binstall metadata; nested crate paths.
+# Library: no archives or binstall metadata, but the .crate file is attested and attached
+# beside the SBOM; nested crate paths.
 (lacks -q 'binstall' cl/crates/lib/Cargo.toml)
 (lacks -q '^publish = false' cl/crates/lib/Cargo.toml)
-(lacks -q 'attest' cl/.github/workflows/rust-release.yml)
+grep -q 'actions/attest@' cl/.github/workflows/rust-release.yml
+grep -qF 'path: crates/lib/target/package/crates-lib-*.crate' cl/.github/workflows/rust-release.yml
 grep -q 'working-directory: crates/lib' cl/.github/workflows/rust-release.yml
 grep -q 'cargo publish --locked --no-verify --manifest-path crates/lib/Cargo.toml' cl/.github/workflows/rust-release.yml
 # One shared release step in every release workflow: a leftover draft is replaced, a published release stays.
@@ -424,3 +426,101 @@ for f in a/.github/workflows/release.yml t/.github/workflows/ts-release.yml c/.g
   grep -qF 'if [ "$state" = true ]; then gh release delete "$TAG" --yes; fi' "$f"
   grep -qF 'gh release edit "$TAG" --draft=false' "$f"
 done
+
+# Native release SBOMs: every release exports a CycloneDX 1.5 SBOM per stack with that stack's
+# own package manager and refuses one with no components when the lockfile has runtime
+# dependencies. A Compose-only repo has no lockfile, so its release stays notes only.
+(lacks -q 'sbom' cr/.github/workflows/release.yml)
+test ! -e cr/.github/scripts/check-sbom.sh
+OUT=$out uv run --no-project --with pyyaml python - <<'PYTEST'
+import json, os, pathlib, subprocess, tempfile, yaml
+out = pathlib.Path(os.environ["OUT"])
+check = out / "a/.github/scripts/check-sbom.sh"
+def document(count, spec="1.5"):
+    return json.dumps({"bomFormat": "CycloneDX", "specVersion": spec, "metadata": {"component": {"name": "p"}},
+                       "components": [{"name": f"dep{i}"} for i in range(count)]})
+# The guard alone. Red first: an empty SBOM from a lockfile with runtime dependencies fails.
+for text, dependencies, ok in [(document(0), "dep\n", False), (document(0), "", True), (document(2), "dep\n", True),
+                               (document(1, "1.6"), "", False), ("{}", "", False)]:
+    with tempfile.TemporaryDirectory() as tmp:
+        sbom = pathlib.Path(tmp) / "x.cdx.json"
+        sbom.write_text(text)
+        result = subprocess.run([check, sbom, "1.5"], input=dependencies, capture_output=True, text=True)
+        assert (result.returncode == 0) == ok, (text, dependencies, result)
+        if not ok and dependencies:
+            assert "lists no components, but the lockfile has runtime dependencies" in result.stdout, result
+
+# Each rendered export step, with fakes for the package managers: N components in the SBOM the
+# exporter writes, DEPS the runtime dependencies the lockfile names. CALLS records the commands.
+FAKE = r'''#!/bin/bash
+echo "$(basename "$0") $*" >>"$CALLS"
+write() { python3 -c 'import json, os, sys; json.dump({"bomFormat": "CycloneDX", "specVersion": "1.5", "metadata": {"component": {"name": "p"}}, "components": [{"name": f"c{i}"} for i in range(int(os.environ["N"]))]}, open(sys.argv[1], "w"))' "$1"; }
+after() { local want=$1; shift; while [ $# -gt 1 ]; do [ "$1" = "$want" ] && { echo "$2"; return; }; shift; done; }
+case "$(basename "$0") $1" in
+  "uv export") case " $* " in *" --format cyclonedx1.5 "*) write "$(after -o "$@")" ;; *) printf '%s' "$DEPS" ;; esac ;;
+  "pnpm sbom") write "$(after --out "$@")" ;;
+  "cargo cyclonedx") write "$(after --override-filename "$@").json" ;;
+  "cargo metadata") python3 -c 'import json, os; print(json.dumps({"packages": [{"name": os.environ["CRATE"], "dependencies": [{"name": d, "kind": None} for d in os.environ["DEPS"].split()]}]}))' ;;
+  "go run") write "$(after -output "$@")" ;;
+  "go mod") [ "$2 $3" != "edit -json" ] || echo '{"Tool": [{"Path": "golang.org/x/vuln/cmd/govulncheck"}]}' ;;
+  "go list") printf '%s' "$DEPS" ;;
+  *) echo "unexpected: $0 $*" >&2; exit 2 ;;
+esac
+'''
+def steps(path, job, name):
+    jobs = yaml.safe_load((out / path).read_text())["jobs"]
+    return next(s for s in jobs[job]["steps"] if s.get("name") == name)
+cases = [
+    ("a/.github/workflows/release.yml", "sbom", "export and check the Python SBOM", "render-me-python-1.2.3", "", ["--no-default-groups --all-extras --format cyclonedx1.5"]),
+    ("a/.github/workflows/release.yml", "sbom", "export and check the TypeScript SBOM", "render-me-ts-1.2.3", "", ["sbom --prod --lockfile-only --sbom-format cyclonedx --sbom-type application --sbom-spec-version 1.5"]),
+    ("a/.github/workflows/release.yml", "sbom", "export and check the Rust SBOM", "render-me-rust-1.2.3", "render-me", ["--spec-version 1.5 --all-features --target all --no-build-deps"]),
+    ("a/.github/workflows/release.yml", "sbom", "export and check the Go SBOM", "render-me-go-1.2.3", "", ["mod edit -droptool=golang.org/x/vuln/cmd/govulncheck", "mod tidy", "mod -type library -json -output-version 1.5"]),
+    ("i/.github/workflows/release.yml", "sbom", "export and check the Go SBOM", "1tool-go-1.2.3", "", ["app -json -output-version 1.5"]),
+    ("t/.github/workflows/ts-release.yml", "build", "export and check the release SBOM", "sbom/lib-me-1.2.3.tgz", "", ["--sbom-type library --sbom-spec-version 1.5"]),
+    ("cl/.github/workflows/rust-release.yml", "build", "export and check the release SBOM", "sbom/crates-lib-1.2.3", "crates-lib", ["--spec-version 1.5 --all-features --target all --no-build-deps"]),
+]
+for path, job, name, stem, crate, flags in cases:
+    step = steps(path, job, name)
+    for count, dependencies, ok in [(0, "dep\n", False), (0, "", True), (2, "dep\n", True)]:
+        with tempfile.TemporaryDirectory() as tmp:
+            work = pathlib.Path(tmp)
+            (work / "bin").mkdir()
+            (work / "sbom-out").mkdir()
+            for tool in ("uv", "pnpm", "cargo", "go"):
+                (work / "bin" / tool).write_text(FAKE)
+                (work / "bin" / tool).chmod(0o755)
+            (work / "package.json").write_text(json.dumps({"dependencies": {d: "1" for d in dependencies.split()}}))
+            (work / "dist-pack").mkdir()
+            (work / "dist-pack/lib-me-1.2.3.tgz").touch()
+            runner = work / "runner"
+            (runner / "sbom").mkdir(parents=True)
+            env = {"PATH": f"{work / 'bin'}:/usr/bin:/bin", "CALLS": str(work / "calls"), "N": str(count),
+                   "DEPS": dependencies, "CRATE": crate, "GITHUB_REF_NAME": "v1.2.3", "RUNNER_TEMP": str(runner),
+                   "GITHUB_WORKSPACE": str(out / path.split("/")[0]), **step.get("env", {})}
+            result = subprocess.run(["bash", "-c", step["run"]], cwd=work, env=env, capture_output=True, text=True)
+            assert (result.returncode == 0) == ok, (path, name, count, dependencies, result)
+            calls = (work / "calls").read_text()
+            assert all(flag in calls for flag in flags), (path, name, calls)
+            if ok:
+                written = list(runner.glob("sbom/*.cdx.json")) + list(work.glob("sbom/*.cdx.json"))
+                assert [p.name for p in written] == [pathlib.Path(stem).name + ".cdx.json"], (path, name, written)
+
+# The release.yml jobs: only attest holds the OpenID Connect token and it runs no project code;
+# the release job waits for it and verifies every SBOM before the draft exists.
+for render in ("a", "i"):
+    jobs = yaml.safe_load((out / render / ".github/workflows/release.yml").read_text())["jobs"]
+    assert list(jobs) == ["sbom", "attest", "release"], jobs.keys()
+    assert "permissions" not in jobs["sbom"], jobs["sbom"]
+    assert jobs["attest"]["permissions"]["id-token"] == "write" and jobs["attest"]["needs"] == "sbom"
+    assert not any("run" in s or "checkout" in s.get("uses", "") for s in jobs["attest"]["steps"]), jobs["attest"]
+    assert jobs["release"]["needs"] == "attest" and jobs["release"]["permissions"] == {"contents": "write"}
+    publish = jobs["release"]["steps"][-1]["run"]
+    assert publish.index("gh attestation verify") < publish.index("gh release create"), publish
+    assert "--signer-workflow \"$GH_REPO/.github/workflows/release.yml\"" in publish
+cr = yaml.safe_load((out / "cr/.github/workflows/release.yml").read_text())["jobs"]
+assert list(cr) == ["release"], cr.keys()
+# ts-release attaches the tarball and SBOM only where it makes the release; beside crates.io it makes none.
+for path, attaches in (("t/.github/workflows/ts-release.yml", True), ("cn/.github/workflows/ts-release.yml", False)):
+    text = (out / path).read_text()
+    assert ("actions/attest@" in text) == attaches and ("pnpm sbom" in text) == attaches, path
+PYTEST

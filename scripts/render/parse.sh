@@ -35,11 +35,20 @@ assert codemeta["@context"] == "https://w3id.org/codemeta/3.0", codemeta
 # A leading space in the author name must not leave the given name empty.
 assert codemeta["author"][0]["givenName"] == "Ada", codemeta
 assert "given-names: \"Ada\"" in (out / "a/CITATION.cff").read_text()
-# The push job holds the write scopes and reads no cache on a tag. trivy-action restores
-# its database from the Actions cache, so the scan stays in the build job.
+# The push job holds the write scopes and reads no cache on a tag. The scan restores
+# Trivy's database from the Actions cache, so it stays in the build job. Trivy runs from
+# its image pinned by digest, not through trivy-action, which installs Trivy by tag.
 docker = yaml.safe_load((out / "c/.github/workflows/docker.yml").read_text())["jobs"]
-assert any("trivy-action" in s.get("uses", "") for s in docker["build"]["steps"]), docker["build"]
-assert not any("trivy-action" in s.get("uses", "") for s in docker["push"]["steps"]), docker["push"]
+trivy = "docker://aquasec/trivy:"
+scans = [s for s in docker["build"]["steps"] if s.get("uses", "").startswith(trivy)]
+assert len(scans) == 1 and "@sha256:" in scans[0]["uses"], docker["build"]
+assert not any(trivy in s.get("uses", "") for s in docker["push"]["steps"]), docker["push"]
+assert not any("trivy-action" in str(job) for job in docker.values())
+args = scans[0]["with"]["args"].split()
+assert args[:2] == ["image", "--cache-dir"] and args[2] == "/github/workspace/.cache/trivy", args
+assert {"--ignore-unfixed", "HIGH,CRITICAL", "${{"} <= set(args) and args[-1] == "mono-me:ci", args
+cached = [s["with"]["path"] for s in docker["build"]["steps"] if s.get("uses", "").startswith("actions/cache/")]
+assert cached == ["${{ github.workspace }}/.cache/trivy/db"] * 2, cached
 # PyPI finishes before GitHub becomes immutable; the write job executes no project code.
 python_release = yaml.safe_load((out / "c/.github/workflows/python-release.yml").read_text())["jobs"]
 release = python_release["release"]
@@ -126,7 +135,7 @@ for with_extra in (False, True):
             (work / name / "pyproject.toml").write_text(
                 f'[project]\nname = "{name}"\nversion = "1.0.0"\nrequires-python = ">=3.12"\n'
             )
-        env = {**os.environ, "UV_OFFLINE": "1", "UV_PREVIEW_FEATURES": "sbom-export"}
+        env = {**os.environ, "UV_OFFLINE": "1", "UV_PREVIEW_FEATURES": "sbom-export", "GITHUB_WORKSPACE": str(out / "c")}
         subprocess.run(["uv", "lock", "--quiet"], cwd=work, env=env, check=True)
         result = subprocess.run(["bash", "-c", sbom_export], cwd=work, env=env, capture_output=True)
         assert result.returncode == 0, result.stderr.decode()
@@ -138,7 +147,10 @@ for document, requirements, ok in [
     (json.dumps(sbom | {"components": []}), "", True),
     (json.dumps(sbom | {"components": []}), "extra-library==1", False),
     (json.dumps(sbom | {"components": []}), "!fail!", False),
-    (json.dumps(sbom), "", False),
+    # Some exporters leave out an empty components array.
+    (json.dumps(sbom), "", True),
+    (json.dumps(sbom), "library==1", False),
+    (json.dumps(sbom | {"specVersion": "1.6", "components": []}), "", False),
     (json.dumps(sbom | {"components": {"name": "library"}}), "", False),
     ("malformed JSON", "", False),
     ("missing", "", False),
@@ -147,7 +159,8 @@ for document, requirements, ok in [
         work = pathlib.Path(tmp)
         (work / "dist").mkdir()
         (work / "dist/pkg.tar.gz").touch()
-        result = run_step(sbom_export, work, {"SBOM": document, "REQUIREMENTS": requirements}, {
+        result = run_step(sbom_export, work, {"SBOM": document, "REQUIREMENTS": requirements,
+                                              "GITHUB_WORKSPACE": str(out / "c")}, {
             "uv": '[ "$1 $2 $3 $4" = "export --locked --no-default-groups --all-extras" ] || exit 2\n'
                   'case " $* " in\n'
                   '  *" --format cyclonedx1.5 "*)\n'
@@ -367,7 +380,6 @@ saves = {
     "actions/setup-go": lambda w, cond: w.get("cache") is not False,
     "golangci/golangci-lint-action": lambda w, cond: w.get("skip-save-cache") != "${{ github.event_name == 'pull_request' }}",
     "j178/prek-action": lambda w, cond: w.get("cache") is not False,
-    "aquasecurity/trivy-action": lambda w, cond: w.get("cache") != off_pr,
     "docker/build-push-action": lambda w, cond: bool(w.get("cache-to")) and "github.event_name == 'push'" not in w["cache-to"],
 }
 checked = collections.Counter()
