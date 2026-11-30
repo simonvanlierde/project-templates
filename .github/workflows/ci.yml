@@ -857,6 +857,28 @@ jobs:
         working-directory: ${{ runner.temp }}/proj
         run: just ts-mutation ts-property ts-check
 
+      # ts-mutation-diff must mutate the file a commit changes, and only that one: Stryker
+      # has no diff mode of its own. The run is the check: it reports the untested sub.
+      - if: contains(matrix.answers.extras, 'mutation')
+        name: mutation-diff mutates only the changed file
+        working-directory: ${{ runner.temp }}/proj
+        run: |
+          set -euo pipefail
+          log=$RUNNER_TEMP/mutation-diff.log
+          src=${TS_DIR:-.}/src
+          git init -q && git add -A
+          printf 'export function mul(left: number, right: number): number {\n  return left * right;\n}\n' >"$src/other.ts"
+          git add -A
+          git -c user.name=ci -c user.email=ci@example.com commit -qm scaffold --no-verify
+          printf '\n/** Untested. */\nexport function sub(left: number, right: number): number {\n  return left - right;\n}\n' >>"$src/index.ts"
+          git -c user.name=ci -c user.email=ci@example.com commit -qam sub --no-verify
+          just ts-mutation-diff HEAD~1 >"$log" 2>&1 || { cat "$log"; exit 1; }
+          grep -q '^src/index.ts:[0-9]*:[0-9]*$' "$log" || { cat "$log"; exit 1; }
+          if grep -q 'src/other.ts' "$log"; then cat "$log"; exit 1; fi
+          # A commit that changes no source file runs nothing.
+          git -c user.name=ci -c user.email=ci@example.com commit -q --allow-empty -m empty --no-verify
+          just ts-mutation-diff HEAD~1 | grep -qx 'no changed source file'
+
       # The accessibility, CSP and privacy specs. Chromium installs on the runner here;
       # the generated ts.yml runs the same specs in the Playwright container.
       # No --with-deps: ubuntu-latest already has Chromium's libraries and a Latin font,
