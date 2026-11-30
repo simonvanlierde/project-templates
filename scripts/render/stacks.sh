@@ -46,7 +46,8 @@ grep -q 'package-ecosystem: gomod' a/.github/dependabot.yml
 # The exception: the author's own hooks (and sourceledger, in a data pipeline), in a project of his only.
 test "$(grep -cx '    cooldown: {default-days: 7}' a/.github/dependabot.yml)" = "$(grep -c 'package-ecosystem:' a/.github/dependabot.yml)"
 (lacks -q 'simonvanlierde' a/.github/dependabot.yml)
-(lacks -q 'matchPackageNames' d/renovate.json5)
+# Only the template's own `gh:` source gets a lookup override: no author-specific rule.
+(lacks -q "matchPackageNames: \\['simonvanlierde/" d/renovate.json5)
 grep -qx '    cooldown: {default-days: 7, exclude: \["\*simonvanlierde/\*"\]}' own-dependabot/.github/dependabot.yml
 grep -qx '    cooldown: {default-days: 7, exclude: \[sourceledger\]}' own-dependabot/.github/dependabot.yml
 grep -qx "    { matchPackageNames: \['simonvanlierde/\*\*', 'sourceledger'\], minimumReleaseAge: null }," own-renovate/renovate.json5
