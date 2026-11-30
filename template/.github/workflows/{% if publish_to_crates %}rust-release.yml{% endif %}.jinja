@@ -334,7 +334,8 @@ jobs:
 {%- if rust_kind != 'binary' %}
           if [ "$code" = 404 ]; then
             cargo publish --locked --no-verify{{ ' --manifest-path ' ~ rust_dir ~ '/Cargo.toml' if rust_dir != '.' }}
-            curl -fsS -A "{{ slug }} release workflow" -o "$RUNNER_TEMP/crate.json" "$url"
+            # The API can trail the index cargo waited on: retry its 404 for up to a minute.
+            curl -fsS --retry 6 --retry-delay 10 --retry-all-errors -A "{{ slug }} release workflow" -o "$RUNNER_TEMP/crate.json" "$url"
           fi
           remote=$(jq -r .version.checksum "$RUNNER_TEMP/crate.json")
           # The checkout emptied dist/, so the attested file's hash comes from SHA256SUMS.
