@@ -954,12 +954,15 @@ PYTEST
 
 # robots.txt: search and answer bots in, training crawlers out, at the root of each kind's
 # static files. The docs sites name their sitemap; the pages and the web app have none.
-# robots_txt defaults to true only for a web app or Worker site at a host's root (d); st and
-# zt answer it, and the Pages sites x and y get none.
-for f in x/site/robots.txt y/site/public/robots.txt ds/docs/robots.txt zs/docs-site/public/robots.txt; do
+# Only a surface at a host's root gets one: the web apps of d and nw, the Worker sites of cfp
+# and cfd. Pages sites (d, x, y), docs sites (ds, zs, and nw and cfd beside a root surface) and
+# an app under a path (wp) get one only with robots_txt, which st and zt answer.
+for f in d/site/robots.txt x/site/robots.txt y/site/public/robots.txt ds/docs/robots.txt \
+  zs/docs-site/public/robots.txt nw/docs-site/public/robots.txt cfd/docs/robots.txt wp/web/public/robots.txt; do
   test ! -e "$f"
 done
-for f in d/site/robots.txt d/web/public/robots.txt st/docs-site/public/robots.txt zt/docs/robots.txt; do
+for f in d/web/public/robots.txt nw/web/public/robots.txt cfp/site/robots.txt cfd/site/robots.txt \
+  st/docs-site/public/robots.txt zt/docs/robots.txt; do
   grep -qx 'Content-Signal: search=yes, ai-input=yes, ai-train=no' "$f"
   grep -qx 'User-agent: GPTBot' "$f"
   grep -qx 'Disallow: /' "$f"
@@ -967,7 +970,7 @@ for f in d/site/robots.txt d/web/public/robots.txt st/docs-site/public/robots.tx
 done
 grep -qx 'Sitemap: https://example-org.github.io/star-me/sitemap-index.xml' st/docs-site/public/robots.txt
 grep -qx 'Sitemap: https://example-org.github.io/zt-me/sitemap.xml' zt/docs/robots.txt
-for f in d/site/robots.txt d/web/public/robots.txt; do
+for f in d/web/public/robots.txt cfp/site/robots.txt; do
   (lacks -q '^Sitemap:' "$f")
 done
 test -f zt/docs-site/pyproject.toml

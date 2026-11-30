@@ -12,7 +12,7 @@ changes are marked **Breaking**.
 
 ### Changed
 
-- **Breaking:** `robots.txt` renders only when the new `robots_txt` answer is yes. It defaults to yes for a site on a Worker or a web app at a host's root, and to no for docs and pages on a GitHub Pages project site, where crawlers never read the file under `/<repo>/`. A `copier update` removes that file from such a project; pass `--data robots_txt=true` to keep it. See [Crawler policy](docs/hosting.md#crawler-policy).
+- **Breaking:** `robots.txt` renders only where crawlers read it: a site on a Worker and a web app at a host's root. The GitHub Pages site, the docs site and a web app under a path, where crawlers never read the file, ship it only with the new `robots_txt` answer. A `copier update` removes those files; pass `--data robots_txt=true` to keep them. See [Crawler policy](docs/hosting.md#crawler-policy).
 
 ## [0.17.1] - 2026-11-30
 

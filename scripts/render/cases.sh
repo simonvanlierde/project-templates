@@ -139,7 +139,7 @@ bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data
 # decision_records passed with --data must not read as an update.
 # sp: a Python library that picks it has no API reference. zt: a TypeScript repo picks Zensical,
 # and zs, its twin, keeps the default: Starlight beside a package at the root. st and zt answer
-# robots_txt=true, which a docs site under /<repo>/ defaults to false.
+# robots_txt=true, without which a docs site under /<repo>/ gets no robots.txt.
 bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=star-me --data 'stacks=[rust]' \
   --data decision_records=true --data robots_txt=true . "$out/st"
 bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=sp-me --data 'stacks=[python]' \

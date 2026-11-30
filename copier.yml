@@ -843,14 +843,15 @@ site_domain:
   when: false
   default: "{{ custom_domain if site_on_workers and not web_app else '' }}"
 
-# Crawlers read robots.txt only at the root of a host (RFC 9309), so the default renders it
-# only when something here is served from one: a site on a Worker or a web app without a path.
-# Docs and pages on GitHub Pages sit under /<repo>/, where the file does nothing.
+# Crawlers read robots.txt only at the root of a host (RFC 9309). A site on a Worker and a web
+# app without a path always ship one; each other surface (Pages under /<repo>/, an app under a
+# path) ships its file only with this opt-in, as rules to merge into the host's own file.
 robots_txt:
   type: bool
+  when: "{{ (site != 'none' and not site_on_workers) or docs_site or (web_app and site_path != '') }}"
   ask: "{{ customise }}"
-  help: Ship a robots.txt (search and answer bots in, AI training crawlers out)? It works only at the root of a host (docs/hosting.md#crawler-policy)
-  default: "{{ site_on_workers or (web_app and not site_path) }}"
+  help: Also ship robots.txt under a path (GitHub Pages /<repo>/, an app at /app), where crawlers ignore it, to merge into the host's /robots.txt? A site or app at a host root always gets one (docs/hosting.md#crawler-policy)
+  default: false
 
 # Computed, never asked: where the static site is served, with a trailing slash. The social
 # card's image URL starts here, as do the site's own og:image tags.
