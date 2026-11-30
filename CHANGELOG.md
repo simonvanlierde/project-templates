@@ -10,6 +10,10 @@ changes are marked **Breaking**.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `just release`'s tag step refuses a `main` that changed after the release review. Run the review, then `just review-stamp`, which commits a hash of every file to `.github/release-review`, and merge it. A fix merged after the stamp makes the tag step refuse and name the diff to review. A project's first release after this update needs a stamp. See [Publishing](docs/setup.md#publishing).
+
 ## [0.17.1] - 2026-11-30
 
 ### Added

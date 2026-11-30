@@ -25,6 +25,16 @@ git show "$sha:CHANGELOG.md" | grep "^## \[$version\] - " >/dev/null || {
   echo "HEAD is not origin/main: check out and pull main first" >&2
   exit 1
 }
+# A fix merged after the release review is unreviewed code: tag only what the review saw.
+reviewed=$(git show "$sha:.github/release-review" 2>/dev/null) || {
+  echo "no release review recorded: review the release, then run just review-stamp and merge it" >&2
+  exit 1
+}
+[[ $reviewed == "$("$(dirname "$0")/review-stamp.sh" "$sha")" ]] || {
+  since=$(git log -1 --format=%h "$sha" -- .github/release-review)
+  echo "main changed after the release review: review git diff $since $sha, then run just review-stamp and merge it" >&2
+  exit 1
+}
 # The manifest version checks read the working tree, not the commit being tagged.
 git diff --quiet HEAD || {
   echo "uncommitted changes to tracked files: commit or stash them first" >&2
