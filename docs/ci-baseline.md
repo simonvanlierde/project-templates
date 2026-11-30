@@ -117,7 +117,7 @@ A path filter skips work a pull request cannot affect. It never applies to pushe
 
 ## Caveats
 
-- **Dependency review:** Requires GitHub dependency graph. If disabled on a new repository, enable Dependabot alerts in repository settings (`gh api -X PUT repos/OWNER/REPO/vulnerability-alerts`). Skipped on private repositories without GitHub Advanced Security.
+- **Dependency review:** Requires GitHub dependency graph. While it is off in a public repository, the job skips with a notice; `just repo-settings` turns it on by enabling Dependabot alerts. Skipped on private repositories without GitHub Advanced Security.
 - **zizmor:** Online audits (impostor commits, action advisories) require a GitHub token. CI passes the read-only `github.token`; locally, set `GH_TOKEN` to run online checks.
 - **Accessibility scope:** Automated axe and reflow tests apply exclusively to the `web-app` kind. CLI programs receive a static `docs/accessibility.md` specification.
 - **Local network bindings:** Local development servers bind `127.0.0.1` (`just serve`, Docker Compose port mappings, Vite dev servers). Deployed services communicate over HTTPS.
