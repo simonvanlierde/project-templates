@@ -143,8 +143,10 @@ test "$rc" = 1
 grep -qF 'Bundle growth: all JavaScript grew by more than 5% and 2000 bytes' "$bb/log"
 (cd "$bb" && BUNDLE_GROWTH_OK=1 node "$out/d/web/scripts/checkBundleBudget.mjs" >log 2>&1)
 grep -qF '| all JavaScript |' "$bb/log"
-printf 'null' >"$bb/.bundle-sizes.base.json"
-(cd "$bb" && node "$out/d/web/scripts/checkBundleBudget.mjs" >log 2>&1)
+for corrupt in 'null' '' '{"largest' '[1]'; do
+  printf '%s' "$corrupt" >"$bb/.bundle-sizes.base.json"
+  (cd "$bb" && node "$out/d/web/scripts/checkBundleBudget.mjs" >log 2>&1)
+done
 # The page-weight budget: one script for the site and the web app, run by CI and ts-check.
 jq -e '.scripts["page-weight"] == "node scripts/page-weight.mjs dist"' d/web/package.json wp/web/package.json >/dev/null
 grep -qx '    pnpm -C web run page-weight' d/just/ts.just
