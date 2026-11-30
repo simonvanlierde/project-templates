@@ -68,7 +68,7 @@ repos:
 
   # Also parses renovate.json5, which check-json cannot.
   - repo: https://github.com/simonvanlierde/jsonvet
-    rev: 022d320d5b971eccb28cfa6ce205152cbb382e53 # frozen: v3.2.0
+    rev: 5a7903a825c1f525a792a72a6ce92fe7f507df94 # frozen: v4
     hooks:
       - id: jsonvet
 
