@@ -40,8 +40,9 @@ before it attaches the SBOM with its `<asset>.intoto.jsonl` bundle.
 * Good: no general-purpose scanner runs in a release job.
 * Bad: four exporters and four ways to list runtime dependencies, each with its own flags.
   `cargo-cyclonedx` and `cyclonedx-gomod` are pinned in `copier.yml` and bumped by Renovate.
-* Bad: a release workflow attaches only its own stack's SBOM. With `publish_to_pypi` or
-  `publish_to_crates` beside other stacks, those stacks get none.
+* Bad: a publishing release workflow attaches only its own stack's SBOM. With
+  `publish_to_pypi`, `publish_to_crates` or `publish_to_npm` beside other stacks, only the
+  published stack's SBOM is attached; the other stacks get none.
 
 ### Confirmation
 

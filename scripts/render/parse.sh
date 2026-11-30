@@ -62,14 +62,14 @@ publish_script = release["steps"][-1]["run"]
 verify = ["verify"] * 4
 # Every attestation is checked before the draft exists, so a failed check leaves nothing to delete.
 # `view` asks whether an earlier run left a draft (VIEW=true), published the release (VIEW=false) or
-# made none (nothing printed). A failed `view` is an error, not "no release". A failed verify is retried
-# three times, with the sleep faked.
+# made none (nothing printed). A failed `view` is an error, not "no release". The bundle is checked
+# offline, so a failed verify stops the job at once.
 for fail, view, expected in [("", "", [*verify, "view", "create", "edit"]),
                              ("", "true", [*verify, "view", "delete", "create", "edit"]),
                              ("", "false", [*verify, "view"]),
                              ("view", "", [*verify, "view"]),
                              ("create", "", [*verify, "view", "create"]),
-                             ("verify", "", ["verify"] * 3)]:
+                             ("verify", "", ["verify"])]:
     with tempfile.TemporaryDirectory() as tmp:
         work = pathlib.Path(tmp)
         for directory in ("assets", "provenance", "sbom-attestation", "notes", "bin"):
@@ -84,9 +84,6 @@ for fail, view, expected in [("", "", [*verify, "view", "create", "edit"]),
                       'test "$2" != "$FAIL" || exit 1\n'
                       'test "$2" != view || test -z "$VIEW" || echo "$VIEW"\n')
         gh.chmod(0o755)
-        sleep = work / "bin/sleep"
-        sleep.write_text("#!/bin/sh\n")
-        sleep.chmod(0o755)
         result = subprocess.run(["bash", "-c", publish_script], cwd=work,
                                 env={"PATH": f"{work / 'bin'}:/usr/bin:/bin", "TAG": "v1.2.3", "GH_REPO": "o/r",
                                      "FAIL": fail, "VIEW": view}, check=False)
@@ -303,6 +300,21 @@ for code, remote_sha, expected_calls, ok in [("404", "", ["publish"], True), ("2
                                          "CRATE": crate_bytes.decode()}, {"curl": curl, "cargo": fake_cargo})
         calls = [c for c in (work / "calls").read_text().splitlines() if c != "package"] if (work / "calls").exists() else []
         assert (result.returncode == 0) == ok and calls == expected_calls, (code, remote_sha, calls, result)
+# A library compares crates.io's checksum with the attested .crate, after a first publish too.
+crates = step("cl/.github/workflows/rust-release.yml", "publish", "publish to crates.io")
+for code, remote_sha, sums, expected_calls, ok in [
+    ("404", crate_sha, crate_sha, ["publish"], True), ("404", "0" * 64, crate_sha, ["publish"], False),
+    ("200", crate_sha, crate_sha, [], True), ("200", "0" * 64, crate_sha, [], False),
+    ("200", crate_sha, None, [], False), ("500", "", crate_sha, [], False)]:
+    with tempfile.TemporaryDirectory() as tmp:
+        work = pathlib.Path(tmp)
+        if sums:
+            (work / "SHA256SUMS").write_text(f"{sums}  crates-lib-1.0.0.crate\n{'1' * 64}  crates-lib-1.0.0.cdx.json\n")
+        body = json.dumps({"version": {"checksum": remote_sha}})
+        result = run_step(crates, work, {"GITHUB_REF_NAME": "v1.0.0", "CODE": code, "BODY": body},
+                          {"curl": curl, "cargo": 'echo "$1" >>"$(dirname "$0")/../calls"\n'})
+        calls = (work / "calls").read_text().splitlines() if (work / "calls").exists() else []
+        assert (result.returncode == 0) == ok and calls == expected_calls, (code, remote_sha, sums, calls, result)
 # Nothing is published before the tag is verified: the gate runs right after checkout in
 # the first job, and the job that publishes is that job or waits for it.
 def waits_for(jobs, job, gate):

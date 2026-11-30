@@ -464,6 +464,9 @@ done
 # dependencies. A Compose-only repo has no lockfile, so its release stays notes only.
 (lacks -q 'sbom' cr/.github/workflows/release.yml)
 test ! -e cr/.github/scripts/check-sbom.sh
+# A nested Go library, for the version its SBOM reads from git. Outside */ so no other area sees it.
+"${copier[@]}" --vcs-ref=HEAD --data project_name=nest-go --data 'stacks=[go]' --data go_dir=pkg/lib \
+  "$repo" "$out/sbom-go/n" >/dev/null 2>&1
 OUT=$out uv run --no-project --with pyyaml python - <<'PYTEST'
 import json, os, pathlib, subprocess, tempfile, yaml
 out = pathlib.Path(os.environ["OUT"])
@@ -486,19 +489,35 @@ for text, dependencies, ok in [(document(0), "dep\n", False), (document(0), "", 
 # exporter writes, DEPS the runtime dependencies the lockfile names. CALLS records the commands.
 FAKE = r'''#!/bin/bash
 echo "$(basename "$0") $*" >>"$CALLS"
-write() { python3 -c 'import json, os, sys; json.dump({"bomFormat": "CycloneDX", "specVersion": "1.5", "metadata": {"component": {"name": "p"}}, "components": [{"name": f"c{i}"} for i in range(int(os.environ["N"]))]}, open(sys.argv[1], "w"))' "$1"; }
+write() { python3 -c 'import json, os, sys; json.dump({"bomFormat": "CycloneDX", "specVersion": "1.5", "metadata": {"component": {"name": "p", **({"version": os.environ["V"]} if os.environ.get("V") else {})}}, "components": [{"name": f"c{i}"} for i in range(int(os.environ["N"]))]}, open(sys.argv[1], "w"))' "$1"; }
 after() { local want=$1; shift; while [ $# -gt 1 ]; do [ "$1" = "$want" ] && { echo "$2"; return; }; shift; done; }
 case "$(basename "$0") $1" in
   "uv export") case " $* " in *" --format cyclonedx1.5 "*) write "$(after -o "$@")" ;; *) printf '%s' "$DEPS" ;; esac ;;
   "pnpm sbom") write "$(after --out "$@")" ;;
   "cargo cyclonedx") write "$(after --override-filename "$@").json" ;;
   "cargo metadata") python3 -c 'import json, os; print(json.dumps({"packages": [{"name": os.environ["CRATE"], "dependencies": [{"name": d, "kind": None} for d in os.environ["DEPS"].split()]}]}))' ;;
-  "go run") write "$(after -output "$@")" ;;
-  "go mod") [ "$2 $3" != "edit -json" ] || echo '{"Tool": [{"Path": "golang.org/x/vuln/cmd/govulncheck"}]}' ;;
+  # Like cyclonedx-gomod, the module version comes from the tag in the enclosing git work tree.
+  "go run") V=$(git describe --tags 2>/dev/null) write "$(after -output "$@")" ;;
+  "go mod") [ "$2 $3" != "edit -json" ] || { [ -z "${FAIL_EDIT:-}" ] || exit 1; echo '{"Tool": [{"Path": "golang.org/x/vuln/cmd/govulncheck"}]}'; } ;;
   "go list") printf '%s' "$DEPS" ;;
   *) echo "unexpected: $0 $*" >&2; exit 2 ;;
 esac
 '''
+def run(path, step, work, **extra):
+    """Run an export step from WORK, the checkout, with fake package managers in WORK/bin."""
+    (work / "bin").mkdir(exist_ok=True)
+    for tool in ("uv", "pnpm", "cargo", "go"):
+        (work / "bin" / tool).write_text(FAKE)
+        (work / "bin" / tool).chmod(0o755)
+    (work / ".github/scripts").mkdir(parents=True, exist_ok=True)
+    (work / ".github/scripts/check-sbom.sh").write_bytes((out / path.split("/")[0] / ".github/scripts/check-sbom.sh").read_bytes())
+    (work / ".github/scripts/check-sbom.sh").chmod(0o755)
+    runner = work.parent / "runner"
+    (runner / "sbom").mkdir(parents=True, exist_ok=True)
+    env = {"PATH": f"{work / 'bin'}:/usr/bin:/bin", "CALLS": str(work / "calls"), "GITHUB_REF_NAME": "v1.2.3",
+           "RUNNER_TEMP": str(runner), "GITHUB_WORKSPACE": str(work), **step.get("env", {}), **extra}
+    return subprocess.run(["bash", "-c", step["run"]], cwd=work / step.get("working-directory", "."), env=env,
+                          capture_output=True, text=True), runner
 def steps(path, job, name):
     jobs = yaml.safe_load((out / path).read_text())["jobs"]
     return next(s for s in jobs[job]["steps"] if s.get("name") == name)
@@ -515,21 +534,13 @@ for path, job, name, stem, crate, flags in cases:
     step = steps(path, job, name)
     for count, dependencies, ok in [(0, "dep\n", False), (0, "", True), (2, "dep\n", True)]:
         with tempfile.TemporaryDirectory() as tmp:
-            work = pathlib.Path(tmp)
-            (work / "bin").mkdir()
-            (work / "sbom-out").mkdir()
-            for tool in ("uv", "pnpm", "cargo", "go"):
-                (work / "bin" / tool).write_text(FAKE)
-                (work / "bin" / tool).chmod(0o755)
+            work = pathlib.Path(tmp) / "checkout"
+            work.mkdir()
             (work / "package.json").write_text(json.dumps({"dependencies": {d: "1" for d in dependencies.split()}}))
             (work / "dist-pack").mkdir()
             (work / "dist-pack/lib-me-1.2.3.tgz").touch()
-            runner = work / "runner"
-            (runner / "sbom").mkdir(parents=True)
-            env = {"PATH": f"{work / 'bin'}:/usr/bin:/bin", "CALLS": str(work / "calls"), "N": str(count),
-                   "DEPS": dependencies, "CRATE": crate, "GITHUB_REF_NAME": "v1.2.3", "RUNNER_TEMP": str(runner),
-                   "GITHUB_WORKSPACE": str(out / path.split("/")[0]), **step.get("env", {})}
-            result = subprocess.run(["bash", "-c", step["run"]], cwd=work, env=env, capture_output=True, text=True)
+            # The step runs from the checkout root here, whatever its working-directory.
+            result, runner = run(path, {**step, "working-directory": "."}, work, N=str(count), DEPS=dependencies, CRATE=crate)
             assert (result.returncode == 0) == ok, (path, name, count, dependencies, result)
             calls = (work / "calls").read_text()
             assert all(flag in calls for flag in flags), (path, name, calls)
@@ -537,15 +548,48 @@ for path, job, name, stem, crate, flags in cases:
                 written = list(runner.glob("sbom/*.cdx.json")) + list(work.glob("sbom/*.cdx.json"))
                 assert [p.name for p in written] == [pathlib.Path(stem).name + ".cdx.json"], (path, name, written)
 
+# The Go library export stops when `go mod edit -json` fails, and reads the module version from
+# git also when the module is nested below the checkout root.
+go_step = steps("a/.github/workflows/release.yml", "sbom", "export and check the Go SBOM")
+with tempfile.TemporaryDirectory() as tmp:
+    work = pathlib.Path(tmp) / "checkout"
+    work.mkdir()
+    result, _ = run("a/.github/workflows/release.yml", go_step, work, N="1", DEPS="", FAIL_EDIT="1")
+    assert result.returncode != 0 and "droptool" not in (work / "calls").read_text(), result
+nested = out / "sbom-go/n/.github/workflows/release.yml"
+go_step = next(s for s in yaml.safe_load(nested.read_text())["jobs"]["sbom"]["steps"] if s.get("name") == "export and check the Go SBOM")
+assert go_step["working-directory"] == "pkg/lib", go_step
+with tempfile.TemporaryDirectory() as tmp:
+    work = pathlib.Path(tmp) / "checkout"
+    (work / "pkg/lib").mkdir(parents=True)
+    git = ["git", "-C", str(work), "-c", "user.name=Ada", "-c", "user.email=ada@example.org",
+           "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"]
+    subprocess.run(git + ["init", "-q"], check=True)
+    subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "release"], check=True)
+    subprocess.run(git + ["tag", "v1.2.3"], check=True)
+    result, runner = run("a/.github/workflows/release.yml", go_step, work, N="1", DEPS="")
+    assert result.returncode == 0, result
+    written = json.loads((runner / "sbom/nest-go-go-1.2.3.cdx.json").read_text())
+    assert written["metadata"]["component"].get("version") == "v1.2.3", written["metadata"]
+
 # The release.yml jobs: only attest holds the OpenID Connect token and it runs no project code;
 # the release job waits for it and verifies every SBOM before the draft exists.
-for render in ("a", "i"):
+for render in ("a", "i", "s"):
     jobs = yaml.safe_load((out / render / ".github/workflows/release.yml").read_text())["jobs"]
     assert list(jobs) == ["sbom", "attest", "release"], jobs.keys()
     assert "permissions" not in jobs["sbom"], jobs["sbom"]
     assert jobs["attest"]["permissions"]["id-token"] == "write" and jobs["attest"]["needs"] == "sbom"
     assert not any("run" in s or "checkout" in s.get("uses", "") for s in jobs["attest"]["steps"]), jobs["attest"]
     assert jobs["release"]["needs"] == "attest" and jobs["release"]["permissions"] == {"contents": "write"}
+    # Notes and tag checks fail in the sbom job, before anything is exported or attested; the
+    # release job, which holds the write token, checks nothing out and runs no project script.
+    runs = [s.get("run", "") for s in jobs["sbom"]["steps"]]
+    notes = next((i for i, r in enumerate(runs) if "release-notes.sh" in r), None)
+    assert notes is not None, (render, "the sbom job checks no release notes", runs)
+    assert any("verify-tag.sh" in r for r in runs[:notes]) and not any("SBOM" in r for r in runs[:notes]), runs
+    assert any("package.json is at" in r for r in runs[:notes]) == (render == "s"), runs
+    assert not any("checkout" in s.get("uses", "") or ".github/scripts" in s.get("run", "") for s in jobs["release"]["steps"]), jobs["release"]
+    assert any(s.get("with", {}).get("name") == "release-notes" for s in jobs["release"]["steps"]), jobs["release"]
     publish = jobs["release"]["steps"][-1]["run"]
     assert publish.index("gh attestation verify") < publish.index("gh release create"), publish
     assert "--signer-workflow \"$GH_REPO/.github/workflows/release.yml\"" in publish

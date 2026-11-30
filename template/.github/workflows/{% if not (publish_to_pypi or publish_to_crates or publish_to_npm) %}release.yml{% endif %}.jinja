@@ -12,10 +12,11 @@ name: release
 {%- if sbom_stacks %}
 #
 # The release carries a CycloneDX SBOM per stack ({{ sbom_stacks | join(', ') }}), each
-# exported by the stack's own package manager from its lockfile. The sbom job exports them
-# with read-only access; the attest job, which runs no project code, signs their
-# provenance; the release job verifies each and attaches it with its bundle as
-# `<asset>.intoto.jsonl` (the name Scorecard's Signed-Releases check scores highest).
+# exported by the stack's own package manager from its lockfile. The sbom job checks the
+# tag and notes, then exports them with read-only access; the attest job, which runs no
+# project code, signs their provenance; the release job verifies each and attaches it with
+# its bundle as `<asset>.intoto.jsonl` (the name Scorecard's Signed-Releases check scores
+# highest).
 {%- endif %}
 on:
   push:
@@ -47,6 +48,23 @@ jobs:
           DEFAULT_BRANCH: {% raw %}${{ github.event.repository.default_branch }}{% endraw %}
           GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
         run: bash "$GITHUB_WORKSPACE/.github/scripts/verify-tag.sh" --fetch "$TAG" "origin/$DEFAULT_BRANCH"
+{%- if web_app %}
+
+      # The app shows package.json's version, so the tag must name the same one.
+      - name: refuse a tag that differs from package.json
+        env:
+          TAG: {% raw %}${{ github.ref_name }}{% endraw %}
+        run: |
+          app=$(node -p 'require("./{{ ts_dir }}/package.json").version')
+          [ "$app" = "${TAG#v}" ] || { echo "::error::{{ ts_dir ~ '/' if ts_dir != '.' else '' }}package.json is at $app, not ${TAG#v}"; exit 1; }
+{%- endif %}
+
+      # Validate and save the notes before anything is exported or attested.
+      - run: '"$GITHUB_WORKSPACE/.github/scripts/release-notes.sh" "$GITHUB_REF_NAME" "$GITHUB_WORKSPACE/CHANGELOG.md" >"$RUNNER_TEMP/notes.md"'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: {% raw %}${{ runner.temp }}{% endraw %}/notes.md
 
       # Every SBOM lists locked runtime dependencies only, so the versions we tested with,
       # not what a user will resolve. No cache in this workflow: an entry written from any
@@ -127,11 +145,14 @@ jobs:
           # `mod` lists the whole module graph, which holds the go.mod tools (govulncheck), so
           # it reads a copy with the tools dropped. Tidy removes their requirements and keeps
           # the versions of the rest.
+          # The copy is of the whole checkout, so cyclonedx-gomod reads the module's version
+          # from the tag in .git.
           module=$(mktemp -d)
-          cp -R . "$module"
+          cp -R "$GITHUB_WORKSPACE/." "$module"
           (
-            cd "$module"
-            for tool in $(go mod edit -json | jq -r '.Tool[]?.Path'); do go mod edit -droptool="$tool"; done
+            cd "$module"{{ '' if go_dir == '.' else '/' ~ go_dir }}
+            tools=$(go mod edit -json | jq -r '.Tool[]?.Path')
+            for tool in $tools; do go mod edit -droptool="$tool"; done
             go mod tidy
             go run "$CYCLONEDX_GOMOD" mod -type library -json -output-version 1.5 -output "$sbom"
           )
@@ -183,11 +204,10 @@ jobs:
     permissions:
       contents: write # create the release
     steps:
+{%- if not sbom_stacks %}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-{%- if not sbom_stacks %}
 
       # Publish only a tag signed with a key in .github/allowed_signers on the default
       # branch: .github/scripts/verify-tag.sh says why.
@@ -197,19 +217,12 @@ jobs:
           DEFAULT_BRANCH: {% raw %}${{ github.event.repository.default_branch }}{% endraw %}
           GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
         run: bash "$GITHUB_WORKSPACE/.github/scripts/verify-tag.sh" --fetch "$TAG" "origin/$DEFAULT_BRANCH"
-{%- endif %}
-{%- if web_app %}
-
-      # The app shows package.json's version, so the tag must name the same one.
-      - name: refuse a tag that differs from package.json
-        env:
-          TAG: {% raw %}${{ github.ref_name }}{% endraw %}
-        run: |
-          app=$(node -p 'require("./{{ ts_dir }}/package.json").version')
-          [ "$app" = "${TAG#v}" ] || { echo "::error::{{ ts_dir ~ '/' if ts_dir != '.' else '' }}package.json is at $app, not ${TAG#v}"; exit 1; }
-{%- endif %}
-{%- if sbom_stacks %}
-
+{%- else %}
+      # No checkout or project code runs with the write token.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+          path: {% raw %}${{ runner.temp }}{% endraw %}/release/notes/
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: sbom
@@ -229,12 +242,12 @@ jobs:
 {%- endif %}
         run: |-
           set -euo pipefail
-          .github/scripts/release-notes.sh "$TAG" >"$RUNNER_TEMP/notes.md"
 {%- if sbom_stacks %}
           cd "$RUNNER_TEMP/release/assets"
           {{ attach_and_verify('release.yml') | indent(10) }}
-          printf '\nThe SBOMs list the locked dependency versions, not what an install will resolve.\n' >>"$RUNNER_TEMP/notes.md"
-          {{ create_release('"$RUNNER_TEMP/notes.md"', ' ./*') | indent(10) }}
+          printf '\nThe SBOMs list the locked dependency versions, not what an install will resolve.\n' >>../notes/notes.md
+          {{ create_release('../notes/notes.md', ' ./*') | indent(10) }}
 {%- else %}
+          .github/scripts/release-notes.sh "$TAG" >"$RUNNER_TEMP/notes.md"
           {{ create_release('"$RUNNER_TEMP/notes.md"') | indent(10) }}
 {%- endif %}

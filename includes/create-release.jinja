@@ -30,10 +30,6 @@ for f in *; do
 done
 for f in *; do
   case $f in *.intoto.jsonl) continue ;; esac
-  # The attestation can lag the attest step by a moment.
-  for attempt in 1 2 3; do
-    gh attestation verify "$f" --repo "$GH_REPO" --bundle "$f.intoto.jsonl" --signer-workflow "$GH_REPO/.github/workflows/{{ workflow }}" && break
-    [ "$attempt" -lt 3 ] && sleep 10 || exit 1
-  done
+  gh attestation verify "$f" --repo "$GH_REPO" --bundle "$f.intoto.jsonl" --signer-workflow "$GH_REPO/.github/workflows/{{ workflow }}"
 done
 {%- endmacro %}

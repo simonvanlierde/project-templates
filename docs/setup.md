@@ -83,10 +83,11 @@ The build allows up to 499 files, including distributions and the SBOM, to leave
 their attestations. The workflow verifies the provenance before attaching the files and
 bundles to the GitHub release.
 
-Every release attaches a CycloneDX 1.5 SBOM of the locked runtime dependencies, made by the
+A release attaches a CycloneDX 1.5 SBOM of the locked runtime dependencies, made by the
 stack's own package manager: `uv export` (optional extras in, dependency groups out),
 `pnpm sbom --prod`, `cargo cyclonedx` (normal dependencies only) and `cyclonedx-gomod`.
-`release.yml` attaches one per stack. `.github/scripts/check-sbom.sh` checks each before
+`release.yml` attaches one per stack; `python-release.yml`, `rust-release.yml` and
+`ts-release.yml` attach only the published stack's. `.github/scripts/check-sbom.sh` checks each before
 publishing. Its component list may be empty only when the lockfile has no runtime
 dependencies. [Decision 0013](decisions/0013-native-package-manager-sboms.md) says why no
 general SBOM generator is used.
