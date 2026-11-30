@@ -119,6 +119,7 @@ grep -q 'pnpm -C web run budget' d/just/ts.just
 # The bundle growth check: main's sizes reach a pull request through an artifact, the label
 # is read live, and the token step runs before any dependency code is installed.
 grep -qx '      actions: read' d/.github/workflows/ts.yml
+grep -qx '      pull-requests: read' d/.github/workflows/ts.yml
 grep -qF -- '-w ts.yml -b main -e push -L 5' d/.github/workflows/ts.yml
 grep -qx '          path: web/.bundle-sizes.json' d/.github/workflows/ts.yml
 test "$(grep -n "Fetch main's bundle sizes" d/.github/workflows/ts.yml | cut -d: -f1)" -lt "$(grep -n 'pnpm install --frozen-lockfile' d/.github/workflows/ts.yml | head -1 | cut -d: -f1)"

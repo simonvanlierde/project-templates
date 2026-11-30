@@ -25,10 +25,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 {%- if ts_kind == 'web-app' %}
-    # actions: read lets a pull request download main's bundle sizes.
+    # actions: read lets a pull request download main's bundle sizes; pull-requests: read lets it
+    # read the bundle-growth label in a private repository.
     permissions:
       contents: read
       actions: read
+      pull-requests: read
 {%- endif %}
 {%- if ts_dir != '.' %}
     # Only `run:` steps take this. Point pnpm/action-setup at the package separately: it
@@ -61,7 +63,9 @@ jobs:
           else
             echo "No bundle sizes from main yet, so the growth check skips."
           fi
-          if gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json labels -q '.labels[].name' | grep -qx bundle-growth; then
+          if ! labels=$(gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json labels -q '.labels[].name'); then
+            echo "::warning::Could not read this pull request's labels, so bundle-growth is not seen."
+          elif grep -qx bundle-growth <<<"$labels"; then
             echo "BUNDLE_GROWTH_OK=1" >> "$GITHUB_ENV"
           fi
 {%- endif %}
