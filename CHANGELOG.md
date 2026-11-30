@@ -17,10 +17,6 @@ changes are marked **Breaking**.
 - `just ts-mutation-diff` runs Stryker on the `src/` files the branch changed since it split off `origin/main`, for a TypeScript library with the `mutation` extra. Stryker has no diff mode, so a changed file is mutated whole.
 - A docs site fails CI when a built page's first visit, gzipped, weighs over the same 200 kB budget a site has, set in `.github/scripts/page-weight.mjs`. `docs.yml` runs `just docs-page-weight` after the build, for Zensical and Starlight alike. See [Documentation site](docs/usage.md#documentation-site).
 
-### Fixed
-
-- `just py-mutation-diff` no longer turns the advisory job red when a pull request changes only functions mutmut makes no mutants for (a `pass` or `...` body, a decorated function): `just/mutation_diff.py` printed their patterns, and `mutmut run` stopped with "Filtered for specific mutants, but nothing matches". It now prints a pattern only for a function mutmut mutates, and deleting a decorator selects the function below it. A new `tests/test_mutation_diff.py` covers the script, `[tool.mutmut]` copies `just/` for it, and `mutation.yml` also runs when the script, the recipes or the baseline change. Run `copier update`; nothing else to do.
-
 ### Changed
 
 - **Breaking:** `robots.txt` renders only when the new `robots_txt` answer is yes. It defaults to yes for a site on a Worker or a web app at a host's root, and to no for docs and pages on a GitHub Pages project site, where crawlers never read the file under `/<repo>/`. A `copier update` removes that file from such a project; pass `--data robots_txt=true` to keep it. See [Crawler policy](docs/hosting.md#crawler-policy).
@@ -29,6 +25,8 @@ changes are marked **Breaking**.
 
 ### Fixed
 
+- Renovate opens template update PRs again. Its copier manager passed `_src_path: gh:simonvanlierde/project-templates` to `git ls-remote` unchanged and the Dependency Dashboard showed `Failed to look up git-tags package gh:simonvanlierde/project-templates: no-result`, so no update PR ever opened. `renovate.json5` now has a `packageRules` entry with `overridePackageName: 'https://github.com/simonvanlierde/project-templates'` for that package; `copier update` still reads `_src_path` as before. `renovate.json5` is template-owned, so run `copier update`; nothing else to do.
+- `just py-mutation-diff` no longer turns the advisory job red when a pull request changes only functions mutmut makes no mutants for (a `pass` or `...` body, a decorated function): `just/mutation_diff.py` printed their patterns, and `mutmut run` stopped with "Filtered for specific mutants, but nothing matches". It now prints a pattern only for a function mutmut mutates, and deleting a decorator selects the function below it. A new `tests/test_mutation_diff.py` covers the script, `[tool.mutmut]` copies `just/` for it, and `mutation.yml` also runs when the script, the recipes or the baseline change. Run `copier update`; nothing else to do.
 - The `scorecard` workflow of a public project no longer fails on every push while the repository is still private ("Resource not accessible by integration"). A first job reads the repository's visibility from the API, and the analysis skips until it is public. GitHub documents no event payload for a scheduled run, so the job asks the API rather than test `github.event.repository`. The weekly `fair` workflow skips the same way instead of scoring a repository howfairis can't read.
 - The license check script (`checkLicenses.mjs`) of a TypeScript package or Astro site passes Biome under stricter settings: its error has a message and no line is over 100 characters.
 - A new project tracks `AGENTS.md` even where a global git ignore lists it: `.gitignore` un-ignores it.
