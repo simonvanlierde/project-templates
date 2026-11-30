@@ -843,6 +843,15 @@ site_domain:
   when: false
   default: "{{ custom_domain if site_on_workers and not web_app else '' }}"
 
+# Crawlers read robots.txt only at the root of a host (RFC 9309), so the default renders it
+# only when something here is served from one: a site on a Worker or a web app without a path.
+# Docs and pages on GitHub Pages sit under /<repo>/, where the file does nothing.
+robots_txt:
+  type: bool
+  ask: "{{ customise }}"
+  help: Ship a robots.txt (search and answer bots in, AI training crawlers out)? It works only at the root of a host (docs/hosting.md#crawler-policy)
+  default: "{{ site_on_workers or (web_app and not site_path) }}"
+
 # Computed, never asked: where the static site is served, with a trailing slash. The social
 # card's image URL starts here, as do the site's own og:image tags.
 site_address:

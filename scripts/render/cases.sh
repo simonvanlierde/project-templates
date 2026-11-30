@@ -138,13 +138,14 @@ bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data
 # st: Starlight is the default docs engine for a Rust repo, built from its decision records too:
 # decision_records passed with --data must not read as an update.
 # sp: a Python library that picks it has no API reference. zt: a TypeScript repo picks Zensical,
-# and zs, its twin, keeps the default: Starlight beside a package at the root.
+# and zs, its twin, keeps the default: Starlight beside a package at the root. st and zt answer
+# robots_txt=true, which a docs site under /<repo>/ defaults to false.
 bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=star-me --data 'stacks=[rust]' \
-  --data decision_records=true . "$out/st"
+  --data decision_records=true --data robots_txt=true . "$out/st"
 bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=sp-me --data 'stacks=[python]' \
   --data docs_engine=starlight . "$out/sp"
 bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=zt-me --data 'stacks=[ts]' \
-  --data docs_engine=zensical . "$out/zt"
+  --data docs_engine=zensical --data robots_txt=true . "$out/zt"
 bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=zs-me --data 'stacks=[ts]' . "$out/zs"
 # cr: a Compose-only repo with Starlight docs and Renovate, so advisories.yml is its one
 # workflow that reports failures (ci.sh checks the workflows it calls).
