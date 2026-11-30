@@ -21,7 +21,7 @@ changes are marked **Breaking**.
 ### Changed
 
 - `docker.yml` runs Trivy from the `aquasec/trivy:0.76.2` image pinned by digest instead of `aquasecurity/trivy-action`, whose movable tags, and its call to `setup-trivy` by tag, spread the March 2026 compromise (GHSA-69fq-xp46-6x23). The scan is unchanged: HIGH and CRITICAL fixed vulnerabilities, failing only the weekly run. The cached database moves to `.cache/trivy/db` under a new `cache-trivy-<date>` entry, so the first run after the update downloads it again. Run `copier update`; nothing else to do.
-- **Breaking:** `robots.txt` renders only when the new `robots_txt` answer is yes. It defaults to yes for a site on a Worker or a web app at a host's root, and to no for docs and pages on a GitHub Pages project site, where crawlers never read the file under `/<repo>/`. A `copier update` removes that file from such a project; pass `--data robots_txt=true` to keep it. See [Crawler policy](docs/hosting.md#crawler-policy).
+- **Breaking:** `robots.txt` renders only where crawlers read it: a site on a Worker and a web app at a host's root. The GitHub Pages site, the docs site and a web app under a path, where crawlers never read the file, ship it only with the new `robots_txt` answer. A `copier update` removes those files; pass `--data robots_txt=true` to keep them. See [Crawler policy](docs/hosting.md#crawler-policy).
 - **Breaking:** `just release`'s tag step refuses a `main` that changed after the release review. Run the review, then `just review-stamp`, which commits a hash of every file to `.github/release-review`, and merge it. A fix merged after the stamp makes the tag step refuse and name the diff to review, and a stamp squash-merged onto a `main` that moved meanwhile makes it ask for the whole release to be reviewed again. A project's first release after this update needs a stamp. See [Publishing](docs/setup.md#publishing).
 - `mutation.yml`'s concurrency group includes the event, and a newer push to a pull request cancels its diff run; the weekly and manual runs are never cancelled.
 
@@ -32,6 +32,7 @@ changes are marked **Breaking**.
 - The `scorecard` workflow of a public project no longer fails on every push while the repository is still private ("Resource not accessible by integration"). A first job reads the repository's visibility from the API, and the analysis skips until it is public. GitHub documents no event payload for a scheduled run, so the job asks the API rather than test `github.event.repository`. The weekly `fair` workflow skips the same way instead of scoring a repository howfairis can't read.
 - The license check script (`checkLicenses.mjs`) of a TypeScript package or Astro site passes Biome under stricter settings: its error has a message and no line is over 100 characters.
 - A new project tracks `AGENTS.md` even where a global git ignore lists it: `.gitignore` un-ignores it.
+- A TypeScript package published to npm passes its own Markdown lint: rumdl skips the `<package>.api.md` report API Extractor writes, whose first heading is level 2.
 
 ## [0.17.1] - 2026-11-30
 
