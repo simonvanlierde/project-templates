@@ -44,3 +44,4 @@ data
 Dockerfile
 .dockerignore
 compose.yaml
+compose.yml
