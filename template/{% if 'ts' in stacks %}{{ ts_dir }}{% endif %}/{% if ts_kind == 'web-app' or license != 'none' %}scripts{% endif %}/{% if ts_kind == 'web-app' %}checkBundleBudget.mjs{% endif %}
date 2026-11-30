@@ -1,15 +1,26 @@
-// Fails when the largest JavaScript file in the build, gzipped, is over the
-// budget. Run after `pnpm build`, with the build's assets folder as the argument
-// (package.json's "budget" script passes it; the default is dist/assets).
-import { readdirSync, readFileSync } from "node:fs";
+// Two checks on the build's JavaScript, gzipped. Run after `pnpm build`, with the build's
+// assets folder as the argument (package.json's "budget" script passes it; the default is
+// dist/assets).
+//
+// Ceiling: the largest file against MAX_GZIP_BYTES. It is a backstop for many small steps
+// adding up, not a measurement: keep it at least 25% above the build, never just above it.
+// When a change goes over, find what grew first, then raise it in its own commit, back to
+// 25% headroom.
+//
+// Growth: given the last main build's sizes in .bundle-sizes.base.json (CI downloads them),
+// a change that grows the largest file or all JavaScript together by more than GROWTH_SHARE
+// and GROWTH_MIN_BYTES fails, so a heavy dependency shows up in the pull request that adds
+// it. The total catches growth in a lazy chunk, which the largest file misses.
+// BUNDLE_GROWTH_OK=1 (CI sets it for the `bundle-growth` label) accepts the growth on
+// purpose. Every run writes its sizes to .bundle-sizes.json.
+import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { gzipSync } from "node:zlib";
 
-// The budget, in gzipped bytes. It catches a dependency or a chunk split gone wrong, not
-// the next feature: keep it at least 25% above the build. When a change goes over, find
-// what grew first, then raise it in its own commit, back to 25% headroom.
 const MAX_GZIP_BYTES = 100 * 1024;
+const GROWTH_SHARE = 0.05;
+const GROWTH_MIN_BYTES = 2_000;
 const DIST_ASSETS_DIR = join(process.cwd(), process.argv[2] ?? join("dist", "assets"));
 
 const jsAssets = readdirSync(DIST_ASSETS_DIR).filter((filename) => filename.endsWith(".js"));
@@ -18,19 +29,52 @@ if (jsAssets.length === 0) {
   throw new Error(`No built JavaScript assets found in ${DIST_ASSETS_DIR}`);
 }
 
-const largestAsset = jsAssets
-  .map((filename) => ({
-    filename,
-    gzipBytes: gzipSync(readFileSync(join(DIST_ASSETS_DIR, filename))).byteLength,
-  }))
-  .sort((left, right) => right.gzipBytes - left.gzipBytes)[0];
+const assets = jsAssets.map((filename) => ({
+  filename,
+  gzipBytes: gzipSync(readFileSync(join(DIST_ASSETS_DIR, filename))).byteLength,
+}));
+const largestAsset = assets.sort((left, right) => right.gzipBytes - left.gzipBytes)[0];
+
+const measured = {
+  "largest file": largestAsset.gzipBytes,
+  "all JavaScript": assets.reduce((sum, { gzipBytes }) => sum + gzipBytes, 0),
+};
+writeFileSync(".bundle-sizes.json", `${JSON.stringify(measured, null, 2)}\n`);
+
+const hasBase = existsSync(".bundle-sizes.base.json");
+const base = hasBase ? (JSON.parse(readFileSync(".bundle-sizes.base.json", "utf8")) ?? {}) : {};
+const rows = Object.entries(measured).map(([label, bytes]) => {
+  const grown = base[label] === undefined ? 0 : bytes - base[label];
+  const over = grown > Math.max(base[label] * GROWTH_SHARE, GROWTH_MIN_BYTES);
+  const change = base[label] === undefined ? "-" : `${grown >= 0 ? "+" : ""}${grown} bytes`;
+  return { label, bytes, change, over };
+});
+const table = [
+  "| JavaScript, gzipped | Size | Change vs main |",
+  "| --- | ---: | ---: |",
+  ...rows.map(({ label, bytes, change, over }) => `| ${label} | ${bytes} bytes | ${change}${over ? " (over)" : ""} |`),
+].join("\n");
+console.log(table);
+if (process.env.GITHUB_STEP_SUMMARY) {
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Bundle size\n\n${table}\n`);
+}
 
 if (largestAsset.gzipBytes > MAX_GZIP_BYTES) {
   throw new Error(
     `Bundle budget exceeded: ${largestAsset.filename} gzip size ${largestAsset.gzipBytes} bytes exceeds ${MAX_GZIP_BYTES} bytes`,
   );
 }
-
 console.log(
   `Bundle budget OK: ${largestAsset.filename} gzip size ${largestAsset.gzipBytes} bytes within ${MAX_GZIP_BYTES} bytes`,
 );
+if (!hasBase) {
+  console.log("No .bundle-sizes.base.json, so no growth check.");
+  process.exit(0);
+}
+
+const grownTooMuch = rows.filter(({ over }) => over).map(({ label }) => label);
+if (grownTooMuch.length > 0 && process.env.BUNDLE_GROWTH_OK !== "1") {
+  throw new Error(
+    `Bundle growth: ${grownTooMuch.join(" and ")} grew by more than ${GROWTH_SHARE * 100}% and ${GROWTH_MIN_BYTES} bytes against main. Find what grew; if it is meant to, add the bundle-growth label to the pull request and re-run. If main's build for this pull request's base was still running, re-run once it finishes.`,
+  );
+}

@@ -77,7 +77,7 @@ The `web-app` kind of the TypeScript stack, or a `site`.
 | Accessibility statement checks | `tests/e2e/accessibility-statement.spec.ts` (`web-app` kind) | Validates statement sections, contact details, and valid status |
 | Legal page tests | `tests/e2e/legal-pages.spec.ts` (`web-app` kind) | Ensures all legal pages render properly, are linked from every route in `LEGAL_LINKED_FROM`, and link back home |
 | Clean state on initial load | `tests/e2e/privacy.spec.ts` (`web-app` kind) | Verifies routes set no cookies, create no storage beyond what its `ALLOWED` lists, and contact only declared origins on load |
-| Bundle size budget enforcement | `scripts/checkBundleBudget.mjs` (`web-app` kind) | Fails builds if gzipped JavaScript bundles exceed declared size limits |
+| Bundle size budget enforcement | `scripts/checkBundleBudget.mjs` (`web-app` kind) | Fails builds if the largest gzipped JavaScript file exceeds its ceiling, or if a pull request grows the JavaScript by more than 5% and 2 kB against `main` without the `bundle-growth` label |
 
 ## Publishing and release
 

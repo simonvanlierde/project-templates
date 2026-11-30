@@ -13,6 +13,7 @@ changes are marked **Breaking**.
 ### Added
 
 - A site and a web app fail CI when a built page's first visit, gzipped, weighs over its budget: 200 kB a page, set in `.github/scripts/page-weight.mjs` for a site and `scripts/page-weight.mjs` for a web app, with per-page overrides. The check needs only Node. `site.yml` runs `just site-page-weight` after the build, and a web app's `ts.yml` and `just ts-check` run `pnpm run page-weight`. It counts the page's HTML and the same-origin files it loads up front, not cross-origin requests or dynamic imports. See [Static site](docs/hosting.md#static-site).
+- A web app's bundle check also fails a pull request that grows the gzipped JavaScript (the largest file, or all files together) by more than 5% and 2 kB against the last build on `main`, so a heavy dependency shows up in the pull request that adds it. The 100 KiB ceiling stays a backstop, raised only when it trips. Add the `bundle-growth` label to accept the growth and re-run the job; run `just repo-settings` once to create the label. `ts.yml`'s check job gains `actions: read` to download main's sizes and `pull-requests: read` to see the label, which it keeps as the `bundle-sizes` artifact; until a push to `main` has stored one, the growth check skips. See [TypeScript kinds](docs/usage.md#typescript-kinds).
 
 ### Changed
 
