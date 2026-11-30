@@ -201,7 +201,9 @@ jobs:
           want=$(printf '%s\n' "${expected[@]}" | LC_ALL=C sort)
           found=$(cd "$unpacked" && LC_ALL=C ls -A)
           [ "$found" = "$want" ] || { echo "::error::$TARGET archive holds '$found', not '$want'"; exit 1; }
-          [ "$(rustc -vV | sed -n 's/^host: //p')" = "$TARGET" ] || exit 0
+          host=$(rustc -vV | sed -n 's/^host: //p')
+          [ -n "$host" ] || { echo "::error::rustc -vV names no host target"; exit 1; }
+          [ "$host" = "$TARGET" ] || { echo "::notice::$TARGET does not run on $host, so its --version is not checked"; exit 0; }
           got=$("$unpacked/$binary" --version)
           [ "${got##* }" = "${TAG#v}" ] || { echo "::error::$TARGET reports '$got', not ${TAG#v}"; exit 1; }
 

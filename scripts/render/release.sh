@@ -340,7 +340,9 @@ for target in ("x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"):
             full = {binary, "LICENSE"} | ({"output.schema.json"} if with_schema else set())
             assert names == full, names
             smoke = ["bash", "-c", commands["smoke-test the Rust archive"]]
-            subprocess.run(smoke, cwd=root, env=env, check=True)
+            out = subprocess.run(smoke, cwd=root, env=env, check=True, capture_output=True, text=True).stdout
+            # A target this runner cannot execute says so instead of passing silently.
+            assert ("--version is not checked" in out) == (target != "x86_64-unknown-linux-gnu"), out
 
             # Negative controls: repack the archive with other files, or run another tag.
             (root / binary).write_bytes((built / binary).read_bytes())
