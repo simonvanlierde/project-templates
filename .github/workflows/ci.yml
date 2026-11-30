@@ -62,7 +62,7 @@ jobs:
 
       # prek is the action author's own binary, so the digest pin is the trust anchor.
       # Hook revs are pinned in .pre-commit-config.yaml.
-      - uses: j178/prek-action@44924fe9ef4a6f88253c4b6b1bf11c689d3ce53d # v3.1.0
+      - uses: j178/prek-action@7b101f8338a08d2bd6fdb3625e4e7692428763a3 # v3.1.1
         with:
           prek-version: ${{ env.PREK_VERSION }}
         env:
@@ -73,7 +73,7 @@ jobs:
 
       # zizmor's online audits (impostor commits, known-vulnerable actions) need a token.
       # It is read-only, and only this hook sees it, not every third-party hook above.
-      - uses: j178/prek-action@44924fe9ef4a6f88253c4b6b1bf11c689d3ce53d # v3.1.0
+      - uses: j178/prek-action@7b101f8338a08d2bd6fdb3625e4e7692428763a3 # v3.1.1
         with:
           prek-version: ${{ env.PREK_VERSION }}
           extra-args: zizmor --all-files
@@ -191,7 +191,7 @@ jobs:
       # The default globs match nothing (pins live in .jinja files), so key on the template.
       # Rows of one kind share dependencies. Saved from main only: a PR-ref cache is
       # readable by that PR alone.
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
           cache-dependency-glob: template/**/pyproject.toml.jinja
@@ -326,7 +326,7 @@ jobs:
           fetch-depth: 0 # the extras migration regression reads v0.14.0
 
       # uv runs copier and the linters here; key on this file, which pins them.
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
           cache-dependency-glob: .github/workflows/ci.yml
@@ -346,7 +346,7 @@ jobs:
           test -n "$pnpm" && test -n "$node"
           { echo "pnpm=$pnpm"; echo "node=$node"; } >> "$GITHUB_OUTPUT"
 
-      - uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           version: ${{ steps.site-v.outputs.pnpm }}
           runtime: node@${{ steps.site-v.outputs.node }}
@@ -500,7 +500,7 @@ jobs:
           fetch-depth: 0 # copier needs the tags to pick the update base
 
       - &setup-uv-copier
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         # uv only runs copier here and in the typescript, rust and go jobs, which
         # reuse this step and so share its cache key.
         with:
@@ -687,7 +687,7 @@ jobs:
           { echo "pnpm=$pnpm"; echo "node=$node"; } >> "$GITHUB_OUTPUT"
 
       - &pnpm-setup
-        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           version: ${{ steps.v.outputs.pnpm }}
           runtime: node@${{ steps.v.outputs.node }}
@@ -781,7 +781,7 @@ jobs:
     steps:
       - *checkout
 
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
           cache-dependency-glob: template/**/pyproject.toml.jinja
@@ -852,7 +852,7 @@ jobs:
           toolchain: stable
           components: clippy, rustfmt
 
-      - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
         with:
           tool: cargo-nextest,cargo-deny${{ contains(matrix.answers.extras, 'mutation') && ',cargo-mutants' || '' }}${{ matrix.answers.rust_kind == 'library' && ',cargo-semver-checks' || '' }}
           fallback: none
@@ -954,7 +954,7 @@ jobs:
       # Go from the scaffold's go.mod, as the generated go.yml does. No cache:
       # a fresh scaffold's only dependency is govulncheck, which go-sync fetches.
       # go-mutation fetches gremlins itself with `go run`.
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: ${{ runner.temp }}/proj/${{ matrix.answers.go_dir }}/go.mod
           cache: false
