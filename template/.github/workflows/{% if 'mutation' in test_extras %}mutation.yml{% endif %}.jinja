@@ -34,6 +34,9 @@ on:
     paths:
 {%- if py %}
       - "{{ pp }}{{ 'src' if python_layout == 'src' else module_name }}/**"
+      - "{{ pp }}tests/mutation-baseline.txt"
+      - "just/mutation_diff.py"
+      - "just/python.just"
 {%- endif %}
 {%- if ts %}
       - "{{ tp }}src/**"

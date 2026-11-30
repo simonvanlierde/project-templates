@@ -257,6 +257,12 @@ jobs:
           uv run mutmut results --all true | grep -qx ' *ci_extras.x_add__mutmut_1: not checked'
           (! just py-mutation >"$log" 2>&1) || { cat "$log"; exit 1; }
           grep -qx 'ci_extras.x_sub__mutmut_1' "$log"
+          # A changed function mutmut makes no mutant for must select nothing: mutmut run
+          # stops on patterns that match no mutant.
+          printf '\n\ndef stub() -> None:\n    pass\n' >>src/ci_extras/__init__.py
+          git -c user.name=ci -c user.email=ci@example.com commit -qam stub --no-verify
+          just py-mutation-diff HEAD~1 >"$log" 2>&1 || { cat "$log"; exit 1; }
+          grep -q 'no changed function in a mutated module' "$log"
 
       # A new Hypothesis profile copies the loaded one, here the derandomized "ci"
       # profile, which would make the weekly run repeat its inputs.
