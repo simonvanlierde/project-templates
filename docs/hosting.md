@@ -14,7 +14,8 @@ In a plain site's footer, add `<p>Revision: unknown</p>` on its own line for `ju
 
 ## Crawler policy
 
-Every site build includes a `robots.txt` with rules that allow search and answer bots and disallow named AI training crawlers.
+With `robots_txt` (asked under `customise`), every site build includes a `robots.txt` with rules that allow search and answer bots and disallow named AI training crawlers.
+It defaults to yes only for a site on a Worker or a web app served from a host's root, the places where crawlers read it.
 Crawlers read the origin's `/robots.txt`, as [RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.html#section-2.3) specifies.
 A GitHub Pages project site puts its file at `/<repo>/robots.txt`; an app mounted under a path puts it under that path.
 Those files do not control crawling there. Ask the host owner to merge the rules into the origin's `/robots.txt`, scoped to the project's path.
