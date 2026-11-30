@@ -24,6 +24,12 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
+{%- if ts_kind == 'web-app' %}
+    # actions: read lets a pull request download main's bundle sizes.
+    permissions:
+      contents: read
+      actions: read
+{%- endif %}
 {%- if ts_dir != '.' %}
     # Only `run:` steps take this. Point pnpm/action-setup at the package separately: it
     # reads `packageManager` from a package.json. The cache keys name the lockfile's path.
@@ -35,6 +41,30 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+{%- if ts_kind == 'web-app' %}
+
+      # The sizes of main's latest build, for the growth check in scripts/checkBundleBudget.mjs.
+      # This step runs before pnpm install, so no dependency's code shares a step with the token.
+      # Labels are read live: a re-run after adding bundle-growth would otherwise see the labels
+      # of the event that started the run.
+      - name: Fetch main's bundle sizes
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
+          PR: {% raw %}${{ github.event.pull_request.number }}{% endraw %}
+        run: |
+          for id in $(gh run list -R "$GITHUB_REPOSITORY" -w ts.yml -b main -e push -L 5 --json databaseId -q '.[].databaseId'); do
+            gh run download "$id" -R "$GITHUB_REPOSITORY" -n bundle-sizes -D "$RUNNER_TEMP/base" && break
+          done
+          if [ -f "$RUNNER_TEMP/base/.bundle-sizes.json" ]; then
+            cp "$RUNNER_TEMP/base/.bundle-sizes.json" .bundle-sizes.base.json
+          else
+            echo "No bundle sizes from main yet, so the growth check skips."
+          fi
+          if gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json labels -q '.labels[].name' | grep -qx bundle-growth; then
+            echo "BUNDLE_GROWTH_OK=1" >> "$GITHUB_ENV"
+          fi
+{%- endif %}
 
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
 {%- if ts_dir != '.' %}
@@ -89,7 +119,16 @@ jobs:
       - run: pnpm run api
 {%- endif %}
 {%- if ts_kind == 'web-app' %}
+      # The ceiling, and on a pull request the growth against main: scripts/checkBundleBudget.mjs.
       - run: pnpm run budget
+      - if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle-sizes
+          include-hidden-files: true
+          path: {% if ts_dir != '.' %}{{ ts_dir }}/{% endif %}.bundle-sizes.json
+          if-no-files-found: error
+          retention-days: 90
       # Each page's first-visit weight, gzipped, against the budget in scripts/page-weight.mjs.
       - run: pnpm run page-weight
 

@@ -116,6 +116,29 @@ grep -q 'script-src .self.;' d/web/public/_headers
 (lacks -q "'unsafe-inline'" d/web/public/_headers)
 grep -q '"budget": "node scripts/checkBundleBudget.mjs"' d/web/package.json
 grep -q 'pnpm -C web run budget' d/just/ts.just
+# The bundle growth check: main's sizes reach a pull request through an artifact, the label
+# is read live, and the token step runs before any dependency code is installed.
+grep -qx '      actions: read' d/.github/workflows/ts.yml
+grep -qF -- '-w ts.yml -b main -e push -L 5' d/.github/workflows/ts.yml
+grep -qx '          path: web/.bundle-sizes.json' d/.github/workflows/ts.yml
+test "$(grep -n "Fetch main's bundle sizes" d/.github/workflows/ts.yml | cut -d: -f1)" -lt "$(grep -n 'pnpm install --frozen-lockfile' d/.github/workflows/ts.yml | head -1 | cut -d: -f1)"
+grep -qx '.bundle-sizes.base.json' d/.gitignore
+grep -qF 'gh label create bundle-growth' d/justfile
+(lacks -q 'bundle-growth' a/justfile)
+bb=$out/web-bundle-budget
+mkdir -p "$bb/dist/assets"
+head -c 20000 /dev/urandom >"$bb/dist/assets/index.js"
+(cd "$bb" && node "$out/d/web/scripts/checkBundleBudget.mjs" >log 2>&1)
+grep -qF 'no growth check' "$bb/log"
+mv "$bb/.bundle-sizes.json" "$bb/.bundle-sizes.base.json"
+jq -e '."largest file" > 20000 and ."all JavaScript" > 20000' "$bb/.bundle-sizes.base.json" >/dev/null
+head -c 3000 /dev/urandom >"$bb/dist/assets/lazy.js"
+rc=0
+(cd "$bb" && node "$out/d/web/scripts/checkBundleBudget.mjs" >log 2>&1) || rc=$?
+test "$rc" = 1
+grep -qF 'Bundle growth: all JavaScript grew by more than 5% and 2000 bytes' "$bb/log"
+(cd "$bb" && BUNDLE_GROWTH_OK=1 node "$out/d/web/scripts/checkBundleBudget.mjs" >log 2>&1)
+grep -qF '| all JavaScript |' "$bb/log"
 # The page-weight budget: one script for the site and the web app, run by CI and ts-check.
 jq -e '.scripts["page-weight"] == "node scripts/page-weight.mjs dist"' d/web/package.json wp/web/package.json >/dev/null
 grep -qx '    pnpm -C web run page-weight' d/just/ts.just
@@ -155,7 +178,7 @@ test ! -e d/web/wrangler.preview.jsonc
 (lacks -rq --exclude-dir=.git 'pages\.dev' d j s)
 grep -q '^  preview:' d/.github/workflows/ts.yml
 grep -q 'name: dist$' d/.github/workflows/ts.yml
-test "$(grep -cF '          include-hidden-files: true' d/.github/workflows/ts.yml)" = 1
+test "$(grep -cF '          include-hidden-files: true' d/.github/workflows/ts.yml)" = 2
 grep -qF '"observability": { "enabled": false }' d/web/wrangler.jsonc
 grep -qF "github.head_ref != 'chore/copier-update'" d/.github/workflows/preview-retire.yml
 (lacks -q 'preview-dist' d/.github/workflows/ts.yml)

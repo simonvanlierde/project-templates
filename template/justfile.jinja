@@ -264,7 +264,7 @@ release version:
     git commit -s -m "chore: release $version" -- CHANGELOG.md{{ ' ' ~ app_pkg if app_pkg }}
     echo "Merge this commit to main, then run: just release $version"
 
-# Protect the default branch (no deletion, no force-push, linear history, PRs squash-merged after the always-on checks pass{% if public %} and one approval{% endif %}) and the v* tags{% if public %}. Turn on secret scanning with push protection, private vulnerability reporting, CodeQL default setup{% endif %} and Dependabot alerts{% if publish_to_pypi or publish_to_npm or publish_to_ghcr or publish_to_crates %}. Set up release environments with required review{% endif %}{% if web_app %}. Create the `preview` environment for pull request previews and the `production` environment, deployed from `main` only{% endif %}{% if dependency_bot == 'dependabot' %}. Create the `copier-update` environment, used from `main` only{% endif %}. Safe to rerun.
+# Protect the default branch (no deletion, no force-push, linear history, PRs squash-merged after the always-on checks pass{% if public %} and one approval{% endif %}) and the v* tags{% if public %}. Turn on secret scanning with push protection, private vulnerability reporting, CodeQL default setup{% endif %} and Dependabot alerts{% if publish_to_pypi or publish_to_npm or publish_to_ghcr or publish_to_crates %}. Set up release environments with required review{% endif %}{% if web_app %}. Create the `preview` environment for pull request previews and the `production` environment, deployed from `main` only, and the `bundle-growth` label{% endif %}{% if dependency_bot == 'dependabot' %}. Create the `copier-update` environment, used from `main` only{% endif %}. Safe to rerun.
 repo-settings:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -362,6 +362,11 @@ repo-settings:
     # or branch limit: previews run on pull request refs and must start unattended.
     gh api -X PUT "repos/{owner}/{repo}/environments/preview" >/dev/null 2>"$err" || fail
     echo "Configured environment 'preview'."
+{%- endif %}
+{%- if web_app %}
+    # On a pull request, this label lets ts.yml's bundle check accept growth over its limit.
+    gh label create bundle-growth --force --color fbca04 --description "Grows the bundle on purpose" >/dev/null 2>"$err" || fail
+    echo "Created label 'bundle-growth'."
 {%- endif %}
 {%- if web_app or site_on_workers or dependency_bot == 'dependabot' %}
     # An environment that only main may deploy from, with no reviewer.
