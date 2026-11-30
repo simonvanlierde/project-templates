@@ -30,6 +30,7 @@ changes are marked **Breaking**.
 - The `scorecard` workflow of a public project no longer fails on every push while the repository is still private ("Resource not accessible by integration"). A first job reads the repository's visibility from the API, and the analysis skips until it is public. GitHub documents no event payload for a scheduled run, so the job asks the API rather than test `github.event.repository`. The weekly `fair` workflow skips the same way instead of scoring a repository howfairis can't read.
 - The license check script (`checkLicenses.mjs`) of a TypeScript package or Astro site passes Biome under stricter settings: its error has a message and no line is over 100 characters.
 - A new project tracks `AGENTS.md` even where a global git ignore lists it: `.gitignore` un-ignores it.
+- A TypeScript package published to npm passes its own Markdown lint: rumdl skips the `<package>.api.md` report API Extractor writes, whose first heading is level 2.
 
 ## [0.17.1] - 2026-11-30
 
