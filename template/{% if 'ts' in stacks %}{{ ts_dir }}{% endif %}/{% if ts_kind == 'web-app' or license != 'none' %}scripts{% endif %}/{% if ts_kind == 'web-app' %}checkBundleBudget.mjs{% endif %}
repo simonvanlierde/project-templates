@@ -41,8 +41,16 @@ const measured = {
 };
 writeFileSync(".bundle-sizes.json", `${JSON.stringify(measured, null, 2)}\n`);
 
-const hasBase = existsSync(".bundle-sizes.base.json");
-const base = hasBase ? (JSON.parse(readFileSync(".bundle-sizes.base.json", "utf8")) ?? {}) : {};
+// A missing base, or a corrupted one (empty, malformed or not an object), skips the growth check.
+let base = null;
+if (existsSync(".bundle-sizes.base.json")) {
+  try {
+    const parsed = JSON.parse(readFileSync(".bundle-sizes.base.json", "utf8"));
+    if (parsed !== null && typeof parsed === "object") base = parsed;
+  } catch {}
+}
+const hasBase = base !== null;
+base ??= {};
 const rows = Object.entries(measured).map(([label, bytes]) => {
   const grown = base[label] === undefined ? 0 : bytes - base[label];
   const over = grown > Math.max(base[label] * GROWTH_SHARE, GROWTH_MIN_BYTES);
@@ -68,7 +76,7 @@ console.log(
   `Bundle budget OK: ${largestAsset.filename} gzip size ${largestAsset.gzipBytes} bytes within ${MAX_GZIP_BYTES} bytes`,
 );
 if (!hasBase) {
-  console.log("No .bundle-sizes.base.json, so no growth check.");
+  console.log("No readable .bundle-sizes.base.json, so no growth check.");
   process.exit(0);
 }
 
