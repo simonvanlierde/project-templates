@@ -127,6 +127,13 @@ for r in m k h ds; do
   test "$(grep -c 'uses: actions/checkout@' "$wf")" = "$(grep -c 'persist-credentials: false' "$wf")"
   sed -n '/^  deploy:$/,$p' "$wf" | grep -qxF "    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'"
   grep -q 'build_type=workflow' "$r/justfile"
+  # The page-weight budget, with no base path: Zensical links assets relatively.
+  test -f "$r/.github/scripts/page-weight.mjs"
+  grep -qx '      - run: just docs-page-weight' "$wf"
+  grep -qx '    node .github/scripts/page-weight.mjs _docs' "$r/justfile"
+  # k adopts a project that keeps its own README.
+  # shellcheck disable=SC2016 # literal Markdown
+  [ "$r" = k ] || grep -qF '`just docs-page-weight` runs the same check' "$r/README.md"
 done
 # Docs engines: Zensical for the Python and Go renders above and the zt one, Starlight for the Rust
 # one (the default there), a Python one that asked for it and the web app's twin.
@@ -168,6 +175,9 @@ for r in st sp nw zs; do
   wf=$r/.github/workflows/docs.yml
   grep -qx '      - run: just docs' "$wf"
   grep -qx '      - run: just docs-check' "$wf"
+  grep -qx '      - run: just docs-page-weight' "$wf"
+  # shellcheck disable=SC2016 # literal $( in the recipe
+  grep -qF '    node .github/scripts/page-weight.mjs _docs "$(node --input-type=module -e' "$r/justfile"
   grep -qx '          package_json_file: docs-site/package.json' "$wf"
   grep -qx '          path: _docs' "$wf"
   (lacks -q 'setup-uv' "$wf")
@@ -181,7 +191,8 @@ grep -qF "default-src 'none'" st/docs-site/csp-hash.mjs
 grep -qx 'docs_engine: starlight' zs/.copier-answers.yml
 # A root TypeScript package leaves docs-site/ to itself in knip, and its biome passes the
 # docs-site files as they render. CI's typescript job runs knip on such a render.
-jq -e '.knip.ignoreFiles == ["docs-site/**"]' zs/package.json >/dev/null
+jq -e '.knip.ignoreFiles == [".github/scripts/page-weight.mjs", "docs-site/**"]' zs/package.json >/dev/null
+jq -e '.knip.ignoreFiles == [".github/scripts/page-weight.mjs"]' zt/package.json >/dev/null
 rm -rf zs-biome
 cp -R zs zs-biome
 git -C zs-biome init -q
@@ -212,6 +223,20 @@ test -f "$out/st-build/Cargo.toml"
   exit 1
 }
 grep -qF 'href="/star-me/guide/"' "$out/st-build/_docs/index.html"
+# The page-weight budget passes, with the base read from astro.config.mjs; a page over it fails.
+(cd "$out/st-build" && just docs-page-weight) >starlight-weight.log 2>&1 || {
+  cat starlight-weight.log >&2
+  exit 1
+}
+grep -q '^guide/index.html ' starlight-weight.log
+sed -i.bak 's/^const DEFAULT_BUDGET_KB = 200;$/const DEFAULT_BUDGET_KB = 1;/' "$out/st-build/.github/scripts/page-weight.mjs"
+(lacks -q 'DEFAULT_BUDGET_KB = 200;' "$out/st-build/.github/scripts/page-weight.mjs")
+if (cd "$out/st-build" && just docs-page-weight) >starlight-heavy.log 2>&1; then
+  echo "check-render: docs-page-weight passed a Starlight page over a 1 kB budget" >&2
+  exit 1
+fi
+grep -q '^over budget: index.html ' starlight-heavy.log
+mv "$out/st-build/.github/scripts/page-weight.mjs.bak" "$out/st-build/.github/scripts/page-weight.mjs"
 grep -qF '<title>Fenced title | star-me</title>' "$out/st-build/_docs/fenced/index.html"
 grep -qF 'href="/star-me/my%20notes/"' "$out/st-build/_docs/fenced/index.html"
 test -f "$out/st-build/_docs/my notes/index.html"
@@ -338,7 +363,11 @@ TOML
   grep -qx -- 'python' without-url.log
 )
 # A real strict build: the API reference from the docstrings, and the badge pages.
-(cd m && just docs-sync docs)
+(cd m && just docs-sync docs && just docs-page-weight) >zensical-weight.log 2>&1 || {
+  cat zensical-weight.log >&2
+  exit 1
+}
+grep -q '^reference/index.html ' zensical-weight.log
 grep -qF 'Add two numbers' m/_docs/reference/index.html
 # Code blocks carry no empty line-anchor links, which axe flags as links without a name.
 grep -qF '<code>' m/_docs/reference/index.html
@@ -402,7 +431,7 @@ done
 grep -qx '    node .github/scripts/page-weight.mjs _site' x/justfile
 grep -qx '    node .github/scripts/page-weight.mjs site/dist /site-me' y/justfile
 sed -n '/^check:/,/^$/p' y/justfile | grep -qx '    @just site-page-weight'
-for r in a m w; do test ! -e "$r/.github/scripts/page-weight.mjs"; done
+for r in a w; do test ! -e "$r/.github/scripts/page-weight.mjs"; done
 (cd x && just site-page-weight) >x-page-weight.log 2>&1 || {
   cat x-page-weight.log >&2
   exit 1

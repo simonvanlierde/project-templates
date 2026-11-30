@@ -77,11 +77,11 @@
       "wrangler"
 {%- endif %}
     ]
-{%- if ts_dir == '.' and (site != 'none' or docs_starlight) %},
+{%- if ts_dir == '.' and (site != 'none' or docs_site) %},
 {#- site/ and docs-site/ are packages of their own: nothing in this one imports them.
-    site.yml runs the site's page-weight script with node, which knip does not read. #}
+    site.yml and docs.yml run the page-weight script with node, which knip does not read. #}
     "ignoreFiles": [
-      {{ ([] + (['".github/scripts/page-weight.mjs"', '"site/**"'] if site != 'none' else []) + (['"docs-site/**"'] if docs_starlight else [])) | join(',\n      ') }}
+      {{ (['".github/scripts/page-weight.mjs"'] + (['"site/**"'] if site != 'none' else []) + (['"docs-site/**"'] if docs_starlight else [])) | join(',\n      ') }}
     ]
 {%- endif %}
 {%- if web_app %},

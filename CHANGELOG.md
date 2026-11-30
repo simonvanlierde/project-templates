@@ -12,13 +12,23 @@ changes are marked **Breaking**.
 
 ### Added
 
+- A data pipeline records the code revision that built each output: `build` stamps the checkout's `git describe` (or nothing outside a git checkout) on every resource in `datapackage.json`. The pipeline now needs sourceledger 0.7.0, and `sources.toml` points at its schema. Run `copier update`, then `uv lock --upgrade-package sourceledger`.
 - With the `mutation` extra, `mutation.yml` also runs on a ready pull request that changes a library stack's source (the Python package, `src/` of a TypeScript or Rust library, or the Go module's `.go` files), as one advisory `<stack>-diff` job per library stack: `just py-mutation-diff`, `ts-mutation-diff`, `rs-mutation-diff` or `go-mutation-diff` against the pull request's base branch. The jobs are not required checks and show new survivors without blocking a merge; the weekly full run is unchanged and stays the gate. Run `copier update`; nothing else to do.
 - `just ts-mutation-diff` runs Stryker on the `src/` files the branch changed since it split off `origin/main`, for a TypeScript library with the `mutation` extra. Stryker has no diff mode, so a changed file is mutated whole.
+- A docs site fails CI when a built page's first visit, gzipped, weighs over the same 200 kB budget a site has, set in `.github/scripts/page-weight.mjs`. `docs.yml` runs `just docs-page-weight` after the build, for Zensical and Starlight alike. See [Documentation site](docs/usage.md#documentation-site).
 
 ### Changed
 
 - **Breaking:** `robots.txt` renders only where crawlers read it: a site on a Worker and a web app at a host's root. The GitHub Pages site, the docs site and a web app under a path, where crawlers never read the file, ship it only with the new `robots_txt` answer. A `copier update` removes those files; pass `--data robots_txt=true` to keep them. See [Crawler policy](docs/hosting.md#crawler-policy).
+- **Breaking:** `just release`'s tag step refuses a `main` that changed after the release review. Run the review, then `just review-stamp`, which commits a hash of every file to `.github/release-review`, and merge it. A fix merged after the stamp makes the tag step refuse and name the diff to review, and a stamp squash-merged onto a `main` that moved meanwhile makes it ask for the whole release to be reviewed again. A project's first release after this update needs a stamp. See [Publishing](docs/setup.md#publishing).
 - `mutation.yml`'s concurrency group includes the event, and a newer push to a pull request cancels its diff run; the weekly and manual runs are never cancelled.
+
+### Fixed
+
+- `just py-mutation-diff` no longer turns the advisory job red when a pull request changes only functions mutmut makes no mutants for (a `pass` or `...` body, a decorated function): `just/mutation_diff.py` printed their patterns, and `mutmut run` stopped with "Filtered for specific mutants, but nothing matches". It now prints a pattern only for a function mutmut mutates, and deleting a decorator selects the function below it. A new `tests/test_mutation_diff.py` covers the script, `[tool.mutmut]` copies `just/` for it, and `mutation.yml` also runs when the script, the recipes or the baseline change. Run `copier update`; nothing else to do.
+- The `scorecard` workflow of a public project no longer fails on every push while the repository is still private ("Resource not accessible by integration"). A first job reads the repository's visibility from the API, and the analysis skips until it is public. GitHub documents no event payload for a scheduled run, so the job asks the API rather than test `github.event.repository`. The weekly `fair` workflow skips the same way instead of scoring a repository howfairis can't read.
+- The license check script (`checkLicenses.mjs`) of a TypeScript package or Astro site passes Biome under stricter settings: its error has a message and no line is over 100 characters.
+- A new project tracks `AGENTS.md` even where a global git ignore lists it: `.gitignore` un-ignores it.
 
 ## [0.17.1] - 2026-11-30
 

@@ -28,12 +28,21 @@ jobs:
       UV_MALWARE_CHECK: "1"
       UV_PREVIEW_FEATURES: malware-check
     steps:
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      # howfairis can't read a private repo and would score it zero, so the job skips until
+      # the repo is public.
+      - id: repo
+        env:
+          GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
+          REPO: {% raw %}${{ github.repository }}{% endraw %}
+        run: echo "private=$(gh api "repos/$REPO" --jq .private)" >>"$GITHUB_OUTPUT"
+      - if: steps.repo.outputs.private == 'false'
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           version: "{{ uv_version }}"
       # howfairis exits 1 below five checks, so the score is read from its output. Its
       # dependencies resolve to releases at least a week old, as in the project itself.
-      - run: |-
+      - if: steps.repo.outputs.private == 'false'
+        run: |-
           uvx --exclude-newer "1 week" --from git+https://github.com/fair-software/howfairis@{{ howfairis_version }} howfairis https://github.com/{{ github_user }}/{{ slug }} | tee out.txt || true
           cat out.txt >> "$GITHUB_STEP_SUMMARY"
           score=$(grep '^Calculated compliance' out.txt | grep -o '●' | wc -l)
