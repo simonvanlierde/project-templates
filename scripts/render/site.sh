@@ -954,7 +954,12 @@ PYTEST
 
 # robots.txt: search and answer bots in, training crawlers out, at the root of each kind's
 # static files. The docs sites name their sitemap; the pages and the web app have none.
-for f in x/site/robots.txt y/site/public/robots.txt d/web/public/robots.txt st/docs-site/public/robots.txt zt/docs/robots.txt; do
+# robots_txt defaults to true only for a web app or Worker site at a host's root (d); st and
+# zt answer it, and the Pages sites x and y get none.
+for f in x/site/robots.txt y/site/public/robots.txt ds/docs/robots.txt zs/docs-site/public/robots.txt; do
+  test ! -e "$f"
+done
+for f in d/site/robots.txt d/web/public/robots.txt st/docs-site/public/robots.txt zt/docs/robots.txt; do
   grep -qx 'Content-Signal: search=yes, ai-input=yes, ai-train=no' "$f"
   grep -qx 'User-agent: GPTBot' "$f"
   grep -qx 'Disallow: /' "$f"
@@ -962,7 +967,7 @@ for f in x/site/robots.txt y/site/public/robots.txt d/web/public/robots.txt st/d
 done
 grep -qx 'Sitemap: https://example-org.github.io/star-me/sitemap-index.xml' st/docs-site/public/robots.txt
 grep -qx 'Sitemap: https://example-org.github.io/zt-me/sitemap.xml' zt/docs/robots.txt
-for f in x/site/robots.txt y/site/public/robots.txt d/web/public/robots.txt; do
+for f in d/site/robots.txt d/web/public/robots.txt; do
   (lacks -q '^Sitemap:' "$f")
 done
 test -f zt/docs-site/pyproject.toml
