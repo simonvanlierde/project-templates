@@ -45,6 +45,16 @@ def test_the_whole_pipeline_runs_from_a_local_file(upstream: Path) -> None:
 
 
 @pytest.mark.usefixtures("upstream")
+def test_build_records_the_code_revision(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each built resource in datapackage.json names the revision of the code that built it."""
+    monkeypatch.setattr(pipeline, "build_revision", lambda: "v1.2.3-4-gabc1234")
+    assert [pipeline.main([stage]) for stage in ("fetch", "build")] == [0, 0]
+
+    package = json.loads(Path("data/processed/datapackage.json").read_text(encoding="utf-8"))
+    assert [r["sourceledger"]["build_revision"] for r in package["resources"]] == ["v1.2.3-4-gabc1234"]
+
+
+@pytest.mark.usefixtures("upstream")
 def test_a_missing_input_is_an_error_not_a_traceback(capsys: pytest.CaptureFixture[str]) -> None:
     """Building before fetching names the missing file instead of printing a traceback."""
     assert pipeline.main(["build"]) == 3

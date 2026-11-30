@@ -14,7 +14,10 @@ test ! -e b/svc/tests/test_add.py
 test -f d/pipe/tests/test_pipeline.py
 test -f d/pipe/tests/test_published.py
 grep -qx 'output_format = "parquet"' d/pipe/sources.toml
-grep -qF 'sourceledger[parquet]' d/pipe/pyproject.toml
+grep -qF '"sourceledger[parquet]>=0.7.0",' d/pipe/pyproject.toml
+# sourceledger 0.7 records the code revision on each built resource.
+grep -qF 'build_revision=build_revision(),' d/pipe/src/*/pipeline.py
+grep -q '^def test_build_records_the_code_revision' d/pipe/tests/test_pipeline.py
 grep -qF 'data/processed/example.parquet' d/pipe/tests/test_pipeline.py
 # sourceledger 0.5 exits 3 when a stage cannot run, and read_output yields rows once.
 grep -qF 'pipeline.main(["build"]) == 3' d/pipe/tests/test_pipeline.py

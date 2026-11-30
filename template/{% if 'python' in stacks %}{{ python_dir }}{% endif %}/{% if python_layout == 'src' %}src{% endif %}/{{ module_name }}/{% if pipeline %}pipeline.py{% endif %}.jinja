@@ -7,6 +7,7 @@ What is this project's own is `parse`, which reads each raw file.
 
 from __future__ import annotations
 
+import subprocess
 from typing import NoReturn
 
 import sourceledger
@@ -22,14 +23,42 @@ def parse(source: Source, payload: bytes) -> tuple[list[str], list[dict[str, str
     return sourceledger.parse_source(source, payload)
 
 
+def build_revision() -> str | None:
+    """This checkout's `git describe`, which `build` records on each resource in datapackage.json.
+
+    None outside a git checkout or without git, and the resources then carry no revision.
+    """
+    try:
+        described = subprocess.run(
+            ["git", "describe", "--tags", "--always", "--dirty"],  # noqa: S607 # git from PATH
+            capture_output=True,
+            check=True,
+            text=True,
+        ).stdout.strip()
+    except OSError, subprocess.CalledProcessError:
+        return None
+    return described or None
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run one stage: `{{ slug }} fetch|build|validate`, or `revisions <older fetch log>`."""
-    return sourceledger.main(argv, parse=parse, prog="{{ slug }}", user_agent="{{ slug }}")
+    return sourceledger.main(
+        argv,
+        parse=parse,
+        prog="{{ slug }}",
+        user_agent="{{ slug }}",
+        build_revision=build_revision(),
+    )
 
 
 def entry() -> NoReturn:
     """The `{{ slug }}` command: UTF-8 output on Windows, and Ctrl-C stops a shell loop."""
-    sourceledger.entry(parse=parse, prog="{{ slug }}", user_agent="{{ slug }}")
+    sourceledger.entry(
+        parse=parse,
+        prog="{{ slug }}",
+        user_agent="{{ slug }}",
+        build_revision=build_revision(),
+    )
 
 
 if __name__ == "__main__":
