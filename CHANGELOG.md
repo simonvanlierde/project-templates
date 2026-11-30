@@ -10,6 +10,8 @@ changes are marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-11-30
+
 ### Added
 
 - A site and a web app fail CI when a built page's first visit, gzipped, weighs over its budget: 200 kB a page, set in `.github/scripts/page-weight.mjs` for a site and `scripts/page-weight.mjs` for a web app, with per-page overrides. The check needs only Node. `site.yml` runs `just site-page-weight` after the build, and a web app's `ts.yml` and `just ts-check` run `pnpm run page-weight`. It counts the page's HTML and the same-origin files it loads up front, not cross-origin requests or dynamic imports. See [Static site](docs/hosting.md#static-site).
@@ -1081,7 +1083,8 @@ Upgrade steps:
 - Dependabot with a one-week cooldown.
 - Coverage recipes for Python and TypeScript.
 
-[Unreleased]: https://github.com/simonvanlierde/project-templates/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/simonvanlierde/project-templates/compare/v0.17.1...HEAD
+[0.17.1]: https://github.com/simonvanlierde/project-templates/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/simonvanlierde/project-templates/compare/v0.16.1...v0.17.0
 [0.16.1]: https://github.com/simonvanlierde/project-templates/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/simonvanlierde/project-templates/compare/v0.15.0...v0.16.0
