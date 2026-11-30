@@ -303,28 +303,45 @@ grep -qx '      - run: pnpm run test' a/.github/workflows/ts.yml
 (lacks -q '^test_extras:' d/.copier-answers.yml)
 (lacks -q '^test_extras:' a/.copier-answers.yml)
 (lacks -q -e proptest -e gremlins a/Cargo.toml a/go.mod)
-# mutation.yml: only with the extra, one job per library stack, weekly and by hand only.
+# mutation.yml: only with the extra, one full job and one diff job per library stack. The
+# full jobs run weekly and by hand, the diff jobs on ready pull requests that touch source.
 test -f m/.github/workflows/mutation.yml
 test ! -e a/.github/workflows/mutation.yml
 uv run --no-project --with pyyaml python - <<'PY'
 import yaml
 wf = yaml.safe_load(open("m/.github/workflows/mutation.yml"))
-assert set(wf["jobs"]) == {"python", "ts", "rust", "go", "notify"}, wf["jobs"].keys()
-assert set(wf[True]) == {"schedule", "workflow_dispatch"}, wf[True]
+full = ("python", "ts", "rust", "go")
+diff = tuple(f"{k}-diff" for k in full)
+assert set(wf["jobs"]) == {*full, *diff, "notify"}, wf["jobs"].keys()
+assert set(wf[True]) == {"pull_request", "schedule", "workflow_dispatch"}, wf[True]
+assert wf[True]["pull_request"]["types"] == ["opened", "synchronize", "reopened", "ready_for_review"], wf[True]
+# m: python src layout, nested ts, rust and go.
+assert set(wf[True]["pull_request"]["paths"]) == {"py/src/**", "web/src/**", "crates/lib/src/**", "svc/**/*.go"}, wf[True]["pull_request"]["paths"]
 assert wf["permissions"] == {"contents": "read"}, wf["permissions"]
 assert all("timeout-minutes" in j for k, j in wf["jobs"].items() if k != "notify")
+# A pull request never starts a full run; a draft never starts a diff run.
+for k in full:
+    assert wf["jobs"][k]["if"] == "github.event_name != 'pull_request'", k
+for k in diff:
+    assert wf["jobs"][k]["if"] == "github.event_name == 'pull_request' && !github.event.pull_request.draft", k
+    # The recipe needs the merge base, and the base ref reaches it through env, not the script.
+    assert wf["jobs"][k]["steps"][0]["with"]["fetch-depth"] == 0, k
+    assert any("$BASE_REF" in s.get("run", "") and "BASE_REF" in s.get("env", {}) for s in wf["jobs"][k]["steps"]), k
+assert "cancel-in-progress" in wf["concurrency"] and "pull_request" in str(wf["concurrency"]["cancel-in-progress"])
 assert wf["jobs"]["notify"]["uses"] == "$/.github/workflows/report-failure.yml"
 # A failed scheduled run reports itself, and only that job may write issues.
 n = wf["jobs"]["notify"]
 assert set(n["needs"]) == {"python", "ts", "rust", "go"}, n["needs"]
 assert n["if"] == "always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))", n["if"]
 assert n["permissions"] == {"issues": "write"}, n["permissions"]
-for stack in ("py", "ts", "rs", "go"):
-    assert any(f"just {stack}-mutation" in s.get("run", "") for j in wf["jobs"].values() for s in j["steps"]), stack
+for stack, job in (("py", "python"), ("ts", "ts"), ("rs", "rust"), ("go", "go")):
+    assert any(s.get("run", "").strip() == f"just {stack}-mutation" or f"just {stack}-mutation " in s.get("run", "") for s in wf["jobs"][job]["steps"]), stack
+    assert any(f"just {stack}-mutation-diff " in s.get("run", "") for s in wf["jobs"][f"{job}-diff"]["steps"]), stack
 # cargo mutants --dir writes mutants.out inside rust_dir: the check and the upload follow it.
-steps = wf["jobs"]["rust"]["steps"]
-assert any("test ! -s crates/lib/mutants.out/missed.txt" in s.get("run", "") for s in steps), steps
-assert any(s.get("with", {}).get("path") == "crates/lib/mutants.out/" for s in steps), steps
+for job in ("rust", "rust-diff"):
+    steps = wf["jobs"][job]["steps"]
+    assert any("test ! -s crates/lib/mutants.out/missed.txt" in s.get("run", "") for s in steps), steps
+    assert any(s.get("with", {}).get("path") == "crates/lib/mutants.out/" for s in steps), steps
 PY
 # The python gate: a baseline file, a clean start, byte-order sorting, a failure both ways.
 test -f m/py/tests/mutation-baseline.txt
@@ -339,7 +356,7 @@ grep -qxF '    [ -z "$new$gone" ]' m/just/python.just
 # shellcheck disable=SC2016 # a literal recipe line
 grep -qF ' py-mutation $patterns' m/just/python.just
 # The per-change recipes: python maps the diff to functions with a script, rust and go use
-# the tool's own diff mode, ts has no mutation-diff recipe (Stryker has no diff mode).
+# the tool's own diff mode, ts hands Stryker the changed source files (it has no diff mode).
 test -f m/just/mutation_diff.py
 test ! -e a/just/mutation_diff.py
 grep -q '^py-mutation-diff base=' m/just/python.just
@@ -349,10 +366,11 @@ grep -q -e '--relative=crates/lib' m/just/rust.just
 grep -q -e 'unleash --diff' m/just/go.just
 # Each diffs against where the branch split off, not main's tip, so a branch behind
 # main does not mutate functions only main changed.
-for f in python rust go; do grep -q 'git merge-base' "m/just/$f.just"; done
-(lacks -q 'mutation-diff' m/just/ts.just)
+for f in python rust go ts; do grep -q 'git merge-base' "m/just/$f.just"; done
+grep -q '^ts-mutation-diff base=' m/just/ts.just
+grep -q 'cd web$' m/just/ts.just
 grep -q '^just py-mutation-diff ' m/README.md
-(lacks -q 'ts-mutation-diff' m/README.md)
+grep -q '^just ts-mutation-diff ' m/README.md
 # mutation_diff.py names only the changed methods, matches only_mutate and do_not_mutate as
 # globs the way mutmut does, and skips a function mutmut leaves alone for its decorator.
 mutdiff="$out/mutdiff"
