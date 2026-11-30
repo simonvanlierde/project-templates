@@ -25,6 +25,12 @@ render:
     trap 'rm -rf "$out"' EXIT
     scripts/check-render.sh "$out"
 
+# Record that the release review covered every file in HEAD; tag-release.sh refuses a main that changed since.
+review-stamp:
+    template/.github/scripts/review-stamp.sh >.github/release-review
+    git add .github/release-review
+    if git diff --cached --quiet -- .github/release-review; then echo "The release review stamp already matches HEAD: nothing to commit"; else git commit -s -m "chore: record the release review" -- .github/release-review; fi
+
 # Write the Levels table in docs/levels.md from levels.toml; `--check` fails when it is stale.
 levels-doc *args:
     uv run scripts/levels_doc.py {{ args }}

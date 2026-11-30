@@ -132,10 +132,21 @@ cp -R k "$rel/w"
   git push -q origin main
   (! just release 0.1.0 >release.log 2>&1)
   grep -qxF "main changed after the release review: review git diff $stamped $(git rev-parse HEAD), then run just review-stamp and merge it" release.log
+  # A stamp squash-merged onto a main that moved carries the other change in its own commit.
+  .github/scripts/review-stamp.sh >.github/release-review
+  echo '# merged beside the stamp' >>README.md
+  git commit -q -s -am 'chore: record the release review (#2)'
+  git push -q origin main
+  (! just release 0.1.0 >release.log 2>&1)
+  grep -qxF "the stamp commit $(git rev-parse --short HEAD) also holds changes the review did not see: review the whole release again, then run just review-stamp and merge it" release.log
   just review-stamp >/dev/null
   git push -q origin main
   # A commit that changes only the stamp's own file, or nothing, keeps the stamp valid.
   test "$(.github/scripts/review-stamp.sh)" = "$(.github/scripts/review-stamp.sh HEAD~1)"
+  # A stamp that already matches commits nothing.
+  stamp_head=$(git rev-parse HEAD)
+  test "$(just review-stamp 2>/dev/null)" = 'The release review stamp already matches HEAD: nothing to commit'
+  test "$(git rev-parse HEAD)" = "$stamp_head"
   just release 0.1.0 >/dev/null
   test "$(git cat-file -t v0.1.0)" = tag
   test "$(git -C "$rel/origin.git" rev-parse 'v0.1.0^{commit}')" = "$(git rev-parse HEAD)"
