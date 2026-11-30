@@ -56,6 +56,21 @@ ts-api:
 # Plant small bugs in src/ and report each one the tests miss.
 ts-mutation:
     {{ pnpm }} exec stryker run
+
+# The ref is origin/main unless you give one: fast enough to run on each change. Stryker
+# has no diff mode, so this mutates the whole of each source file the branch changed.
+
+# The same check for the files this branch changed since it split off a git ref.
+ts-mutation-diff base='origin/main':
+    #!/usr/bin/env bash
+    set -euo pipefail
+{%- if ts_dir != '.' %}
+    cd {{ ts_dir }}
+{%- endif %}
+    # --relative and the pathspecs are relative to here, where stryker.config.json is.
+    files=$(git diff --relative --name-only --diff-filter=d "$(git merge-base {% raw %}{{ base }}{% endraw %} HEAD)" -- 'src/*.ts' ':!src/*.test.ts' | paste -sd, -)
+    if [ -z "$files" ]; then echo "no changed source file"; exit 0; fi
+    pnpm exec stryker run --mutate "$files"
 {%- endif %}
 {%- if ts_kind == 'library' and 'property' in test_extras %}
 
