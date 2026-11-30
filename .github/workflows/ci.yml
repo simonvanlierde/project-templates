@@ -338,6 +338,16 @@ jobs:
       # The Compose render runs its own `just check`.
       - *just
 
+      # The renders run their prek hooks, and installing the hook environments cold takes
+      # about a minute. Keyed on the template's hook config, saved only outside pull
+      # requests, as the rendered checks.yml does.
+      - id: prek-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/prek
+          key: prek-render-${{ hashFiles('template/.pre-commit-config.yaml.jinja') }}
+          restore-keys: prek-render-
+
       - name: render the cases
         run: scripts/check-render.sh "$RUNNER_TEMP/renders" cases
 
@@ -351,6 +361,12 @@ jobs:
           path: ${{ runner.temp }}/renders.tar
           if-no-files-found: error
           retention-days: 1
+
+      - if: github.event_name != 'pull_request' && steps.prek-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/prek
+          key: ${{ steps.prek-cache.outputs.cache-primary-key }}
 
   render-refusals:
     # Answers each validator must refuse. Needs no render, so it runs beside render.
@@ -388,6 +404,14 @@ jobs:
 
       # check-render runs `just repo-settings` against a fake gh, and the site and docs builds.
       - *just
+
+      # As in render, per group.
+      - id: prek-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/prek
+          key: prek-${{ matrix.group }}-${{ hashFiles('template/.pre-commit-config.yaml.jinja') }}
+          restore-keys: prek-${{ matrix.group }}-
 
       # site.sh builds an Astro site with pnpm, at the pnpm and Node copier.yml pins.
       - name: site versions
@@ -575,6 +599,12 @@ jobs:
             --builtin-schema vendor.github-issue-forms "$RUNNER_TEMP"/renders/a/.github/ISSUE_TEMPLATE/{bug,feature}.yml
           uvx --from "check-jsonschema==$CHECK_JSONSCHEMA_VERSION" check-jsonschema \
             --builtin-schema vendor.github-issue-config "$RUNNER_TEMP"/renders/a/.github/ISSUE_TEMPLATE/config.yml
+
+      - if: github.event_name != 'pull_request' && steps.prek-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/prek
+          key: ${{ steps.prek-cache.outputs.cache-primary-key }}
 
   update:
     # Scaffolds from the last tag, then runs `copier update` to the pushed commit, as a
