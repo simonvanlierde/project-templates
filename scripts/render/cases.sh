@@ -83,7 +83,7 @@ echo '// project edit' >>"$out/d/web/vite.config.ts"
 echo '<!-- project edit -->' >>"$out/d/web/docs/privacy.md"
 echo '<!-- project edit -->' >>"$out/d/web/docs/accessibility-assessment.md"
 bg "${copier[@]}" --vcs-ref=HEAD \
-  "${d_args[@]}" . "$out/d" >/dev/null 2>&1
+  "${d_args[@]}" . "$out/d" >/dev/null
 # The author's own cooldown exemptions render only for a project of his, under each bot. Every other render (github_user=example-org) has none.
 for bot in dependabot renovate; do
   bg "${copier[@]}" --vcs-ref=HEAD --data github_user=simonvanlierde --data project_name=own-$bot \
@@ -112,7 +112,7 @@ for f in GOVERNANCE.md docs/roadmap.md docs/assurance-case.md .github/allowed_si
   echo 'project edit' >>"$out/h/$f"
 done
 bg "${copier[@]}" --vcs-ref=HEAD \
-  --data 'extras=[docs_site,cold_install]' --data project_name=example --data 'stacks=[go]' --data level=community . "$out/h" >/dev/null 2>&1
+  --data 'extras=[docs_site,cold_install]' --data project_name=example --data 'stacks=[go]' --data level=community . "$out/h" >/dev/null
 
 # m: every stack a library, nested, with both extras, and the docs site with an API reference: mutation.yml and property.yml get a
 # job for each. a has libraries too but no extras, so it must render neither. Also the
@@ -178,7 +178,7 @@ echo '<!-- project edit -->' >>"$out/r/site/index.html"
 echo '/* project edit */' >>"$out/r/site/style.css"
 echo '// project edit' >>"$out/r/site/main.mjs"
 echo '<!-- project edit -->' >>"$out/r/docs/og-card.html"
-bg "${copier[@]}" --vcs-ref=HEAD "${r_args[@]}" . "$out/r" >/dev/null 2>&1
+bg "${copier[@]}" --vcs-ref=HEAD "${r_args[@]}" . "$out/r" >/dev/null
 bg "${copier[@]}" --vcs-ref=HEAD \
   --data project_name=lib-me --data 'stacks=[ts]' --data publish_to_npm=true --data site=astro . "$out/t"
 # y: the Astro site in a project without the TypeScript stack. Rendered again over edited
@@ -191,7 +191,7 @@ for f in src/layouts/Base.astro src/pages/index.astro src/pages/about.md; do
 done
 echo '// project edit' >>"$out/y/site/astro.config.mjs"
 echo 'project edit' >>"$out/y/site/package.json"
-bg "${copier[@]}" --vcs-ref=HEAD "${y_args[@]}" . "$out/y" >/dev/null 2>&1
+bg "${copier[@]}" --vcs-ref=HEAD "${y_args[@]}" . "$out/y" >/dev/null
 # hush-plain and hush-astro: a site in a private repo, with a description that needs
 # escaping in HTML.
 for s in plain astro; do
@@ -275,7 +275,7 @@ grep -qx ' *Then commit\.' "$out/compose-site.log"
 test -f "$out/compose-site/.github/scripts/preview-retire.sh"
 # An Astro site has a lockfile to audit even when no stack does.
 bg "${copier[@]}" --vcs-ref=HEAD --data project_name=compose-astro --data 'stacks=[docker]' \
-  --data site=astro . "$out/compose-astro" >/dev/null 2>&1
+  --data site=astro . "$out/compose-astro" >/dev/null
 bg_wait
 # A fresh render passes its own git hooks.
 git -C "$c" init -q
