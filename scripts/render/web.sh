@@ -84,6 +84,9 @@ test ! -e j/docs/terms.md
 # Markdown lint. d has no description, which PRODUCT.md leaves out.
 rumdl_version=$(sed -n '/rumdl-pre-commit/{n;s/.*frozen: v//p;}' "$repo/.pre-commit-config.yaml")
 uvx "rumdl@$rumdl_version" check --config d/.rumdl.toml d/web/docs d/web/PRODUCT.md d/web/DESIGN.md d/AGENTS.md
+# The API Extractor report opens with a level-2 heading the tool writes, so the project's
+# Markdown lint skips it; c commits one for its npm package.
+uvx "rumdl@$rumdl_version" check --config c/.rumdl.toml c/apps/web/mono-me.api.md
 test ! -e a/docs/privacy.md
 # PRODUCT.md and DESIGN.md stubs: a web app gets both, beside its package.json,
 # and they speak of the project's own users. Other kinds have neither.
