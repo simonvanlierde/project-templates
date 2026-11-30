@@ -141,8 +141,9 @@ _message_after_copy: |
   Before the first {{ reg }} release, set up the trusted publisher and the protected environment:
   https://github.com/simonvanlierde/project-templates/blob/main/docs/setup.md#publishing
   {%- endfor %}
-  To release, run `just release X.Y.Z` (it cuts the CHANGELOG, then signs and pushes the tag).
-  It needs an SSH signing key listed in .github/allowed_signers: that file says how to add yours.
+  To release, run `just release X.Y.Z` to cut the CHANGELOG, review the release, run `just review-stamp`,
+  merge both commits, then run `just release X.Y.Z` again to sign and push the tag.
+  The tag step needs an SSH signing key listed in .github/allowed_signers: that file says how to add yours.
   {%- if citable %} Set the version first in every manifest
   {{ 'citesync.toml lists' if (python_dir != '.' or ts_dir != '.' or rust_dir != '.') else 'at the root' }}, and in CITATION.cff once it has a `version`:
   citesync stops the release while they differ.

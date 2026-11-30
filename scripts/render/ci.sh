@@ -83,6 +83,8 @@ grep -q tombi-toml.tombi a/.vscode/settings.json
 grep -q 'Contributor Covenant, version 3.0' a/.github/CODE_OF_CONDUCT.md
 grep -q 'send an email to <ada@example.com>' a/.github/CODE_OF_CONDUCT.md
 grep -q 'by email to <ada@example.com>' a/.github/SECURITY.md
+# A global git ignore that lists AGENTS.md doesn't keep a render from tracking it.
+grep -qx '!AGENTS.md' a/.gitignore
 # Each stack's text where that stack is rendered.
 grep -qx '# Python' a/.gitignore
 # A TypeScript-only package still ignores its build output, which biome would lint.
@@ -94,6 +96,9 @@ grep -q 'NumPy' a/_typos.toml
 # Scorecard: its workflow and badge exist only with public (a), never without (b).
 grep -qx '      id-token: write # to publish the results' a/.github/workflows/scorecard.yml
 grep -q 'scorecard.dev/viewer/?uri=github.com/' a/README.md
+# Both skip while the repo is still private, where they can't read it and would fail.
+grep -qx "    if: needs.visibility.outputs.private == 'false'" a/.github/workflows/scorecard.yml
+test "$(grep -c "if: steps.repo.outputs.private == 'false'" a/.github/workflows/fair.yml)" -eq 2
 test ! -e b/.github/workflows/scorecard.yml
 (lacks -q -i scorecard b/README.md)
 # A badge render's README says how to get the software and leaves a TODO for what it does

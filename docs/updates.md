@@ -41,7 +41,7 @@ A project whose `copier-update.yml` is from before this change commits the marke
 
 ### Hearing about new releases
 
-- **Renovate:** Automatically opens update PRs using `copier update --skip-answered --defaults`. Inspect PR diffs before merging.
+- **Renovate:** Automatically opens update PRs using `copier update --skip-answered --defaults`. Inspect PR diffs before merging. The rendered `renovate.json5` has a `packageRules` entry that looks the template up at `https://github.com/simonvanlierde/project-templates`, because Renovate cannot resolve the `gh:` shorthand in `_src_path`. A project whose `renovate.json5` is from before that rule shows `Failed to look up git-tags package gh:simonvanlierde/project-templates: no-result` on its Dependency Dashboard until `copier update` brings it in.
 - **Dependabot:** The `.github/workflows/copier-update.yml` workflow runs weekly and on demand. When updates exist, it opens a PR on branch `chore/copier-update`. It takes the newest tag that is a week old, so a tag pushed with stolen credentials has a week to be noticed before the workflow's token pushes it; the tag's own date counts, so this stops a careless tag, not a forged one. Templates under `simonvanlierde/` skip the wait. Renovate has no such wait. It updates each `.copier-answers*.yml` in turn, so a [layered template](usage.md#layering-another-template) lands in the same PR. Closing that PR unmerged skips its tag; a later tag can open a new PR.
 
 Without [the update App](#the-update-app), `copier-update.yml` uses `GITHUB_TOKEN`. If an update

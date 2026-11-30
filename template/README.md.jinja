@@ -136,7 +136,7 @@ Each pull request that is open, not a draft, not from a bot and not from `chore/
 {% endif %}{% if docs_site %}
 ## Documentation
 
-The documentation is the Markdown in [`docs/`]({{ tree }}docs), published at `https://{{ github_user | lower }}.github.io/{{ slug }}/`{% if docs_api %} with an API reference from the docstrings{% endif %}. {% if docs_zensical %}Run `just docs-sync` and commit `docs-site/uv.lock` before the first build. {% endif %}`just docs` builds it into `_docs/` and fails on a broken link, `just docs-serve` previews it, and every push to `main` deploys it to GitHub Pages once `just repo-settings` has turned Pages on. A Pages site is public, even when the repo is private.
+The documentation is the Markdown in [`docs/`]({{ tree }}docs), published at `https://{{ github_user | lower }}.github.io/{{ slug }}/`{% if docs_api %} with an API reference from the docstrings{% endif %}. {% if docs_zensical %}Run `just docs-sync` and commit `docs-site/uv.lock` before the first build. {% endif %}`just docs` builds it into `_docs/` and fails on a broken link, `just docs-serve` previews it, and every push to `main` deploys it to GitHub Pages once `just repo-settings` has turned Pages on. A Pages site is public, even when the repo is private. CI fails when a page's first visit, gzipped, weighs over its budget: 200 kB unless [`.github/scripts/page-weight.mjs`]({{ blob }}.github/scripts/page-weight.mjs) sets another. `just docs-page-weight` runs the same check after `just docs`.
 {% endif %}
 ## License
 

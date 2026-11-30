@@ -7,8 +7,8 @@ default:
 # CI is the source of truth and also runs zizmor, actionlint and the generated
 # projects' own checks, which are too slow for here.
 
-# Run the git hooks, render checks and strict docs build before you push.
-check: hooks render docs chooser
+# Run the git hooks, render checks, strict docs build and page weights before you push.
+check: hooks render docs docs-page-weight chooser
 
 # Run every git hook over the whole repo, as the `git hooks` job does.
 hooks:
@@ -25,6 +25,12 @@ render:
     trap 'rm -rf "$out"' EXIT
     scripts/check-render.sh "$out"
 
+# Record that the release review covered every file in HEAD; tag-release.sh refuses a main that changed since.
+review-stamp:
+    template/.github/scripts/review-stamp.sh >.github/release-review
+    git add .github/release-review
+    if git diff --cached --quiet -- .github/release-review; then echo "The release review stamp already matches HEAD: nothing to commit"; else git commit -s -m "chore: record the release review" -- .github/release-review; fi
+
 # Write the Levels table in docs/levels.md from levels.toml; `--check` fails when it is stale.
 levels-doc *args:
     uv run scripts/levels_doc.py {{ args }}
@@ -39,6 +45,11 @@ zensical_version := `sed -n '/^zensical_version:/,/^$/s/^  default: //p' copier.
 # Build docs/ into _docs/; warnings fail the build.
 docs:
     uvx --exclude-newer "1 week" zensical@{{zensical_version}} build --strict
+
+# Fail when a page in _docs/ is over its first-visit weight budget. The script is the one
+# rendered sites run; its .jinja name is why node reads it from stdin. Run after `just docs`.
+docs-page-weight:
+    node --input-type=module - _docs /project-templates < includes/page-weight.mjs.jinja
 
 playwright_version := `sed -n '/^playwright_version:/,/^$/s/^  default: //p' copier.yml`
 
