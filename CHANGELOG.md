@@ -19,7 +19,7 @@ changes are marked **Breaking**.
 
 ### Changed
 
-- **Breaking:** `robots.txt` renders only when the new `robots_txt` answer is yes. It defaults to yes for a site on a Worker or a web app at a host's root, and to no for docs and pages on a GitHub Pages project site, where crawlers never read the file under `/<repo>/`. A `copier update` removes that file from such a project; pass `--data robots_txt=true` to keep it. See [Crawler policy](docs/hosting.md#crawler-policy).
+- **Breaking:** `robots.txt` renders only where crawlers read it: a site on a Worker and a web app at a host's root. The GitHub Pages site, the docs site and a web app under a path, where crawlers never read the file, ship it only with the new `robots_txt` answer. A `copier update` removes those files; pass `--data robots_txt=true` to keep them. See [Crawler policy](docs/hosting.md#crawler-policy).
 - **Breaking:** `just release`'s tag step refuses a `main` that changed after the release review. Run the review, then `just review-stamp`, which commits a hash of every file to `.github/release-review`, and merge it. A fix merged after the stamp makes the tag step refuse and name the diff to review, and a stamp squash-merged onto a `main` that moved meanwhile makes it ask for the whole release to be reviewed again. A project's first release after this update needs a stamp. See [Publishing](docs/setup.md#publishing).
 - `mutation.yml`'s concurrency group includes the event, and a newer push to a pull request cancels its diff run; the weekly and manual runs are never cancelled.
 

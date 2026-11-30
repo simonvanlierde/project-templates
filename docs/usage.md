@@ -62,7 +62,7 @@ The advanced questions and their defaults:
 | `site` | None ([Static site](hosting.md#static-site)) |
 | `site_host` | GitHub Pages; `cloudflare` deploys the site to a Worker ([Static site](hosting.md#static-site)) |
 | `public_data` | Disabled; `/data/*` answers with CORS headers in `_headers`, for data other sites and agents read ([Interface and public data](hosting.md#interface-and-public-data)) |
-| `robots_txt` | On for a site on a Worker or a web app at a host's root; off for GitHub Pages project sites, where crawlers never read it ([Crawler policy](hosting.md#crawler-policy)) |
+| `robots_txt` | Off: only a site on a Worker and a web app at a host's root ship `robots.txt`; yes adds it to GitHub Pages sites and an app under a path, where crawlers never read it ([Crawler policy](hosting.md#crawler-policy)) |
 | `worker` | Disabled; a Worker script for `/api/*` in a web app or a site on Cloudflare ([Worker script](hosting.md#worker-script)) |
 | `extras` | `cold_install` at `standard` and `community`; otherwise none ([Optional features](#optional-features)) |
 | `level` | `standard` for a public repo with a license ([Levels](levels.md)) |
