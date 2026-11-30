@@ -142,6 +142,8 @@ chmod +x "$fake/gh"
       | .parameters.required_status_checks | any(.context == $c)' .github/rulesets/main-checks.json >/dev/null
     grep -rqxF "    name: $check" .github/workflows
   done
+  # A public repo with the dependency graph off skips dependency review with a notice.
+  grep -qF "if: steps.graph.outputs.on == 'true'" .github/workflows/checks.yml
   # Public: one approval from someone who did not push last, so Scorecard's branch
   # protection can reach 8. An admin may merge without one, but not without the checks,
   # which sit in a ruleset of their own so a bypass of the review leaves them on.

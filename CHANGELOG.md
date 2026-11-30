@@ -10,6 +10,8 @@ changes are marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-11-30
+
 ### Added
 
 - A site and a web app fail CI when a built page's first visit, gzipped, weighs over its budget: 200 kB a page, set in `.github/scripts/page-weight.mjs` for a site and `scripts/page-weight.mjs` for a web app, with per-page overrides. The check needs only Node. `site.yml` runs `just site-page-weight` after the build, and a web app's `ts.yml` and `just ts-check` run `pnpm run page-weight`. It counts the page's HTML and the same-origin files it loads up front, not cross-origin requests or dynamic imports. See [Static site](docs/hosting.md#static-site).
@@ -17,12 +19,13 @@ changes are marked **Breaking**.
 
 ### Changed
 
-- A Rust binary release's archive smoke test no longer compares the archive with `target/<target>/release`. It unpacks the archive and checks its exact file list (the binary, `output.schema.json` when the project has one, and the `LICENSE*` files, which the archives now hold), then runs `--version` and expects the tag's version, on a runner whose own target it is. The publish job also writes `SHA256SUMS` for the archives, and the release job runs `sha256sum -c` over its downloaded assets before it verifies each archive's attestation.
+- A Rust binary release's archive smoke test no longer compares the archive with `target/<target>/release`. It unpacks the archive and checks its exact file list (the binary, `output.schema.json` when the project has one, and the `LICENSE*` files, which the archives now hold), then runs `--version` and expects the tag's version, on a runner whose own target it is. The publish job also writes `SHA256SUMS` for the archives and hands it to the release job, which runs `sha256sum -c` over its downloaded assets before it verifies each archive's attestation. The file is a check between the two jobs, not a release asset. A target the runner cannot execute logs a notice that its `--version` is not checked.
 - `just release X.Y.Z` refuses unless `pyproject.toml`, `Cargo.toml` and `package.json` all name X.Y.Z, in every project, not only one that publishes to PyPI, crates.io or npm. Before, a project that published nowhere could tag v0.2.0 with 0.1.0 in its manifests. A web app's `package.json` is still set by the first run.
 - A Go project's license check runs osv-scanner (`osv-scanner scan source --licenses=... -L go.mod`) in place of go-licenses, which has had no release since 2025-09 and carries unmerged fixes. It reads the licenses of the `go.mod` dependencies from deps.dev, so it needs network access, and the allow-list now uses the same SPDX ids as the other stacks. Run `copier update`; nothing else to do. The scanner needs Go 1.27.3, so a project on an older Go toolchain downloads that one for the check.
 
 ### Fixed
 
+- The dependency review check skips with a notice in a public repository whose dependency graph is off, instead of failing every pull request. `just repo-settings` turns the graph on.
 - `just down` in a project with the `docker` stack passes `--remove-orphans`, so containers from an overlay dropped from `COMPOSE_FILE` (a tunnel, say) are removed too.
 - The image's `.dockerignore` in a project with the `docker` stack lists `compose.yml` next to `compose.yaml`, so either Compose file name stays out of the build context.
 - `just release` treats its version argument as a literal string before validation, so an invalid argument containing spaces fails with `not a version` instead of running part of the argument as a shell command.
@@ -1080,7 +1083,8 @@ Upgrade steps:
 - Dependabot with a one-week cooldown.
 - Coverage recipes for Python and TypeScript.
 
-[Unreleased]: https://github.com/simonvanlierde/project-templates/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/simonvanlierde/project-templates/compare/v0.17.1...HEAD
+[0.17.1]: https://github.com/simonvanlierde/project-templates/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/simonvanlierde/project-templates/compare/v0.16.1...v0.17.0
 [0.16.1]: https://github.com/simonvanlierde/project-templates/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/simonvanlierde/project-templates/compare/v0.15.0...v0.16.0
