@@ -7,7 +7,7 @@
 # a: every stack, other answers at their defaults, but for an author name with a
 # leading space. module_name is not set,
 # so its slug-derived default renders.
-"${copier[@]}" --vcs-ref=HEAD \
+bg "${copier[@]}" --vcs-ref=HEAD \
   --data 'extras=[codspeed,profiling,cold_install]' --data project_name=render-me --data 'stacks=[python,ts,rust,go,docker]' \
   --data python_kind=research --data ts_kind=app \
   --data 'author_name= Ada Lovelace' \
@@ -18,25 +18,13 @@
 # so the name also reaches the FastAPI title as a Python literal. The description's braces,
 # `$` and `ï` test the escaping in the justfile and the Dockerfile labels.
 # shellcheck disable=SC2016 # a literal $ in the description
-"${copier[@]}" --vcs-ref=HEAD \
+bg "${copier[@]}" --vcs-ref=HEAD \
   --data 'project_name=Odd "Name" & Co!' \
   --data 'project_description=A "quoted" {{ one }}, naïve $USD' \
   --data 'author_name=Ada "X" Lovelace' \
   --data public=false --data level=community --data 'stacks=[python,ts,docker]' \
   --data python_kind=web-service --data python_dir=svc \
   . "$out/b"
-# Explicit badge answers cannot add public-policy documents to a private project.
-for f in GOVERNANCE.md docs/roadmap.md docs/assurance-case.md; do
-  test ! -e "$out/b/$f"
-done
-# A Dockerfile string has no \u escapes and expands $, so neither may reach a LABEL.
-# shellcheck disable=SC1003,SC2016 # the line's literal \$ and trailing \
-grep -qxF '      org.opencontainers.image.description="A \"quoted\" {{ one }}, naïve \$USD" \' "$out/b/svc/Dockerfile"
-# shellcheck disable=SC2016 # literal ${...} in docker compose default value
-grep -qF 'OTEL_RESOURCE_ATTRIBUTES: ${OTEL_RESOURCE_ATTRIBUTES:-project=odd-name--co,env=dev}' "$out/b/compose.yaml"
-
-# Nested Python keeps its data exclusions alongside the root licence exclusion.
-test "$(grep -cxF '        exclude: ^LICENSES/|^svc/(data|tests/fixtures)/' "$out/b/.pre-commit-config.yaml")" = 3
 
 # c: nested package paths at two depths to catch hardcoded
 # up-paths. The rust crate and go module are the binary kind. Render a has the
@@ -44,7 +32,7 @@ test "$(grep -cxF '        exclude: ^LICENSES/|^svc/(data|tests/fixtures)/' "$ou
 # docker.yml renders its push job. Codecov is on here and in d. The only
 # one with the mutation extra, which the ts library (stryker) is the first to show. The
 # only level=minimal render.
-"${copier[@]}" --vcs-ref=HEAD \
+bg "${copier[@]}" --vcs-ref=HEAD \
   --data 'extras=[codecov,codspeed,profiling,cold_install,mutation]' --data project_name=mono-me --data 'stacks=[python,ts,rust,go,docker]' \
   --data python_dir=api --data ts_dir=apps/web \
   --data rust_dir=crates/cli --data rust_kind=binary \
@@ -71,8 +59,21 @@ d_args=(
   --data dependency_bot=renovate
   --data site=plain
 )
-"${copier[@]}" --vcs-ref=HEAD \
+bg "${copier[@]}" --vcs-ref=HEAD \
   "${d_args[@]}" . "$out/d"
+bg_wait
+# Explicit badge answers cannot add public-policy documents to a private project.
+for f in GOVERNANCE.md docs/roadmap.md docs/assurance-case.md; do
+  test ! -e "$out/b/$f"
+done
+# A Dockerfile string has no \u escapes and expands $, so neither may reach a LABEL.
+# shellcheck disable=SC1003,SC2016 # the line's literal \$ and trailing \
+grep -qxF '      org.opencontainers.image.description="A \"quoted\" {{ one }}, naïve \$USD" \' "$out/b/svc/Dockerfile"
+# shellcheck disable=SC2016 # literal ${...} in docker compose default value
+grep -qF 'OTEL_RESOURCE_ATTRIBUTES: ${OTEL_RESOURCE_ATTRIBUTES:-project=odd-name--co,env=dev}' "$out/b/compose.yaml"
+
+# Nested Python keeps its data exclusions alongside the root licence exclusion.
+test "$(grep -cxF '        exclude: ^LICENSES/|^svc/(data|tests/fixtures)/' "$out/b/.pre-commit-config.yaml")" = 3
 
 # The web-app starter files belong to the project: rendering d again over edited
 # copies keeps them (_skip_if_exists), while a template-owned file is rewritten.
@@ -81,14 +82,15 @@ echo '<!-- project edit -->' >>"$out/d/web/index.html"
 echo '// project edit' >>"$out/d/web/vite.config.ts"
 echo '<!-- project edit -->' >>"$out/d/web/docs/privacy.md"
 echo '<!-- project edit -->' >>"$out/d/web/docs/accessibility-assessment.md"
-"${copier[@]}" --vcs-ref=HEAD \
-  "${d_args[@]}" . "$out/d" >/dev/null 2>&1
+bg "${copier[@]}" --vcs-ref=HEAD \
+  "${d_args[@]}" . "$out/d" >/dev/null
 # The author's own cooldown exemptions render only for a project of his, under each bot. Every other render (github_user=example-org) has none.
 for bot in dependabot renovate; do
-  "${copier[@]}" --vcs-ref=HEAD --data github_user=simonvanlierde --data project_name=own-$bot \
+  bg "${copier[@]}" --vcs-ref=HEAD --data github_user=simonvanlierde --data project_name=own-$bot \
     --data 'stacks=[python]' --data python_kind=data-pipeline --data license=Apache-2.0 \
     --data dependency_bot=$bot --data user_data=accounts . "$out/own-$bot"
 done
+bg_wait
 grep -q 'project edit' "$out/d/web/src/App.tsx"
 grep -q 'project edit' "$out/d/web/index.html"
 grep -q 'project edit' "$out/d/web/docs/privacy.md"
@@ -109,18 +111,13 @@ for f in GOVERNANCE.md docs/roadmap.md docs/assurance-case.md .github/allowed_si
   test -f "$out/h/$f"
   echo 'project edit' >>"$out/h/$f"
 done
-"${copier[@]}" --vcs-ref=HEAD \
-  --data 'extras=[docs_site,cold_install]' --data project_name=example --data 'stacks=[go]' --data level=community . "$out/h" >/dev/null 2>&1
-for f in GOVERNANCE.md docs/roadmap.md docs/assurance-case.md .github/allowed_signers; do
-  grep -q 'project edit' "$out/h/$f"
-done
-grep -q 'project edit' "$out/h/go.mod"
-grep -q 'project edit' "$out/h/docs/index.md"
+bg "${copier[@]}" --vcs-ref=HEAD \
+  --data 'extras=[docs_site,cold_install]' --data project_name=example --data 'stacks=[go]' --data level=community . "$out/h" >/dev/null
 
 # m: every stack a library, nested, with both extras, and the docs site with an API reference: mutation.yml and property.yml get a
 # job for each. a has libraries too but no extras, so it must render neither. Also the
 # only BSD-3-Clause render, and the only npm-only publisher.
-"${copier[@]}" --vcs-ref=HEAD \
+bg "${copier[@]}" --vcs-ref=HEAD \
   --data 'extras=[cold_install,docs_site,property,mutation]' --data project_name=mutate-me --data 'stacks=[python,ts,rust,go]' \
   --data python_kind=library --data ts_kind=library --data rust_kind=library --data go_kind=library \
   --data python_dir=py --data ts_dir=web --data rust_dir=crates/lib --data go_dir=svc \
@@ -129,69 +126,76 @@ grep -q 'project edit' "$out/h/docs/index.md"
   . "$out/m"
 # x: a Python library that publishes but answers python_api=false (CLI-only): no api job.
 # x and r have the static site without a package.json. x and d run the tests on Windows.
-"${copier[@]}" --vcs-ref=HEAD --data 'extras=[python_windows,property,mutation]' --data project_name=cli-me --data 'stacks=[python]' \
+bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[python_windows,property,mutation]' --data project_name=cli-me --data 'stacks=[python]' \
   --data python_kind=library --data publish_to_pypi=true --data python_api=false --data site=plain \
   --data level=minimal . "$out/x"
 # w: a Python app, the one render no citation file is for.
-"${copier[@]}" --vcs-ref=HEAD --data project_name=app-me --data 'stacks=[python]' --data python_kind=app . "$out/w"
-# The practice level still supplies the initial selection when extras is omitted.
-test -f "$out/w/.github/workflows/cold-install.yml"
-"${copier[@]}" --vcs-ref=HEAD --data project_name=minimal-extras --data level=minimal . "$out/minimal-extras"
-grep -qx 'extras: \[\]' "$out/minimal-extras/.copier-answers.yml"
-test ! -e "$out/minimal-extras/.github/workflows/cold-install.yml"
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=app-me --data 'stacks=[python]' --data python_kind=app . "$out/w"
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=minimal-extras --data level=minimal . "$out/minimal-extras"
 # ds: a command-line-only Python library with the docs site: no API reference.
-"${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=docs-me --data 'stacks=[python]' \
+bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=docs-me --data 'stacks=[python]' \
   --data python_api=false . "$out/ds"
 # st: Starlight is the default docs engine for a Rust repo, built from its decision records too:
 # decision_records passed with --data must not read as an update.
 # sp: a Python library that picks it has no API reference. zt: a TypeScript repo picks Zensical,
 # and zs, its twin, keeps the default: Starlight beside a package at the root.
-"${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=star-me --data 'stacks=[rust]' \
+bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=star-me --data 'stacks=[rust]' \
   --data decision_records=true . "$out/st"
-"${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=sp-me --data 'stacks=[python]' \
+bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=sp-me --data 'stacks=[python]' \
   --data docs_engine=starlight . "$out/sp"
-"${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=zt-me --data 'stacks=[ts]' \
+bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=zt-me --data 'stacks=[ts]' \
   --data docs_engine=zensical . "$out/zt"
-"${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=zs-me --data 'stacks=[ts]' . "$out/zs"
+bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=zs-me --data 'stacks=[ts]' . "$out/zs"
 # cr: a Compose-only repo with Starlight docs and Renovate, so advisories.yml is its one
 # workflow that reports failures (ci.sh checks the workflows it calls).
-"${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site]' --data project_name=cr-me --data 'stacks=[docker]' \
+bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site]' --data project_name=cr-me --data 'stacks=[docker]' \
   --data docs_engine=starlight --data dependency_bot=renovate . "$out/cr"
 # r and t: a Rust and a TypeScript library alone, so each gets the citation files with
 # only its own manifest beside them, and t's hooks run through pnpm. Both have the
 # static site: r the plain one, t the Astro one beside a package at the root.
 r_args=(--data project_name=crate-me --data 'stacks=[rust]' --data site=plain)
-"${copier[@]}" --vcs-ref=HEAD "${r_args[@]}" . "$out/r"
+bg "${copier[@]}" --vcs-ref=HEAD "${r_args[@]}" . "$out/r"
 # publish_to_crates: a binary at the root (cb) and a library in a subdirectory (cl).
-"${copier[@]}" --vcs-ref=HEAD --data project_name=crates-bin --data 'stacks=[rust]' --data rust_kind=binary \
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=crates-bin --data 'stacks=[rust]' --data rust_kind=binary \
   --data project_description='A binary crate' --data license=MIT --data publish_to_crates=true . "$out/cb"
-"${copier[@]}" --vcs-ref=HEAD --data project_name=crates-lib --data 'stacks=[rust]' --data rust_kind=library \
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=crates-lib --data 'stacks=[rust]' --data rust_kind=library \
   --data rust_dir=crates/lib --data project_description='A library crate' --data license=MIT --data publish_to_crates=true . "$out/cl"
 # cn: crates.io beside npm. rust-release.yml makes the GitHub release; ts-release.yml makes none.
-"${copier[@]}" --vcs-ref=HEAD --data project_name=crates-npm --data 'stacks=[ts,rust]' --data ts_kind=library --data rust_kind=library \
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=crates-npm --data 'stacks=[ts,rust]' --data ts_kind=library --data rust_kind=library \
   --data publish_to_npm=true --data project_description='A library on npm and crates.io' --data license=MIT --data publish_to_crates=true . "$out/cn"
+bg_wait
+for f in GOVERNANCE.md docs/roadmap.md docs/assurance-case.md .github/allowed_signers; do
+  grep -q 'project edit' "$out/h/$f"
+done
+grep -q 'project edit' "$out/h/go.mod"
+grep -q 'project edit' "$out/h/docs/index.md"
+# The practice level still supplies the initial selection when extras is omitted.
+test -f "$out/w/.github/workflows/cold-install.yml"
+grep -qx 'extras: \[\]' "$out/minimal-extras/.copier-answers.yml"
+test ! -e "$out/minimal-extras/.github/workflows/cold-install.yml"
 # Rendered again over edited starter pages, which stay the project's.
 echo '<!-- project edit -->' >>"$out/r/site/index.html"
 echo '/* project edit */' >>"$out/r/site/style.css"
 echo '// project edit' >>"$out/r/site/main.mjs"
 echo '<!-- project edit -->' >>"$out/r/docs/og-card.html"
-"${copier[@]}" --vcs-ref=HEAD "${r_args[@]}" . "$out/r" >/dev/null 2>&1
-"${copier[@]}" --vcs-ref=HEAD \
+bg "${copier[@]}" --vcs-ref=HEAD "${r_args[@]}" . "$out/r" >/dev/null
+bg "${copier[@]}" --vcs-ref=HEAD \
   --data project_name=lib-me --data 'stacks=[ts]' --data publish_to_npm=true --data site=astro . "$out/t"
 # y: the Astro site in a project without the TypeScript stack. Rendered again over edited
 # copies: the starter pages stay the project's, package.json is rewritten.
 y_args=(--data project_name=site-me --data 'stacks=[python]' --data python_kind=app --data site=astro)
-"${copier[@]}" --vcs-ref=HEAD "${y_args[@]}" . "$out/y"
+bg "${copier[@]}" --vcs-ref=HEAD "${y_args[@]}" . "$out/y"
+bg_wait
 for f in src/layouts/Base.astro src/pages/index.astro src/pages/about.md; do
   echo '<!-- project edit -->' >>"$out/y/site/$f"
 done
 echo '// project edit' >>"$out/y/site/astro.config.mjs"
 echo 'project edit' >>"$out/y/site/package.json"
-"${copier[@]}" --vcs-ref=HEAD "${y_args[@]}" . "$out/y" >/dev/null 2>&1
+bg "${copier[@]}" --vcs-ref=HEAD "${y_args[@]}" . "$out/y" >/dev/null
 # hush-plain and hush-astro: a site in a private repo, with a description that needs
 # escaping in HTML.
 for s in plain astro; do
-  "${copier[@]}" --vcs-ref=HEAD --data project_name=hush-me --data 'stacks=[python]' \
+  bg "${copier[@]}" --vcs-ref=HEAD --data project_name=hush-me --data 'stacks=[python]' \
     --data 'project_description=Tidies "<b>" tags & more' \
     --data public=false --data site=$s . "$out/hush-$s" >/dev/null
 done
@@ -201,10 +205,11 @@ mkdir -p "$out/k/adopt_me"
 echo '# project readme' >"$out/k/README.md"
 echo '# project citation' >"$out/k/CITATION.cff"
 echo 'VALUE = 1' >"$out/k/adopt_me/__init__.py"
-"${copier[@]}" --vcs-ref=HEAD \
+bg "${copier[@]}" --vcs-ref=HEAD \
   --data 'extras=[codspeed,cold_install,docs_site,mutation]' --data project_name=adopt-me --data customise=true --data python_layout=flat \
   --data 'project_description=Mutates "the" tests & more.' --data license=GPL-3.0-or-later \
   --data publish_to_pypi=true . "$out/k"
+bg_wait
 grep -qx '# project readme' "$out/k/README.md"
 grep -qx '# project citation' "$out/k/CITATION.cff"
 grep -qx 'VALUE = 1' "$out/k/adopt_me/__init__.py"
@@ -248,14 +253,14 @@ grep -qx '        run: |-' "$out/k/.github/workflows/copier-update.yml"
 
 # e: released scaffolds render from a tag, the throwaway one check-render.sh puts on
 # HEAD. Also the only AGPL-3.0-or-later render.
-"${copier[@]}" --vcs-ref="$render_tag" \
+bg "${copier[@]}" --vcs-ref="$render_tag" \
   --data project_name=tag-me --data 'stacks=[python]' --data license=AGPL-3.0-or-later . "$out/e"
 
 # compose: a deploy repo that only composes upstream images. `stacks=[docker]` without
 # python builds no image: no Dockerfile, no image workflow, and `just check` validates
 # the Compose file and shell scripts instead.
 # Its author has a GitHub noreply address, which gets no mail.
-"${copier[@]}" --vcs-ref=HEAD \
+bg "${copier[@]}" --vcs-ref=HEAD \
   --data project_name=compose-me --data 'stacks=[docker]' \
   --data author_email=1+ada@users.noreply.github.com . "$out/compose"
 c=$out/compose
@@ -269,8 +274,9 @@ grep -qx ' *Then commit\.' "$out/compose-site.log"
 (lacks -e 'lockfiles' -e 'package manifest' "$out/compose-site.log")
 test -f "$out/compose-site/.github/scripts/preview-retire.sh"
 # An Astro site has a lockfile to audit even when no stack does.
-"${copier[@]}" --vcs-ref=HEAD --data project_name=compose-astro --data 'stacks=[docker]' \
-  --data site=astro . "$out/compose-astro" >/dev/null 2>&1
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=compose-astro --data 'stacks=[docker]' \
+  --data site=astro . "$out/compose-astro" >/dev/null
+bg_wait
 # A fresh render passes its own git hooks.
 git -C "$c" init -q
 git -C "$c" add -A
@@ -413,12 +419,13 @@ assert cargo == [{"matchManagers": ["cargo"], "matchUpdateTypes": ["lockFileMain
 assert not [r for r in other["packageRules"] if "lockFileMaintenance" in r.get("matchUpdateTypes", [])]
 PY
 # The same project with an image still runs `just check` there.
-"${copier[@]}" --vcs-ref=HEAD --data 'extras=[cold_install]' --data project_name=compose-img --data 'stacks=[python,docker]' \
+bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[cold_install]' --data project_name=compose-img --data 'stacks=[python,docker]' \
   . "$out/compose3"
-(lacks -qE '\|check\|fmt' "$out/compose3/.github/workflows/cold-install.yml")
 # A Compose-only repo with another stack runs that stack's own check and fmt there.
-"${copier[@]}" --vcs-ref=HEAD --data 'extras=[cold_install]' --data project_name=compose-mix --data 'stacks=[python,docker]' \
+bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[cold_install]' --data project_name=compose-mix --data 'stacks=[python,docker]' \
   --data docker_image=false . "$out/compose-mix"
+bg_wait
+(lacks -qE '\|check\|fmt' "$out/compose3/.github/workflows/cold-install.yml")
 (lacks -qE '\|check\|fmt' "$out/compose-mix/.github/workflows/cold-install.yml")
 mkdir -p "$out/mix"
 printf 'uv sync\njust check       # all\njust fmt\n' >"$out/mix/readme.sh"
@@ -427,11 +434,12 @@ RUNNER_TEMP=$out/mix bash -c "$(grep -E '^ +sed -i -E' "$out/compose-mix/.github
 
 # docker without python, or docker_image=false, is a Compose-only repo too. With no
 # image the flat layout is allowed.
-"${copier[@]}" --vcs-ref=HEAD --data project_name=ts-compose --data 'stacks=[ts,docker]' \
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=ts-compose --data 'stacks=[ts,docker]' \
   --data ts_kind=app . "$out/ts-compose"
-no_image "$out/ts-compose"
-"${copier[@]}" --vcs-ref=HEAD --data project_name=py-no-img --data 'stacks=[python,docker]' \
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=py-no-img --data 'stacks=[python,docker]' \
   --data docker_image=false --data python_layout=flat . "$out/py-no-img"
+bg_wait
+no_image "$out/ts-compose"
 no_image "$out/py-no-img"
 # The image side of each Compose-only conditional: a and c build images, d uses Renovate.
 for r in a c; do
@@ -452,8 +460,9 @@ grep -q 'additional_dependencies: \[packaging==' "$out/a/.pre-commit-config.yaml
 # Each preset renders on its own, with only the identity answers from the settings file.
 for f in presets/*.yml; do
   p=$(basename "$f" .yml)
-  "${copier[@]}" --vcs-ref=HEAD --data-file "$f" --data "project_name=preset-$p" . "$out/preset-$p"
+  bg "${copier[@]}" --vcs-ref=HEAD --data-file "$f" --data "project_name=preset-$p" . "$out/preset-$p"
 done
+bg_wait
 test -f "$out/preset-rust-cli/src/main.rs"
 test -d "$out/preset-uv-research/notebooks"
 no_image "$out/preset-compose-deploy"
@@ -470,140 +479,74 @@ if COPIER_SETTINGS_PATH=$out/no-settings.yml "${copier[@]}" --vcs-ref=HEAD \
 fi
 grep -q 'Give the GitHub user or org' "$out/f.log"
 
-# Each answer below must be refused, with the validator's own message. A refusal for
-# another reason, or a render that goes through, fails the check. They run in parallel.
-refuses() { bg refused "$@"; }
-refused() {
-  local needle=$1 log
-  shift
-  if log=$("${copier[@]}" --vcs-ref=HEAD --data project_name=refuse-me "$@" . "$out/refused-$BASHPID" 2>&1); then
-    echo "rendered with $*: its validator is gone" >&2
-    exit 1
-  fi
-  grep -qF -- "$needle" <<<"$log" || {
-    echo "refused $* for another reason:" >&2
-    echo "$log" >&2
-    exit 1
-  }
-}
-refuses 'each create the GitHub release' --data 'stacks=[python,rust]' --data python_kind=library --data publish_to_pypi=true --data publish_to_crates=true
-refuses 'Give a YAML list of extra release asset directories' --data 'stacks=[python]' --data python_kind=library --data publish_to_pypi=true --data 'python_release_asset_dirs=export'
-refuses 'Give each extra release asset directory as a plain relative path' --data 'stacks=[python]' --data python_kind=library --data publish_to_pypi=true --data 'python_release_asset_dirs=[export/../outside]'
-refuses 'Extra release asset directories must be unique and outside dist/ and sbom/' --data 'stacks=[python]' --data python_kind=library --data publish_to_pypi=true --data 'python_release_asset_dirs=[dist/other]'
-refuses 'An empty value' --data 'stacks=[python]' --data python_dir=
-refuses 'An empty value' --data 'stacks=[ts]' --data ts_dir=
-refuses 'An empty value' --data 'stacks=[rust]' --data rust_dir=
-refuses 'An empty value' --data 'stacks=[go]' --data go_dir=
-refuses 'Give a plain relative path' --data 'stacks=[ts]' --data ts_dir=apps//web
-refuses 'Go keyword' --data 'stacks=[go]' --data project_name=type
-refuses 'Keep the description to one line' --data 'project_description=Says """hi"""'
-refuses 'Keep the description to one line' --data 'project_description=Ends a comment */ early'
-refuses 'Keep the description to one line' --data $'project_description=Two\nlines'
-refuses 'Keep the description to one line' --data 'project_description=Has a \x escape'
-refuses 'Rust keyword' --data 'stacks=[rust]' --data project_name=type
-refuses 'Rust keyword' --data 'stacks=[rust]' --data project_name=gen
-refuses 'built-in crate' --data 'stacks=[rust]' --data project_name=std
-refuses 'no description' --data 'stacks=[rust]' --data publish_to_crates=true --data license=MIT
-refuses 'only public repos' --data 'stacks=[rust]' --data rust_kind=binary --data public=false --data project_description=x --data license=MIT --data publish_to_crates=true
-refuses 'no license' --data 'stacks=[rust]' --data publish_to_crates=true --data license=none --data project_description=Something
-refuses 'Python keyword' --data 'stacks=[python]' --data project_name=lambda
-# A digit-leading name makes no module name, and the question is hidden behind customise.
-refuses 'to give one when the project name does not make one' --data 'stacks=[python]' --data project_name=1abc
-# The name goes into the README and the web app's Markdown pages unescaped.
-refuses 'the name is written into Markdown' --data 'stacks=[python]' --data 'project_name=my*app'
-refuses 'the name is written into Markdown' --data 'stacks=[python]' --data 'project_name=my<app>'
-refuses 'the name is written into Markdown' --data 'stacks=[python]' --data 'project_name=a _b_'
-refuses 'the name is written into Markdown' --data 'stacks=[python]' --data 'project_name=my~app'
-refuses 'at least one stack' --data 'stacks=[]'
-refuses "Invalid choice for 'extras'" --data 'extras=[typo]'
-refuses 'Codecov needs' --data 'stacks=[go]' --data 'extras=[codecov]'
-refuses 'CodSpeed and profiling need' --data 'stacks=[ts]' --data 'extras=[codspeed]'
-refuses 'CodSpeed and profiling need' --data 'stacks=[go]' --data 'extras=[profiling]'
-refuses 'Windows tests need' --data 'stacks=[rust]' --data 'extras=[python_windows]'
-refuses 'need a library kind' --data python_kind=app --data 'extras=[property]'
-refuses 'need a library kind' --data python_kind=app --data 'extras=[mutation]'
-# A package directory can't be where the site goes.
-# shellcheck disable=SC2016 # the messages quote with backticks
-{
-  refuses 'python_dir is `site`, where the static site goes' --data 'stacks=[python]' --data python_dir=site --data site=plain
-  refuses 'ts_dir is `_site`, where the static site goes' --data 'stacks=[ts]' --data ts_dir=_site --data site=plain
-  refuses 'go_dir is `site/api`, where the static site goes' --data 'stacks=[go]' --data go_dir=site/api --data site=astro
-  refuses 'python_dir is `_site/pkg`, where the static site goes' --data 'stacks=[python]' --data python_dir=_site/pkg --data site=plain
-}
-refuses 'The flat layout' --data 'stacks=[python]' --data python_kind=data-pipeline --data python_layout=flat
-# One repo has one GitHub Pages site.
-refuses 'one GitHub Pages site' --data 'extras=[docs_site,cold_install]' --data 'stacks=[python]' --data site=plain
-# docs-site/ and _docs/ belong to each docs build.
-# shellcheck disable=SC2016 # the messages quote with backticks
-{
-  refuses 'ts_dir is `docs-site`, where the docs site goes' --data 'extras=[docs_site,cold_install]' --data 'stacks=[ts]' --data ts_dir=docs-site
-  refuses 'rust_dir is `_docs`, where the docs site goes' --data 'extras=[docs_site,cold_install]' --data 'stacks=[rust]' --data rust_dir=_docs
-  refuses 'go_dir is `docs-site/tool`, where the docs site goes' --data 'extras=[docs_site,cold_install]' --data 'stacks=[go]' --data go_dir=docs-site/tool --data docs_engine=starlight
-  refuses 'python_dir is `_docs/pkg`, where the docs site goes' --data 'extras=[docs_site,cold_install]' --data 'stacks=[python]' --data python_dir=_docs/pkg --data docs_engine=starlight
-  refuses 'python_dir is `docs-site`, where the docs site goes' --data 'extras=[docs_site,cold_install]' --data 'stacks=[python]' --data python_dir=docs-site
-}
-# A root web app's legal pages are in docs/, which the docs site would publish again.
-refuses 'A web app at the repo root' --data 'extras=[docs_site,cold_install]' --data 'stacks=[ts]' --data ts_kind=web-app --data user_data=nothing
-
-# A noreply address gets no mail, and these renders give it as a contact on a page.
-refuses 'A GitHub noreply address' --data 'stacks=[ts]' --data ts_kind=web-app --data user_data=nothing \
-  --data author_email=1+ada@users.noreply.github.com
-refuses 'A GitHub noreply address' --data 'stacks=[go]' --data go_kind=binary \
-  --data author_email=1+ada@users.noreply.github.com
-refuses 'The flat layout' --data 'stacks=[python,docker]' \
-  --data python_layout=flat
-refuses 'edition 2024' --data 'stacks=[rust]' --data rust_version=1.84.0
-# The legal pages are written from user_data, so it has no default to fall back on.
-refuses 'Question "user_data" is required' --data 'stacks=[ts]' --data ts_kind=web-app
-refuses "Invalid choice for 'user_data'" --data 'stacks=[ts]' --data ts_kind=web-app --data user_data=some
-refuses 'starting with https://' --data 'stacks=[ts]' --data ts_kind=web-app \
-  --data user_data=nothing --data site_url=http://example.org
-# A web app may sit under a path on a custom domain. workers.dev serves a whole host, and
-# so does the site's Worker, which is asked too. The Worker script answers /api/* at the root.
-refuses 'Give a workers.dev address without a path' --data 'stacks=[ts]' --data ts_kind=web-app \
-  --data user_data=nothing --data site_url=https://app.example-org.workers.dev/app
-refuses 'no port, query or capitals' --data 'stacks=[ts]' --data ts_kind=web-app \
-  --data user_data=nothing --data site_url=https://example.org/App
-refuses 'no port, query or capitals' --data 'stacks=[python]' --data site=plain --data site_host=cloudflare \
-  --data site_url=https://Example.org
-refuses 'so no path' --data 'stacks=[python]' --data site=plain --data site_host=cloudflare \
-  --data site_url=https://example.org/site
-refuses 'answer worker=false' --data 'stacks=[ts]' --data ts_kind=web-app \
-  --data user_data=nothing --data worker=true --data site_url=https://example.org/app
-# A page is not a folder to serve the app from, and a query is not part of an address.
-refuses 'not a page in it' --data 'stacks=[ts]' --data ts_kind=web-app \
-  --data user_data=nothing --data site_url=https://example.org/app/index.html
-refuses 'no port, query or capitals' --data 'stacks=[ts]' --data ts_kind=web-app \
-  --data user_data=nothing --data 'site_url=https://example.org/app?x=1'
-# An app that keeps personal data on a server needs its own contact address.
-refuses 'needs its own contact address' --data 'stacks=[ts]' --data ts_kind=web-app \
-  --data user_data=accounts --data author_email=Code@duinlab.nl
-refuses 'Give a port' --data 'stacks=[python,docker]' --data app_port=0
-refuses 'shipped as the python image' --data 'stacks=[python,docker]' --data python_kind=web-service \
-  --data docker_image=false
-bg_wait
 # A binary never uses the Go package name, so a digit-leading project name is fine.
 # Its gitignored build output drops the module path's /v2.
-"${copier[@]}" --vcs-ref=HEAD --data project_name=1tool --data 'stacks=[go]' \
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=1tool --data 'stacks=[go]' \
   --data go_kind=binary --data go_module=github.com/example-org/1tool/v2 \
   --data license=none --data level=community . "$out/i"
+# agl: every stack under the AGPL, the only render whose license checks take the GPL family.
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=agl-me --data 'stacks=[python,ts,rust,go]' \
+  --data license=AGPL-3.0-or-later . "$out/agl" >/dev/null
+# gpl: a TypeScript stack under the GPL, whose check refuses the AGPL (agl accepts it).
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=gpl-me --data 'stacks=[python,ts]' \
+  --data license=GPL-3.0-or-later . "$out/gpl" >/dev/null
+# j: a private web app, so its legal pages must not link a repo visitors can't open.
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=private-web --data 'stacks=[ts]' \
+  --data ts_kind=web-app --data user_data=browser --data public=false . "$out/j"
+# s: a name ending in `.`, which the slug drops: `app-.example-org.workers.dev` is no hostname.
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=app. --data 'stacks=[ts]' \
+  --data ts_kind=web-app --data user_data=browser . "$out/s"
+# wk: a web app at the root with the Worker script and a custom domain, and public data.
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=edge-me --data 'stacks=[ts]' \
+  --data ts_kind=web-app --data user_data=nothing --data worker=true \
+  --data site_url=https://app.example.org/ --data public_data=true . "$out/wk"
+# cfp and cfa: the site on a Worker instead of Pages. cfp is the plain one with the Worker
+# script and a custom domain; cfa the Astro one at its default workers.dev address.
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=cf-me --data 'stacks=[python]' \
+  --data site=plain --data site_host=cloudflare --data worker=true \
+  --data site_url=https://demo.example.org --data public_data=true . "$out/cfp"
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=cfa-me --data 'stacks=[python]' \
+  --data site=astro --data site_host=cloudflare . "$out/cfa"
+# dp: a data-pipeline at the root, whose python.yml ends on the revisions job's `run:` block.
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=dp-me --data 'stacks=[python]' \
+  --data python_kind=data-pipeline . "$out/dp"
+# dpd: a data-pipeline two folders deep, so the data release reaches codemeta.json two levels up.
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=dpd-me --data 'stacks=[python]' \
+  --data python_kind=data-pipeline --data python_dir=apps/pipe . "$out/dpd"
+# dpn: a data-pipeline with no license renders no codemeta.json, so it gets no data release.
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=dpn-me --data 'stacks=[python]' \
+  --data python_kind=data-pipeline --data license=none . "$out/dpn"
+# zn: a docs site with no license and an author name with HTML characters; the theme prints the
+# footer copyright as raw HTML, so the name is escaped and no " · none" follows it.
+bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site]' --data project_name=zn-me --data 'stacks=[python]' \
+  --data license=none --data 'author_name=Ada <b> & Co' . "$out/zn"
+# nw: a nested web app beside the docs site, the allowed twin of the root-web-app refusal.
+bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=nw-me --data 'stacks=[ts]' \
+  --data ts_kind=web-app --data ts_dir=web --data web_framework=preact --data user_data=nothing . "$out/nw"
+# cfd: a site on a Worker leaves GitHub Pages to the docs site.
+bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=cfd-me --data 'stacks=[python]' \
+  --data site=plain --data site_host=cloudflare . "$out/cfd"
+
+# sv: a Svelte web app at the root, which replaces the React starter files.
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=svelte-me --data 'stacks=[ts]' \
+  --data ts_kind=web-app --data web_framework=svelte --data user_data=accounts \
+  --data 'project_description=A small {demo}' . "$out/sv"
+# svr: the Svelte app with Renovate, which holds TypeScript below 7 as Dependabot does in sv.
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=svelte-renovate --data 'stacks=[ts]' \
+  --data ts_kind=web-app --data web_framework=svelte --data user_data=nothing \
+  --data dependency_bot=renovate . "$out/svr"
+
+# wp: a nested web app under a two-segment path on a custom domain, which production
+# routes to the Worker in place of --domain, with public data under that path.
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=path-me --data 'stacks=[ts]' \
+  --data ts_kind=web-app --data ts_dir=web --data web_framework=preact --data user_data=nothing \
+  --data site_url=https://example.org/tools/path-me/ --data public_data=true . "$out/wp"
+bg_wait
 # A public repo without an open-source license is also outside the badge scope.
 for f in GOVERNANCE.md docs/roadmap.md docs/assurance-case.md; do
   test ! -e "$out/i/$f"
 done
 (lacks -q '## Tests and code style' "$out/i/.github/CONTRIBUTING.md")
-# agl: every stack under the AGPL, the only render whose license checks take the GPL family.
-"${copier[@]}" --vcs-ref=HEAD --data project_name=agl-me --data 'stacks=[python,ts,rust,go]' \
-  --data license=AGPL-3.0-or-later . "$out/agl" >/dev/null
-# gpl: a TypeScript stack under the GPL, whose check refuses the AGPL (agl accepts it).
-"${copier[@]}" --vcs-ref=HEAD --data project_name=gpl-me --data 'stacks=[python,ts]' \
-  --data license=GPL-3.0-or-later . "$out/gpl" >/dev/null
-# j: a private web app, so its legal pages must not link a repo visitors can't open.
-"${copier[@]}" --vcs-ref=HEAD --data project_name=private-web --data 'stacks=[ts]' \
-  --data ts_kind=web-app --data user_data=browser --data public=false . "$out/j"
-# s: a name ending in `.`, which the slug drops: `app-.example-org.workers.dev` is no hostname.
-"${copier[@]}" --vcs-ref=HEAD --data project_name=app. --data 'stacks=[ts]' \
-  --data ts_kind=web-app --data user_data=browser . "$out/s"
 grep -qF '"name": "app",' "$out/s/wrangler.jsonc"
 grep -qx 'site_url: https://app.example-org.workers.dev' "$out/s/.copier-answers.yml"
 # lychee resolves a web app's root-relative links in public/; other kinds have no lychee.toml.
@@ -611,79 +554,8 @@ grep -qx 'root_dir = "public"' "$out/s/lychee.toml"
 test ! -e "$out/a/lychee.toml"
 # The privacy spec's ALLOWED is for what a browser-storage app keeps; ci.yml runs it.
 grep -q 'What a first visit may keep in the browser, by name, each with a line' "$out/s/tests/e2e/privacy.spec.ts"
-# wk: a web app at the root with the Worker script and a custom domain, and public data.
-"${copier[@]}" --vcs-ref=HEAD --data project_name=edge-me --data 'stacks=[ts]' \
-  --data ts_kind=web-app --data user_data=nothing --data worker=true \
-  --data site_url=https://app.example.org/ --data public_data=true . "$out/wk"
-# cfp and cfa: the site on a Worker instead of Pages. cfp is the plain one with the Worker
-# script and a custom domain; cfa the Astro one at its default workers.dev address.
-"${copier[@]}" --vcs-ref=HEAD --data project_name=cf-me --data 'stacks=[python]' \
-  --data site=plain --data site_host=cloudflare --data worker=true \
-  --data site_url=https://demo.example.org --data public_data=true . "$out/cfp"
-"${copier[@]}" --vcs-ref=HEAD --data project_name=cfa-me --data 'stacks=[python]' \
-  --data site=astro --data site_host=cloudflare . "$out/cfa"
-# dp: a data-pipeline at the root, whose python.yml ends on the revisions job's `run:` block.
-"${copier[@]}" --vcs-ref=HEAD --data project_name=dp-me --data 'stacks=[python]' \
-  --data python_kind=data-pipeline . "$out/dp"
-# dpd: a data-pipeline two folders deep, so the data release reaches codemeta.json two levels up.
-"${copier[@]}" --vcs-ref=HEAD --data project_name=dpd-me --data 'stacks=[python]' \
-  --data python_kind=data-pipeline --data python_dir=apps/pipe . "$out/dpd"
-# dpn: a data-pipeline with no license renders no codemeta.json, so it gets no data release.
-"${copier[@]}" --vcs-ref=HEAD --data project_name=dpn-me --data 'stacks=[python]' \
-  --data python_kind=data-pipeline --data license=none . "$out/dpn"
-# zn: a docs site with no license and an author name with HTML characters; the theme prints the
-# footer copyright as raw HTML, so the name is escaped and no " · none" follows it.
-"${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site]' --data project_name=zn-me --data 'stacks=[python]' \
-  --data license=none --data 'author_name=Ada <b> & Co' . "$out/zn"
 grep -qxF 'copyright = "Ada &lt;b&gt; &amp; Co"' "$out/zn/zensical.toml"
-# nw: a nested web app beside the docs site, the allowed twin of the root-web-app refusal.
-"${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=nw-me --data 'stacks=[ts]' \
-  --data ts_kind=web-app --data ts_dir=web --data web_framework=preact --data user_data=nothing . "$out/nw"
-# cfd: a site on a Worker leaves GitHub Pages to the docs site.
-"${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=cfd-me --data 'stacks=[python]' \
-  --data site=plain --data site_host=cloudflare . "$out/cfd"
 # A site on a Worker ignores wrangler's local secrets and state; a render without wrangler does not list them.
 grep -qxF '.dev.vars*' "$out/cfp/.gitignore"
 grep -qxF '.wrangler/' "$out/cfp/.gitignore"
 lacks -q wrangler "$out/dp/.gitignore"
-
-# sv: a Svelte web app at the root, which replaces the React starter files.
-"${copier[@]}" --vcs-ref=HEAD --data project_name=svelte-me --data 'stacks=[ts]' \
-  --data ts_kind=web-app --data web_framework=svelte --data user_data=accounts \
-  --data 'project_description=A small {demo}' . "$out/sv"
-# svr: the Svelte app with Renovate, which holds TypeScript below 7 as Dependabot does in sv.
-"${copier[@]}" --vcs-ref=HEAD --data project_name=svelte-renovate --data 'stacks=[ts]' \
-  --data ts_kind=web-app --data web_framework=svelte --data user_data=nothing \
-  --data dependency_bot=renovate . "$out/svr"
-
-# wp: a nested web app under a two-segment path on a custom domain, which production
-# routes to the Worker in place of --domain, with public data under that path.
-"${copier[@]}" --vcs-ref=HEAD --data project_name=path-me --data 'stacks=[ts]' \
-  --data ts_kind=web-app --data ts_dir=web --data web_framework=preact --data user_data=nothing \
-  --data site_url=https://example.org/tools/path-me/ --data public_data=true . "$out/wp"
-
-# Every file in template/ must land in at least one render above. No tool measures
-# coverage of Jinja templates, so this is the floor. Copier renders a probe copy of the
-# template, each file holding only its line number in files.txt, with each render's
-# stored answers. Copier decides every file name, so conditional names need no parsing.
-probe=$out/coverage
-mkdir -p "$probe/template"
-cp -R copier.yml includes "$probe/"
-(cd template && find . -type f | LC_ALL=C sort) >"$probe/files.txt"
-n=0
-while IFS= read -r f; do
-  n=$((n + 1))
-  mkdir -p "$probe/template/${f%/*}"
-  echo "$n" >"$probe/template/$f"
-done <"$probe/files.txt"
-for answers in "$out"/*/.copier-answers.yml; do
-  case_dir=${answers%/.copier-answers.yml}
-  bg "${copier[@]}" --quiet --data-file "$answers" "$probe" "$probe/out/${case_dir##*/}" >/dev/null
-done
-bg_wait
-missing=$(comm -23 <(seq "$n" | sort) <(find "$probe/out" -type f -exec cat {} + | sort -u))
-if [ -n "$missing" ]; then
-  echo "no render produces these template files; add a case or a --data that does:" >&2
-  for i in $missing; do sed -n "${i}p" "$probe/files.txt" >&2; done
-  exit 1
-fi

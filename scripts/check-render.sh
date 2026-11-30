@@ -22,7 +22,11 @@ no_image() {
 
 # Independent renders run in parallel, one per core: `bg cmd...` starts one, `bg_wait`
 # waits for all and fails if any failed. A failing job prints its own message.
-bg_limit=$(getconf _NPROCESSORS_ONLN)
+# Count assigned CPUs without OpenMP overrides. macOS falls back to online CPUs.
+bg_limit=$(
+  unset OMP_NUM_THREADS OMP_THREAD_LIMIT
+  nproc 2>/dev/null || getconf _NPROCESSORS_ONLN
+)
 bg_pids=()
 bg() {
   # Not wait -n: it also returns for jobs the area files start, such as the site servers.
@@ -64,12 +68,34 @@ for f in presets/*.yml; do
   done < <(sed -n 's/^\([A-Za-z_][A-Za-z_0-9]*\):.*/\1/p' "$f")
 done
 
-out=${1:?usage: scripts/check-render.sh OUT_DIR}
-# A render into a previous run's tree keeps that run's project edits, and the hooks then fail.
-if [ -e "$out/a/.copier-answers.yml" ]; then
-  echo "check-render: $out holds an earlier run; pass a new directory" >&2
+out=${1:?usage: scripts/check-render.sh OUT_DIR [AREA...]}
+shift
+# The checks live in scripts/render/, one file per area, run in this order. Each file's
+# checks may read state an earlier one left: cases.sh renders first, coverage.sh reads
+# only its renders, web.sh sets up what site.sh and hooks.sh use, and later files
+# re-render d, render n and edit renders in place, so keep the order. Name areas to run
+# only those: CI runs cases, then the rest in groups that share no state, each on a copy
+# of the cases output. refusals.sh needs no other area.
+all_areas=(cases refusals coverage parse release ci stacks web site hooks recipes repo update)
+[ "$#" -gt 0 ] || set -- "${all_areas[@]}"
+requested=" $* "
+for area in "$@"; do
+  [[ " ${all_areas[*]} " == *" $area "* ]] || {
+    echo "check-render: no area $area; the areas are ${all_areas[*]}" >&2
+    exit 2
+  }
+done
+if [[ $requested == *" cases "* ]]; then
+  # A render into a previous run's tree keeps that run's project edits, and the hooks then fail.
+  if [ -e "$out/a/.copier-answers.yml" ]; then
+    echo "check-render: $out holds an earlier run; pass a new directory" >&2
+    exit 2
+  fi
+elif [ "$requested" != " refusals " ] && [ ! -e "$out/.cases-vars" ]; then
+  echo "check-render: $out holds no cases run; run the cases area into it first" >&2
   exit 2
 fi
+mkdir -p "$out"
 # The identity answers have no defaults. CI's settings file fills them, and
 # replaces your own copier settings for this run.
 export COPIER_SETTINGS_PATH=$PWD/.github/ci-copier-settings.yml
@@ -82,9 +108,6 @@ howfairis_pin=$(sed -n '/^howfairis_version:/,/^$/s/^  default: \([^ ]*\).*/\1/p
 # shellcheck disable=SC2034 # read in scripts/render/
 copier=(uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" copy --defaults --overwrite)
 
-# The checks live in scripts/render/, one file per area, sourced in this order. Each
-# file's checks may read state an earlier one left: cases.sh renders first, and later
-# files re-render d, render n and edit renders in place, so keep the order.
 render=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/render
 
 # A throwaway local tag on HEAD stands in for a release, for render e. Worktrees share
@@ -96,18 +119,23 @@ render_tag=check-render-$(printf %s "$repo" | cksum | cut -d' ' -f1)
 trap 'git -C "$repo" tag -d "$render_tag" >/dev/null 2>&1 || true' EXIT
 git tag -f "$render_tag" >/dev/null
 
-for area in cases parse; do
+# A run that starts after cases reads the cases variables that later areas use.
+if [[ $requested != *" cases "* ]] && [ -e "$out/.cases-vars" ]; then
+  # shellcheck source=/dev/null # the cases run writes it, below
+  source "$out/.cases-vars"
+fi
+# NOTE: a bare `! cmd` never trips set -e; the negated subshells in the areas do.
+for area in "${all_areas[@]}"; do
+  [[ $requested == *" $area "* ]] || continue
+  case $area in
+  cases | refusals | coverage | parse) cd "$repo" ;;
+  *) cd "$out" ;;
+  esac
   # shellcheck source=/dev/null # the area files lint on their own
   source "$render/$area.sh"
+  # shellcheck disable=SC2154 # cases.sh sets d_args
+  [ "$area" != cases ] || declare -p d_args >"$out/.cases-vars"
   echo "check-render: $area done at ${SECONDS}s"
 done
 
-# NOTE: a bare `! cmd` never trips set -e; the negated subshells below do.
-cd "$out"
-for area in release ci stacks web site hooks recipes repo update; do
-  # shellcheck source=/dev/null
-  source "$render/$area.sh"
-  echo "check-render: $area done at ${SECONDS}s"
-done
-
-echo "all render checks passed"
+echo "render checks passed: $*"
