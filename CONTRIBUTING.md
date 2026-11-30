@@ -32,7 +32,7 @@ root: the output would land among the template files.
 
 ## Run the checks before you push
 
-`just check` runs the git hooks, render checks, strict docs build and chooser checks CI runs. The render includes
+`just check` runs the git hooks, render checks, strict docs build, docs page weights and chooser checks CI runs. The render includes
 uncommitted edits. CI also runs zizmor, jactionlint and the CITATION.cff schema check on
 the rendered output, because `.jinja` files aren't YAML:
 
