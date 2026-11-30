@@ -306,6 +306,9 @@ for target in ("x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"):
             tools = root / "tools"
             tools.mkdir()
             (tools / "cargo").write_text("#!/bin/sh\nexit 0\n")
+            # The smoke step runs the binary only for the runner's own target. This runner is
+            # Linux, and the fake 7z drops the executable bit, so the Windows run is skipped.
+            (tools / "rustc").write_text("#!/bin/sh\necho 'host: x86_64-unknown-linux-gnu'\n")
             # The Windows runner supplies 7z. Use the real ZIP format in this fixture.
             (tools / "7z").write_text("#!" + sys.executable + "\n"
                 "import sys, zipfile\n"
@@ -320,11 +323,12 @@ for target in ("x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"):
             binary = "crates-bin.exe" if "windows" in target else "crates-bin"
             built = root / "target" / target / "release"
             built.mkdir(parents=True)
-            (built / binary).write_text("sample executable")
+            (built / binary).write_text("#!/bin/sh\necho 'crates-bin 1.2.3'\n")
+            (root / "LICENSE").write_text("licence text")
             (built / binary).chmod(0o755)
             if with_schema:
                 (root / "output.schema.json").write_text('{"type":"object"}')
-            env = dict(os.environ, PATH=str(tools) + os.pathsep + os.environ["PATH"], TARGET=target)
+            env = dict(os.environ, PATH=str(tools) + os.pathsep + os.environ["PATH"], TARGET=target, TAG="v1.2.3")
             subprocess.run(["bash", "-c", commands["build and archive"]], cwd=root, env=env, check=True)
             archive = next((root / "dist").iterdir())
             if "windows" in target:
@@ -333,18 +337,34 @@ for target in ("x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"):
             else:
                 with tarfile.open(archive) as tar:
                     names = set(tar.getnames())
-            assert names == ({binary, "output.schema.json"} if with_schema else {binary}), names
+            full = {binary, "LICENSE"} | ({"output.schema.json"} if with_schema else set())
+            assert names == full, names
             smoke = ["bash", "-c", commands["smoke-test the Rust archive"]]
             subprocess.run(smoke, cwd=root, env=env, check=True)
-            if with_schema:
+
+            # Negative controls: repack the archive with other files, or run another tag.
+            (root / binary).write_bytes((built / binary).read_bytes())
+            (root / binary).chmod(0o755)
+            (root / "extra.txt").write_text("unplanned")
+
+            def red(files, text, **overrides):
                 if "windows" in target:
                     with zipfile.ZipFile(archive, "w") as z:
-                        z.write(built / binary, binary)
+                        for f in files:
+                            z.write(root / f, f)
                 else:
                     with tarfile.open(archive, "w:gz") as tar:
-                        tar.add(built / binary, arcname=binary)
-                bad = subprocess.run(smoke, cwd=root, env=env, capture_output=True, text=True)
-                assert bad.returncode and "output.schema.json" in bad.stdout, bad
+                        for f in files:
+                            tar.add(root / f, arcname=f)
+                bad = subprocess.run(smoke, cwd=root, env=dict(env, **overrides), capture_output=True, text=True)
+                assert bad.returncode and text in bad.stdout, (files, text, bad)
+
+            if with_schema:
+                red([binary, "LICENSE"], "output.schema.json")
+            red(sorted(full - {"LICENSE"}), "holds")
+            red(sorted(full | {"extra.txt"}), "holds")
+            if "windows" not in target:
+                red(sorted(full), "reports", TAG="v9.9.9")
 
 # Exercise the verification step before the registry upload.
 steps = workflow["jobs"]["publish"]["steps"]
@@ -368,16 +388,21 @@ test "$1 $2 $4 $5 $6 $8 $9" = 'attestation verify --repo example-org/crates-bin 
 cmp -s "$3" "$7" || { echo 'artifact does not match bundle' >&2; exit 1; }
 """)
     gh.chmod(0o755)
-    env = dict(PATH=str(root) + os.pathsep + os.environ["PATH"], GH_REPO="example-org/crates-bin", BUNDLE=str(bundle))
+    env = dict(PATH=str(root) + os.pathsep + os.environ["PATH"], GH_REPO="example-org/crates-bin", BUNDLE=str(bundle), RUNNER_TEMP=str(root))
     smoke = ["bash", "-c", steps[verify]["run"]]
     subprocess.run(smoke, cwd=root, env=env, check=True)
+    # The release job checks the downloaded files against these sums before it uploads them.
+    sums = ["sha256sum", "-c", "../SHA256SUMS"]
+    subprocess.run(sums, cwd=root / "dist", check=True)
     artifact.write_bytes(b"changed bytes")
+    assert subprocess.run(sums, cwd=root / "dist", capture_output=True).returncode
     bad = subprocess.run(smoke, cwd=root, env=env, capture_output=True, text=True)
     assert bad.returncode and "artifact does not match bundle" in bad.stderr, bad
 PYTEST
 (lacks -q '^publish = false' cb/Cargo.toml)
 grep -q 'name=crates-bin' cb/.github/workflows/rust-release.yml
 grep -q 'actions/attest@' cb/.github/workflows/rust-release.yml
+grep -qF 'sha256sum -c ../checksums/SHA256SUMS' cb/.github/workflows/rust-release.yml
 grep -q 'gh attestation verify' cb/.github/workflows/rust-release.yml
 # The check names the workflow that signed, so another workflow's attestation of the same bytes fails it.
 # shellcheck disable=SC2016 # literal workflow text
