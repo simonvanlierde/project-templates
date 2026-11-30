@@ -58,7 +58,8 @@ ts-mutation:
     {{ pnpm }} exec stryker run
 
 # The ref is origin/main unless you give one: fast enough to run on each change. Stryker
-# has no diff mode, so this mutates the whole of each source file the branch changed.
+# has no diff mode, so this mutates the whole of each source file the branch changed. It
+# lists survivors and does not fail on them: the config has no score threshold.
 
 # The same check for the files this branch changed since it split off a git ref.
 ts-mutation-diff base='origin/main':
@@ -68,7 +69,8 @@ ts-mutation-diff base='origin/main':
     cd {{ ts_dir }}
 {%- endif %}
     # --relative and the pathspecs are relative to here, where stryker.config.json is.
-    files=$(git diff --relative --name-only --diff-filter=d "$(git merge-base {% raw %}{{ base }}{% endraw %} HEAD)" -- 'src/*.ts' ':!src/*.test.ts' | paste -sd, -)
+    # quotepath off: git would otherwise quote a non-ASCII name, and Stryker match nothing.
+    files=$(git -c core.quotepath=false diff --relative --name-only --diff-filter=d "$(git merge-base {% raw %}{{ base }}{% endraw %} HEAD)" -- 'src/*.ts' ':!src/*.test.ts' | paste -sd, -)
     if [ -z "$files" ]; then echo "no changed source file"; exit 0; fi
     pnpm exec stryker run --mutate "$files"
 {%- endif %}

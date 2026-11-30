@@ -329,7 +329,7 @@ A full run takes minutes to hours, so check each change with the diff recipe ins
 | Python | `just py-mutation-diff` | the mutants of functions and methods the branch changed since it split off `origin/main`, in the mutated modules (`just/mutation_diff.py` finds them) |
 | Rust | `just rs-mutation-diff` | `cargo mutants --in-diff` on the branch's changes since it split off `origin/main` |
 | Go | `just go-mutation-diff` | `gremlins unleash --diff` against the commit where the branch split off `origin/main` |
-| TypeScript | `just ts-mutation-diff` | Stryker with `--mutate` limited to the `src/*.ts` files (not `*.test.ts`) the branch changed since it split off `origin/main`. Stryker has no diff mode, so each changed file is mutated whole, not only its changed lines. Its `--incremental` needs a results file stored between runs, so the recipe does not use it |
+| TypeScript | `just ts-mutation-diff` | Stryker with `--mutate` limited to the `src/*.ts` files (not `*.test.ts`) the branch changed since it split off `origin/main`. Stryker has no diff mode, so each changed file is mutated whole, not only its changed lines. Its `--incremental` needs a results file stored between runs, so the recipe does not use it. It lists survivors and does not fail on them |
 
 Each takes another git ref, e.g. `just py-mutation-diff main`.
 
