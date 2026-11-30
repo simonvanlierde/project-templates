@@ -240,7 +240,7 @@ release version:
         exit 0
     fi
     if grep "^## \[$version\] - " CHANGELOG.md >/dev/null; then
-        echo "Merge the release commit to main, then run: just release $version"
+        echo "Review the release, run just review-stamp, merge both commits to main, then run: just release $version"
         exit 0
     fi
     prev=$(sed -n 's/^## \[\([0-9][0-9.]*\)\].*/\1/p' CHANGELOG.md | head -1)
@@ -262,7 +262,13 @@ release version:
     cp "$tmp" CHANGELOG.md
     git add CHANGELOG.md{{ ' ' ~ app_pkg if app_pkg }}
     git commit -s -m "chore: release $version" -- CHANGELOG.md{{ ' ' ~ app_pkg if app_pkg }}
-    echo "Merge this commit to main, then run: just release $version"
+    echo "Review the release, run just review-stamp, merge both commits to main, then run: just release $version"
+
+# Record that the release review covered every file in HEAD. Run it after the last review pass is clean and merge it: the tag step refuses a main that changed since.
+review-stamp:
+    .github/scripts/review-stamp.sh >.github/release-review
+    git add .github/release-review
+    if git diff --cached --quiet -- .github/release-review; then echo "The release review stamp already matches HEAD: nothing to commit"; else git commit -s -m "chore: record the release review" -- .github/release-review; fi
 
 # Protect the default branch (no deletion, no force-push, linear history, PRs squash-merged after the always-on checks pass{% if public %} and one approval{% endif %}) and the v* tags{% if public %}. Turn on secret scanning with push protection, private vulnerability reporting, CodeQL default setup{% endif %} and Dependabot alerts{% if publish_to_pypi or publish_to_npm or publish_to_ghcr or publish_to_crates %}. Set up release environments with required review{% endif %}{% if web_app %}. Create the `preview` environment for pull request previews and the `production` environment, deployed from `main` only, and the `bundle-growth` label{% endif %}{% if dependency_bot == 'dependabot' %}. Create the `copier-update` environment, used from `main` only{% endif %}. Safe to rerun.
 repo-settings:
