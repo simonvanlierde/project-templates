@@ -15,6 +15,10 @@ changes are marked **Breaking**.
 - With the `mutation` extra, `mutation.yml` also runs on a ready pull request that changes a library stack's source (the Python package, `src/` of a TypeScript or Rust library, or the Go module's `.go` files), as one advisory `<stack>-diff` job per library stack: `just py-mutation-diff`, `ts-mutation-diff`, `rs-mutation-diff` or `go-mutation-diff` against the pull request's base branch. The jobs are not required checks and show new survivors without blocking a merge; the weekly full run is unchanged and stays the gate. Run `copier update`; nothing else to do.
 - `just ts-mutation-diff` runs Stryker on the `src/` files the branch changed since it split off `origin/main`, for a TypeScript library with the `mutation` extra. Stryker has no diff mode, so a changed file is mutated whole.
 
+### Fixed
+
+- `just py-mutation-diff` no longer turns the advisory job red when a pull request changes only functions mutmut makes no mutants for (a `pass` or `...` body, a decorated function): `just/mutation_diff.py` printed their patterns, and `mutmut run` stopped with "Filtered for specific mutants, but nothing matches". It now prints a pattern only for a function mutmut mutates, and deleting a decorator selects the function below it. A new `tests/test_mutation_diff.py` covers the script, `[tool.mutmut]` copies `just/` for it, and `mutation.yml` also runs when the script, the recipes or the baseline change. Run `copier update`; nothing else to do.
+
 ### Changed
 
 - **Breaking:** `robots.txt` renders only when the new `robots_txt` answer is yes. It defaults to yes for a site on a Worker or a web app at a host's root, and to no for docs and pages on a GitHub Pages project site, where crawlers never read the file under `/<repo>/`. A `copier update` removes that file from such a project; pass `--data robots_txt=true` to keep it. See [Crawler policy](docs/hosting.md#crawler-policy).
