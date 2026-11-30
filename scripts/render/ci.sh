@@ -369,8 +369,10 @@ grep -q '^just ts-mutation-diff ' m/README.md
 # mutation_diff.py names only the changed methods, matches only_mutate and do_not_mutate as
 # globs the way mutmut does, and skips a function mutmut makes no mutant for (a decorator).
 mutdiff="$out/mutdiff"
-# The script imports mutmut, as the rendered project's env provides.
-mutpy=(uv run --no-project --with 'mutmut>=3.8.1' python -I)
+# Use the nested render's locked environment for both its generated tests and the probe.
+uv --directory "$out/m/py" lock
+uv --directory "$out/m/py" run --locked pytest tests/test_mutation_diff.py
+mutpy=$(uv --directory "$out/m/py" run --locked --no-sync python -c 'import sys; print(sys.executable)')
 mkdir -p "$mutdiff/src/pkg" && cp m/just/mutation_diff.py "$mutdiff/"
 (
   cd "$mutdiff"
@@ -380,13 +382,13 @@ mkdir -p "$mutdiff/src/pkg" && cp m/just/mutation_diff.py "$mutdiff/"
   git init -q && git add -A && git -c user.name=t -c user.email=t@t.test commit -qm base --no-verify
   sed -i 's/return 1/return 2/' src/pkg/b.py
   sed -i -e '7s/1/2/' -e '14s/1/2/' -e '19s/1/2/' src/pkg/a.py
-  test "$("${mutpy[@]}" mutation_diff.py HEAD 2>stderr.txt)" = "$(printf 'pkg.a.xǁCǁm__mutmut_*\npkg.a.xǁCǁs__mutmut_*')"
+  test "$("$mutpy" -I mutation_diff.py HEAD 2>stderr.txt)" = "$(printf 'pkg.a.xǁCǁm__mutmut_*\npkg.a.xǁCǁs__mutmut_*')"
   test "$(cat stderr.txt)" = 'no mutants: pkg.a.x_g'
   # A new file git does not track yet counts whole. mutmut strips only a leading src from
   # module names, so lib/pkg/d.py is module lib.pkg.d.
   printf '[tool.mutmut]\nsource_paths = ["lib"]\n' >pyproject.toml
   mkdir -p lib/pkg && printf 'def h():\n    return 1\n' >lib/pkg/d.py
-  test "$("${mutpy[@]}" mutation_diff.py HEAD)" = 'lib.pkg.d.x_h__mutmut_*'
+  test "$("$mutpy" -I mutation_diff.py HEAD)" = 'lib.pkg.d.x_h__mutmut_*'
 )
 # just --list shows only the comment line directly above a recipe: a block of two or more
 # lines there would show its last line alone, so the detail sits behind a blank line.
