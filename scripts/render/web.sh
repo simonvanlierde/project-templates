@@ -121,6 +121,8 @@ grep -q 'pnpm -C web run budget' d/just/ts.just
 grep -qx '      actions: read' d/.github/workflows/ts.yml
 grep -qx '      pull-requests: read' d/.github/workflows/ts.yml
 grep -qF -- '-w ts.yml -b main -e push -L 5' d/.github/workflows/ts.yml
+# shellcheck disable=SC2016 # the literal $BASE_SHA in the workflow
+grep -qF -- '-w ts.yml -c "$BASE_SHA" -e push -L 1' d/.github/workflows/ts.yml
 grep -qx '          path: web/.bundle-sizes.json' d/.github/workflows/ts.yml
 test "$(grep -n "Fetch main's bundle sizes" d/.github/workflows/ts.yml | cut -d: -f1)" -lt "$(grep -n 'pnpm install --frozen-lockfile' d/.github/workflows/ts.yml | head -1 | cut -d: -f1)"
 grep -qx '.bundle-sizes.base.json' d/.gitignore
@@ -131,6 +133,7 @@ mkdir -p "$bb/dist/assets"
 head -c 20000 /dev/urandom >"$bb/dist/assets/index.js"
 (cd "$bb" && node "$out/d/web/scripts/checkBundleBudget.mjs" >log 2>&1)
 grep -qF 'no growth check' "$bb/log"
+grep -qF '| all JavaScript |' "$bb/log"
 mv "$bb/.bundle-sizes.json" "$bb/.bundle-sizes.base.json"
 jq -e '."largest file" > 20000 and ."all JavaScript" > 20000' "$bb/.bundle-sizes.base.json" >/dev/null
 head -c 3000 /dev/urandom >"$bb/dist/assets/lazy.js"
@@ -140,6 +143,8 @@ test "$rc" = 1
 grep -qF 'Bundle growth: all JavaScript grew by more than 5% and 2000 bytes' "$bb/log"
 (cd "$bb" && BUNDLE_GROWTH_OK=1 node "$out/d/web/scripts/checkBundleBudget.mjs" >log 2>&1)
 grep -qF '| all JavaScript |' "$bb/log"
+printf 'null' >"$bb/.bundle-sizes.base.json"
+(cd "$bb" && node "$out/d/web/scripts/checkBundleBudget.mjs" >log 2>&1)
 # The page-weight budget: one script for the site and the web app, run by CI and ts-check.
 jq -e '.scripts["page-weight"] == "node scripts/page-weight.mjs dist"' d/web/package.json wp/web/package.json >/dev/null
 grep -qx '    pnpm -C web run page-weight' d/just/ts.just

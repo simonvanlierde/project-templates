@@ -35,32 +35,18 @@ const assets = jsAssets.map((filename) => ({
 }));
 const largestAsset = assets.sort((left, right) => right.gzipBytes - left.gzipBytes)[0];
 
-if (largestAsset.gzipBytes > MAX_GZIP_BYTES) {
-  throw new Error(
-    `Bundle budget exceeded: ${largestAsset.filename} gzip size ${largestAsset.gzipBytes} bytes exceeds ${MAX_GZIP_BYTES} bytes`,
-  );
-}
-
-console.log(
-  `Bundle budget OK: ${largestAsset.filename} gzip size ${largestAsset.gzipBytes} bytes within ${MAX_GZIP_BYTES} bytes`,
-);
-
 const measured = {
   "largest file": largestAsset.gzipBytes,
   "all JavaScript": assets.reduce((sum, { gzipBytes }) => sum + gzipBytes, 0),
 };
 writeFileSync(".bundle-sizes.json", `${JSON.stringify(measured, null, 2)}\n`);
 
-if (!existsSync(".bundle-sizes.base.json")) {
-  console.log("No .bundle-sizes.base.json, so no growth check.");
-  process.exit(0);
-}
-
-const base = JSON.parse(readFileSync(".bundle-sizes.base.json", "utf8"));
+const hasBase = existsSync(".bundle-sizes.base.json");
+const base = hasBase ? (JSON.parse(readFileSync(".bundle-sizes.base.json", "utf8")) ?? {}) : {};
 const rows = Object.entries(measured).map(([label, bytes]) => {
   const grown = base[label] === undefined ? 0 : bytes - base[label];
   const over = grown > Math.max(base[label] * GROWTH_SHARE, GROWTH_MIN_BYTES);
-  const change = base[label] === undefined ? "new" : `${grown >= 0 ? "+" : ""}${grown} bytes`;
+  const change = base[label] === undefined ? "-" : `${grown >= 0 ? "+" : ""}${grown} bytes`;
   return { label, bytes, change, over };
 });
 const table = [
@@ -73,9 +59,22 @@ if (process.env.GITHUB_STEP_SUMMARY) {
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Bundle size\n\n${table}\n`);
 }
 
+if (largestAsset.gzipBytes > MAX_GZIP_BYTES) {
+  throw new Error(
+    `Bundle budget exceeded: ${largestAsset.filename} gzip size ${largestAsset.gzipBytes} bytes exceeds ${MAX_GZIP_BYTES} bytes`,
+  );
+}
+console.log(
+  `Bundle budget OK: ${largestAsset.filename} gzip size ${largestAsset.gzipBytes} bytes within ${MAX_GZIP_BYTES} bytes`,
+);
+if (!hasBase) {
+  console.log("No .bundle-sizes.base.json, so no growth check.");
+  process.exit(0);
+}
+
 const grownTooMuch = rows.filter(({ over }) => over).map(({ label }) => label);
 if (grownTooMuch.length > 0 && process.env.BUNDLE_GROWTH_OK !== "1") {
   throw new Error(
-    `Bundle growth: ${grownTooMuch.join(" and ")} grew by more than ${GROWTH_SHARE * 100}% and ${GROWTH_MIN_BYTES} bytes against main. Find what grew; if it is meant to, add the bundle-growth label to the pull request and re-run.`,
+    `Bundle growth: ${grownTooMuch.join(" and ")} grew by more than ${GROWTH_SHARE * 100}% and ${GROWTH_MIN_BYTES} bytes against main. Find what grew; if it is meant to, add the bundle-growth label to the pull request and re-run. If main's build for this pull request's base was still running, re-run once it finishes.`,
   );
 }

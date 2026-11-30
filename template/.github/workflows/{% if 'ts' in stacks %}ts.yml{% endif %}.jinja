@@ -45,7 +45,9 @@ jobs:
           persist-credentials: false
 {%- if ts_kind == 'web-app' %}
 
-      # The sizes of main's latest build, for the growth check in scripts/checkBundleBudget.mjs.
+      # The sizes of main's build at the pull request's base commit, for the growth check in
+      # scripts/checkBundleBudget.mjs. A base commit with no run (the push skipped this workflow)
+      # falls back to main's latest build that has the artifact.
       # This step runs before pnpm install, so no dependency's code shares a step with the token.
       # Labels are read live: a re-run after adding bundle-growth would otherwise see the labels
       # of the event that started the run.
@@ -54,14 +56,16 @@ jobs:
         env:
           GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
           PR: {% raw %}${{ github.event.pull_request.number }}{% endraw %}
+          BASE_SHA: {% raw %}${{ github.event.pull_request.base.sha }}{% endraw %}
         run: |
-          for id in $(gh run list -R "$GITHUB_REPOSITORY" -w ts.yml -b main -e push -L 5 --json databaseId -q '.[].databaseId'); do
+          base_runs=$(gh run list -R "$GITHUB_REPOSITORY" -w ts.yml -c "$BASE_SHA" -e push -L 1 --json databaseId -q '.[].databaseId')
+          for id in $base_runs $(gh run list -R "$GITHUB_REPOSITORY" -w ts.yml -b main -e push -L 5 --json databaseId -q '.[].databaseId'); do
             gh run download "$id" -R "$GITHUB_REPOSITORY" -n bundle-sizes -D "$RUNNER_TEMP/base" && break
           done
           if [ -f "$RUNNER_TEMP/base/.bundle-sizes.json" ]; then
             cp "$RUNNER_TEMP/base/.bundle-sizes.json" .bundle-sizes.base.json
           else
-            echo "No bundle sizes from main yet, so the growth check skips."
+            echo "::notice::No bundle sizes from a recent main build (none yet, or all older than 90 days), so the growth check skips."
           fi
           if ! labels=$(gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json labels -q '.labels[].name'); then
             echo "::warning::Could not read this pull request's labels, so bundle-growth is not seen."
