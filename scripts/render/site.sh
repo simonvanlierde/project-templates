@@ -867,7 +867,6 @@ test ! -e a/.github/workflows/preview-retire.yml
 (lacks -q 'preview' a/.github/workflows/ts.yml)
 grep -q 'stages: \[pre-push\]' d/.pre-commit-config.yaml
 grep -qx 'default_install_hook_types: \[pre-commit, commit-msg, pre-push\]' d/.pre-commit-config.yaml
-(lacks -q 'pre-push' a/.pre-commit-config.yaml)
 # Commit messages and PR titles: one committed.toml, read by the commit-msg hook and
 
 # Only a production deploy to a custom domain or a route suppresses the duplicate workers.dev origin.

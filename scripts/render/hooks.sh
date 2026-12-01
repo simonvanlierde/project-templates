@@ -3,7 +3,11 @@
 # Commit rules and git hooks, run for real in copies of the renders.
 
 # the pr-title workflow, in every render. The bots write titles that pass it.
-grep -qx 'default_install_hook_types: \[pre-commit, commit-msg\]' a/.pre-commit-config.yaml
+grep -qx 'default_install_hook_types: \[pre-commit, commit-msg, pre-push\]' a/.pre-commit-config.yaml
+# The hooks that compile the project run before a push, so checks.yml's commit stage skips them.
+for hook in cargo-clippy golangci-lint; do
+  grep -A6 -x "      - id: $hook" a/.pre-commit-config.yaml | grep -qx '        stages: \[pre-push\]'
+done
 for r in a b c d; do
   grep -qx 'style = "conventional"' "$r/committed.toml"
   grep -qx '      - id: committed' "$r/.pre-commit-config.yaml"

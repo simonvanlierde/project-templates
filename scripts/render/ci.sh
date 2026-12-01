@@ -91,7 +91,7 @@ grep -qx '# Python' a/.gitignore
 grep -qx 'dist/' t/.gitignore
 grep -qx "import? 'just/python.just'" a/justfile
 grep -qF 'uv lock' a/.github/workflows/copier-update.yml
-grep -q 'SKIP: ruff-check,ruff-format,ty,biome,tsc,cargo-fmt,cargo-clippy,golangci-lint-fmt,golangci-lint,betterleaks,zizmor$' a/.github/workflows/checks.yml
+grep -q 'SKIP: ruff-check,ruff-format,ty,biome,tsc,cargo-fmt,golangci-lint-fmt,betterleaks,zizmor$' a/.github/workflows/checks.yml
 grep -q 'NumPy' a/_typos.toml
 # Scorecard: its workflow and badge exist only with public (a), never without (b).
 grep -qx '      id-token: write # to publish the results' a/.github/workflows/scorecard.yml

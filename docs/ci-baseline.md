@@ -90,7 +90,7 @@ Rendered workflows default to `contents: read` or `{}`. Docker containers execut
 > [!NOTE]
 > GitHub disables scheduled workflows in a public repository after 60 days without activity. Push a commit or re-enable them in the Actions tab.
 
-CI skips hooks that require the local runtime environment (`ruff`, `ty`, `biome`, `tsc`, `cargo fmt`, `cargo clippy`, `golangci-lint`), as stack workflows run them directly. It also skips `betterleaks`, which operates only on staged files.
+CI skips hooks that require the local runtime environment (`ruff`, `ty`, `biome`, `tsc`, `cargo fmt`, `golangci-lint fmt`), as stack workflows run them directly. The slow hooks (`cargo clippy`, `golangci-lint run`, `vitest`) run before a push, not on commit, so the commit-stage run in CI never reaches them; the stack workflows run them too. It also skips `betterleaks`, which operates only on staged files.
 
 ## What is left out, and why
 

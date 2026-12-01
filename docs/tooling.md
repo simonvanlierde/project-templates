@@ -37,9 +37,9 @@ Install golangci-lint once per machine. The template pins the golangci-lint vers
 | Public or licensed | `dco-signoff` (public), `reuse` (licensed) |
 | Citable | `check-citation-file-format`, `citesync` |
 | Python | `ruff-check`, `ruff-format`, `ty`, `nbstripout`, [`sp-repo-review`](levels.md#scientific-python-repo-review) |
-| TypeScript | `biome`, `tsc` (`svelte-check` for Svelte), and `vitest` in a web app |
-| Rust | `cargo-fmt`, `cargo-clippy` |
-| Go | `golangci-lint-fmt`, `golangci-lint` |
+| TypeScript | `biome`, `tsc` (`svelte-check` for Svelte), and `vitest` in a web app (before a push) |
+| Rust | `cargo-fmt`, `cargo-clippy` (before a push) |
+| Go | `golangci-lint-fmt`, `golangci-lint` (before a push) |
 | Python image | `hadolint-docker`, which needs a running Docker daemon |
 
 Whitespace and spelling hooks leave canonical texts in `LICENSES/` unchanged. Secret scanning and other validation still cover that directory.
