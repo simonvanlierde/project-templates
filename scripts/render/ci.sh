@@ -388,7 +388,7 @@ mkdir -p "$mutdiff/src/pkg" && cp m/just/mutation_diff.py "$mutdiff/"
   printf '[tool.mutmut]\nsource_paths = ["src/pkg"]\nonly_mutate = ["src/pkg/*"]\ndo_not_mutate = ["*/b.py"]\n' >pyproject.toml
   printf 'def f():\n    return 1\n\n\nclass C:\n    def m(self):\n        return 1\n\n    def n(self):\n        return 1\n\n    @staticmethod\n    def s():\n        return 1\n\n\n@cache\ndef g():\n    return 1\n' >src/pkg/a.py
   cp src/pkg/a.py src/pkg/b.py
-  git init -q && git add -A && git -c user.name=t -c user.email=t@t.test commit -qm base --no-verify
+  git init -q && git add -A && git commit -qm base --no-verify
   sed -i 's/return 1/return 2/' src/pkg/b.py
   sed -i -e '7s/1/2/' -e '14s/1/2/' -e '19s/1/2/' src/pkg/a.py
   test "$("$mutpy" -I mutation_diff.py HEAD 2>stderr.txt)" = "$(printf 'pkg.a.xǁCǁm__mutmut_*\npkg.a.xǁCǁs__mutmut_*')"

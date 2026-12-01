@@ -485,7 +485,7 @@ cp x/justfile revision-fixture/
   while IFS= read -r git_var; do unset "$git_var"; done < <(git rev-parse --local-env-vars)
   git init -q
   git add justfile site/index.html
-  git -c user.name='Test' -c user.email=test@example.org -c commit.gpgsign=false commit -qm 'test: add revision fixture'
+  git -c commit.gpgsign=false commit -qm 'test: add revision fixture'
   git tag 'v1&<test>'
   just site
   grep -qxF 'v1&<test>' _site/version.txt

@@ -84,6 +84,8 @@ cp -R k "$rel/w"
 (
   # shellcheck disable=SC2030 # only this subshell reads it
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+  # The identity comes from the repo's git config, signed by the key above.
+  unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
   # k keeps a placeholder CITATION.cff that citesync cannot read; c's case below runs it.
   export SKIP=citesync
   cd "$rel/w"
@@ -239,7 +241,7 @@ cp -R c "$rel/c"
   sed -i 's/^version = "0.1.0"$/version = "0.2.0"/' crates/cli/Cargo.toml
   echo 'version: 0.1.0' >>CITATION.cff
   git add -A
-  git -c user.name=t -c user.email=t@t.test commit -qm base --no-verify
+  git commit -qm base --no-verify
   (! just release 0.2.0 >../c-release.log 2>&1)
   grep -q "version-mismatch.*0.1.0" ../c-release.log
   git diff --quiet
@@ -252,6 +254,8 @@ cp -R s "$rel/s"
 (
   # shellcheck disable=SC2030,SC2031 # only this subshell reads them
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+  # The identity comes from the repo's git config, signed by the key above.
+  unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
   cd "$rel/s"
   git init -q -b main
   git remote add origin "$rel/s-origin.git"
@@ -563,8 +567,7 @@ assert go_step["working-directory"] == "pkg/lib", go_step
 with tempfile.TemporaryDirectory() as tmp:
     work = pathlib.Path(tmp) / "checkout"
     (work / "pkg/lib").mkdir(parents=True)
-    git = ["git", "-C", str(work), "-c", "user.name=Ada", "-c", "user.email=ada@example.org",
-           "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"]
+    git = ["git", "-C", str(work), "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"]
     subprocess.run(git + ["init", "-q"], check=True)
     subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "release"], check=True)
     subprocess.run(git + ["tag", "v1.2.3"], check=True)

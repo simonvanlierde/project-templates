@@ -96,6 +96,8 @@ elif [ "$requested" != " refusals " ] && [ ! -e "$out/.cases-vars" ]; then
   exit 2
 fi
 mkdir -p "$out"
+# The commit identity for every scratch repo the checks make.
+export GIT_AUTHOR_NAME=ci GIT_AUTHOR_EMAIL=ci@example.com GIT_COMMITTER_NAME=ci GIT_COMMITTER_EMAIL=ci@example.com
 # The identity answers have no defaults. CI's settings file fills them, and
 # replaces your own copier settings for this run.
 export COPIER_SETTINGS_PATH=$PWD/.github/ci-copier-settings.yml

@@ -471,7 +471,7 @@ sample_up=$out/sample-up
 mkdir -p "$sample_tpl"
 cp -R "$repo/copier.yml" "$repo/includes" "$repo/template" "$sample_tpl/"
 # These throwaway repos have no remote, and a host commit hook can read such a repo as public: --no-verify.
-git_t=(git -C "$sample_tpl" -c user.name=t -c user.email=t@example.org)
+git_t=(git -C "$sample_tpl")
 "${git_t[@]}" init -q
 "${git_t[@]}" add -A
 "${git_t[@]}" commit -q --no-verify -m base
@@ -489,7 +489,7 @@ owned=(docs/decisions/0001-start-from-project-templates.md docs/og-card.html doc
 (cd "$sample_up" && rm "${samples[@]}" "${owned[@]}")
 git -C "$sample_up" init -q
 git -C "$sample_up" add -A
-git -C "$sample_up" -c user.name=t -c user.email=t@example.org commit -q --no-verify -m "replace the samples"
+git -C "$sample_up" commit -q --no-verify -m "replace the samples"
 # The Starlight docs' owned files come back the same way.
 "${copier[@]}" --vcs-ref=HEAD --data project_name=sample-docs --data 'stacks=[rust]' --data 'extras=[docs_site]' \
   "$sample_tpl" "$sample_up-docs" >/dev/null
@@ -497,14 +497,14 @@ owned_docs=(docs-site/astro.config.mjs docs-site/public/favicon.svg)
 (cd "$sample_up-docs" && rm "${owned_docs[@]}")
 git -C "$sample_up-docs" init -q
 git -C "$sample_up-docs" add -A
-git -C "$sample_up-docs" -c user.name=t -c user.email=t@example.org commit -q --no-verify -m "delete the owned docs files"
+git -C "$sample_up-docs" commit -q --no-verify -m "delete the owned docs files"
 # A Rust binary with its own main.rs keeps it, and the update says to drop the starter's dependencies.
 "${copier[@]}" --vcs-ref=HEAD --data project_name=sample-bin --data 'stacks=[rust]' --data rust_kind=binary \
   "$sample_tpl" "$sample_up-bin" >/dev/null
 echo 'fn main() {}' >"$sample_up-bin/src/main.rs"
 git -C "$sample_up-bin" init -q
 git -C "$sample_up-bin" add -A
-git -C "$sample_up-bin" -c user.name=t -c user.email=t@example.org commit -q --no-verify -m "own main.rs"
+git -C "$sample_up-bin" commit -q --no-verify -m "own main.rs"
 find "$sample_tpl/template" -type f \( -name '*test_add.py*' -o -name '__init__.py.jinja' \
   -o -name '*App.tsx*' -o -name '*App.test.tsx*' -o -name '*main.tsx*' -o -name '*app.css*' \
   -o -path '*worker*/index.ts' -o -path '*worker*/index.test.ts' -o -path '*worker*/index.mjs' \
@@ -555,7 +555,7 @@ test -z "$unpinned" || {
   extras_tpl=$out/extras-tpl
   mkdir -p "$extras_tpl"
   git -C "$repo" archive v0.14.0 copier.yml includes template | tar -x -C "$extras_tpl"
-  git_extras=(git -C "$extras_tpl" -c core.hooksPath=/dev/null -c user.name=t -c user.email=t@example.org)
+  git_extras=(git -C "$extras_tpl" -c core.hooksPath=/dev/null)
   "${git_extras[@]}" init -q
   "${git_extras[@]}" add copier.yml includes template
   "${git_extras[@]}" commit -qm old
@@ -575,7 +575,7 @@ test -z "$unpinned" || {
       --data 'stacks=[python,ts,rust,go]' "${flags[@]}" "$extras_tpl" "$out/extras-$selection"
     git -C "$out/extras-$selection" -c core.hooksPath=/dev/null init -q
     git -C "$out/extras-$selection" add .
-    git -C "$out/extras-$selection" -c core.hooksPath=/dev/null -c user.name=t -c user.email=t@example.org commit -qm old
+    git -C "$out/extras-$selection" -c core.hooksPath=/dev/null commit -qm old
   done
   # The old openssf_badge answer becomes level: silver keeps its governance documents.
   for badge in silver none; do
@@ -584,7 +584,7 @@ test -z "$unpinned" || {
     if [ "$badge" = silver ]; then echo "Edited by the project." >>"$out/level-$badge/GOVERNANCE.md"; fi
     git -C "$out/level-$badge" -c core.hooksPath=/dev/null init -q
     git -C "$out/level-$badge" add .
-    git -C "$out/level-$badge" -c core.hooksPath=/dev/null -c user.name=t -c user.email=t@example.org commit -qm old
+    git -C "$out/level-$badge" -c core.hooksPath=/dev/null commit -qm old
   done
   cp "$repo/copier.yml" "$extras_tpl/copier.yml"
   cp -R "$repo/includes/." "$extras_tpl/includes/"
@@ -635,7 +635,7 @@ PYTEST
   (lacks openssf_badge "$out/level-silver/.copier-answers.yml")
   # A later edit replaces the full selection rather than reviving legacy answers.
   git -C "$out/extras-all" add .
-  git -C "$out/extras-all" -c core.hooksPath=/dev/null -c user.name=t -c user.email=t@example.org commit -qm migrated
+  git -C "$out/extras-all" -c core.hooksPath=/dev/null commit -qm migrated
   (
     cd "$out/extras-all"
     uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --vcs-ref=HEAD --defaults --quiet --data 'extras=[]'
@@ -659,7 +659,7 @@ grep -qF 'cannot limit branches either' "$out/a/justfile"
   engine_tpl=$out/engine-tpl
   mkdir -p "$engine_tpl"
   git -C "$repo" archive v0.15.0 copier.yml includes template | tar -x -C "$engine_tpl"
-  git_engine=(git -C "$engine_tpl" -c core.hooksPath=/dev/null -c user.name=t -c user.email=t@example.org)
+  git_engine=(git -C "$engine_tpl" -c core.hooksPath=/dev/null)
   "${git_engine[@]}" init -q
   "${git_engine[@]}" add copier.yml includes template
   "${git_engine[@]}" commit -qm old
@@ -670,7 +670,7 @@ grep -qF 'cannot limit branches either' "$out/a/justfile"
     (lacks -q docs_engine "$p/.copier-answers.yml")
     git -C "$p" -c core.hooksPath=/dev/null init -q
     git -C "$p" add .
-    git -C "$p" -c core.hooksPath=/dev/null -c user.name=t -c user.email=t@example.org commit -qm old
+    git -C "$p" -c core.hooksPath=/dev/null commit -qm old
   done
   rm -rf "$engine_tpl/includes" "$engine_tpl/template"
   cp "$repo/copier.yml" "$engine_tpl/copier.yml"
