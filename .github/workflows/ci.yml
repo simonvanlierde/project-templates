@@ -477,43 +477,10 @@ jobs:
           # The browser checks' own dependencies must be ones this MIT project can take.
           pnpm licenses list --json | node "$GITHUB_WORKSPACE/scripts/check-licenses.mjs"
           pnpm exec playwright install chromium >/dev/null
-          cat >axe.mjs <<'JS'
-          import AxeBuilder from "@axe-core/playwright";
-          import { chromium, expect } from "@playwright/test";
-
-          const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
-          const browser = await chromium.launch();
-          let found = 0;
-          for (const url of process.argv.slice(2)) {
-            for (const colorScheme of ["light", "dark"]) {
-              const context = await browser.newContext({ colorScheme });
-              const page = await context.newPage();
-              const response = await page.goto(url);
-              if (!response?.ok()) throw new Error(`${url}: HTTP ${response?.status()}`);
-              if (new URL(url).port === "8101") {
-                const input = page.locator("#input");
-                await input.fill("{");
-                await expect(input).toHaveAttribute("aria-invalid", "true");
-                await expect(page.locator("#copy")).toBeDisabled();
-                await input.fill("{}");
-                await expect(input).toHaveAttribute("aria-invalid", "false");
-                await expect(page.locator("#input-error")).toBeHidden();
-                await expect(page.locator("#copy")).toBeEnabled();
-              }
-              const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-              for (const v of violations) {
-                console.log(`${url} (${colorScheme}): ${v.id}: ${v.help} at ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
-              }
-              found += violations.length;
-              await context.close();
-            }
-          }
-          await browser.close();
-          process.exitCode = found ? 1 : 0;
-          JS
+          cp "$GITHUB_WORKSPACE/scripts/check-sites-axe.mjs" .
           curl -fsS --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null http://127.0.0.1:8101/
           curl -fsS --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null http://127.0.0.1:8102/site-me/
-          node axe.mjs http://127.0.0.1:8101/ http://127.0.0.1:8102/site-me/ http://127.0.0.1:8102/site-me/about/
+          node check-sites-axe.mjs http://127.0.0.1:8101/ http://127.0.0.1:8102/site-me/ http://127.0.0.1:8102/site-me/about/
 
           # Check the template's docs and one generated docs site with the same browser dependencies.
           just --working-directory "$GITHUB_WORKSPACE" docs
