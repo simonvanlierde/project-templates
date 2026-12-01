@@ -1109,14 +1109,36 @@ jobs:
           lint=$(sed -n '/^golangci_lint_version:/,/^$/s/^  default: //p' copier.yml)
           test -n "$lint"
           echo "golangci-lint=$lint" >> "$GITHUB_OUTPUT"
+          osv=$(sed -n '/^osv_scanner_version:/,/^$/s/^  default: //p' copier.yml)
+          test -n "$osv"
+          echo "osv-scanner=$osv" >> "$GITHUB_OUTPUT"
 
-      # Go from the scaffold's go.mod, as the generated go.yml does. No cache:
-      # a fresh scaffold's only dependency is govulncheck, which go-sync fetches.
-      # go-mutation fetches gremlins itself with `go run`.
+      # Go from the scaffold's go.mod, as the generated go.yml does. setup-go's own
+      # cache stays off: the scaffold's dependencies are small. The cache below holds
+      # the compiled osv-scanner that go-check builds with `go run`, which takes over a
+      # minute cold. go-mutation fetches gremlins itself with `go run`.
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: ${{ runner.temp }}/proj/${{ matrix.answers.go_dir }}/go.mod
           cache: false
+
+      - id: gopaths
+        run: |
+          {
+            echo "mod=$(go env GOMODCACHE)"
+            echo "build=$(go env GOCACHE)"
+            echo "version=$(go env GOVERSION)"
+          } >> "$GITHUB_OUTPUT"
+
+      # Saved only outside pull requests, as the prek cache is.
+      - id: go-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.gopaths.outputs.mod }}
+            ${{ steps.gopaths.outputs.build }}
+          key: go-${{ runner.os }}-${{ steps.gopaths.outputs.version }}-osv-${{ steps.v.outputs.osv-scanner }}
+          restore-keys: go-${{ runner.os }}-${{ steps.gopaths.outputs.version }}-osv-
 
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
@@ -1152,6 +1174,14 @@ jobs:
           just go-mutation-diff HEAD~1 >"$log" 2>&1 || { cat "$log"; exit 1; }
           grep -q "NOT COVERED .* at cigoextras.go:$line:" "$log" || { cat "$log"; exit 1; }
           if grep -E '(KILLED|LIVED|NOT COVERED) .* at cigoextras.go:' "$log" | grep -qv "cigoextras.go:$line:"; then cat "$log"; exit 1; fi
+
+      - if: github.event_name != 'pull_request' && steps.go-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.gopaths.outputs.mod }}
+            ${{ steps.gopaths.outputs.build }}
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
   python-windows:
     # python_windows=true renders a windows-latest test job; run what it runs. Case x of
