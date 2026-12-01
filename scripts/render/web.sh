@@ -173,6 +173,21 @@ grep -qx '    needs: playwright' d/.github/workflows/ts.yml
 grep -qx '          sparse-checkout: web/pnpm-lock.yaml' d/.github/workflows/ts.yml
 grep -q 'fonts-dejavu-core' d/.github/workflows/ts.yml
 grep -qx '          path: web/playwright-report/' d/.github/workflows/ts.yml
+# CI runs e2e on the hosted runner's 4 vCPUs, and skips it on a pull request that changes
+# only Markdown at the root or under .github/. docs/ feeds the app's pages, so it still runs.
+grep -qxF '  workers: ci ? 4 : undefined,' d/web/playwright.config.ts
+grep -qxF "    if: needs.playwright.outputs.docs-only != 'true'" d/.github/workflows/ts.yml
+docs_re=$(sed -n "s/.*grep -qvE '\(.*\)' <<<.*/\1/p" d/.github/workflows/ts.yml)
+test -n "$docs_re"
+for f in README.md CHANGELOG.md AGENTS.md .github/CONTRIBUTING.md .github/ISSUE_TEMPLATE/bug.md; do
+  grep -qE "$docs_re" <<<"$f"
+done
+for f in docs/privacy.md web/docs/terms.md web/README.md web/src/App.tsx .github/workflows/ts.yml justfile; do
+  (! grep -qE "$docs_re" <<<"$f")
+done
+# The deploy jobs restore the check job's pnpm store and never save one.
+test "$(grep -c 'key: pnpm-check-' d/.github/workflows/ts.yml)" = 3
+test "$(grep -c 'uses: actions/cache/save@' d/.github/workflows/ts.yml)" = 2
 # Deploys: web-app renders get one Worker config for production and previews, the
 # production and preview jobs and preview-retire.yml, with wrangler at the pinned version
 # and nested paths for d. Production headers never carry noindex.

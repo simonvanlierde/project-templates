@@ -24,6 +24,9 @@ changes are marked **Breaking**.
 - **Breaking:** `robots.txt` renders only where crawlers read it: a site on a Worker and a web app at a host's root. The GitHub Pages site, the docs site and a web app under a path, where crawlers never read the file, ship it only with the new `robots_txt` answer. A `copier update` removes those files; pass `--data robots_txt=true` to keep them. See [Crawler policy](docs/hosting.md#crawler-policy).
 - **Breaking:** `just release`'s tag step refuses a `main` that changed after the release review. Run the review, then `just review-stamp`, which commits a hash of every file to `.github/release-review`, and merge it. A fix merged after the stamp makes the tag step refuse and name the diff to review, and a stamp squash-merged onto a `main` that moved meanwhile makes it ask for the whole release to be reviewed again. A project's first release after this update needs a stamp. See [Publishing](docs/setup.md#publishing).
 - `mutation.yml`'s concurrency group includes the event, and a newer push to a pull request cancels its diff run; the weekly and manual runs are never cancelled.
+- A web app's e2e job runs on 4 Playwright workers on CI, one per vCPU of the hosted runner, instead of Playwright's default of half. Run `copier update`; nothing else to do.
+- A web app's e2e job skips a pull request that changes only Markdown at the repo root or under `.github/`. A change under `docs/`, which the app builds into its pages, still runs it, and a push to main always does. e2e is not a required check, so a skipped run blocks no merge. Run `copier update`; nothing else to do.
+- A web app's `preview` and `production` jobs restore the `check` job's pnpm store before `pnpm install`, as `check` and `e2e` do, and never save one. Run `copier update`; nothing else to do.
 
 ### Fixed
 
