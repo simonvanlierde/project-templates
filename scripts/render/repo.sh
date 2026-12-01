@@ -470,3 +470,14 @@ cp "$repo/levels.toml" "$lv/" && sed -i.bak 's/^level = "minimal"/level = "gold"
 (! uv run -q "$lv/scripts/levels_doc.py" --check 2>/dev/null)
 cp "$repo/levels.toml" "$lv/" && sed -i.bak '/levels:end/d' "$lv/docs/levels.md"
 (! uv run -q "$lv/scripts/levels_doc.py" --check 2>/dev/null)
+# A fresh community-level Python library meets every requirement check_level.py can read,
+# bar the two a new project fills in: it has no uv.lock until the first `uv lock`, and its
+# roadmap is a TODO with no review date or issue links.
+"${copier[@]}" --vcs-ref=HEAD --data project_name=level-me --data 'stacks=[python]' \
+  --data python_kind=library --data level=community "$repo" "$out/lvl" >/dev/null
+uv run -q "$repo/scripts/check_level.py" lvl >lvl.json
+jq -e '.level == "community"' lvl.json >/dev/null
+test "$(jq -c '[.requirements[] | select(.status == "missing") | .id] | sort' lvl.json)" = '["lockfile","roadmap-issue-links"]' || {
+  jq -r '.requirements[] | select(.status == "missing") | "\(.id): \(.evidence)"' lvl.json >&2
+  exit 1
+}
