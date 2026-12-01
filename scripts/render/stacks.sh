@@ -283,6 +283,8 @@ test -f k/LICENSES/GPL-3.0-or-later.txt
   --data python_kind=research --data data_license=none "$repo" "$out/n" >/dev/null 2>&1
 test -f n/data/README.md
 (lacks -q 'data/' n/REUSE.toml)
+# Its own line: set -e skips a failure before the last command of an && list.
+test -d n/LICENSES
 test -z "$(find n/LICENSES -name 'CC-*' ! -name CC-BY-SA-4.0.txt)"
 test ! -e b/REUSE.toml
 # A public render's Code of Conduct is the Contributor Covenant, under CC-BY-SA-4.0.
