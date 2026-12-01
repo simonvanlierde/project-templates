@@ -37,9 +37,10 @@
 
   // Both managers are line-based, so Jinja tags don't break them. They only need
   // patterns that match the .jinja names. The workflow pattern has no extension
-  // because some files are named `{% if ... %}x.yml{% endif %}.jinja`.
+  // because some files are named `{% if ... %}x.yml{% endif %}.jinja`. includes/
+  // holds workflow steps the workflows share.
   "github-actions": {
-    managerFilePatterns: ["/(^|/)\\.github/workflows/.+/"],
+    managerFilePatterns: ["/(^|/)\\.github/workflows/.+/", "/^includes/.+\\.jinja$/"],
   },
   dockerfile: {
     managerFilePatterns: ["/(^|/)[^/]*Dockerfile[^/]*\\.jinja$/"],
