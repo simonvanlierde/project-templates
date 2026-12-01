@@ -22,7 +22,7 @@ SPDX-License-Identifier = "CC-BY-SA-4.0"
 
 # Data is licensed apart from the code. The last matching annotation wins.
 [[annotations]]
-path = "{{ '' if python_dir == '.' else python_dir ~ '/' }}data/**"
+path = "{{ python_prefix }}data/**"
 SPDX-FileCopyrightText = {{ holder }}
 SPDX-License-Identifier = "{{ data_license }}"
 {%- endif %}

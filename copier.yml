@@ -154,7 +154,7 @@ _message_after_copy: |
 # dependencies on update even where the project keeps its own main.rs.
 _message_after_update: |
   {%- if 'rust' in stacks and rust_kind | default('') == 'binary' %}
-  If {{ '' if rust_dir == '.' else rust_dir ~ '/' }}src/main.rs is your own, remove serde_json and jsonschema from Cargo.toml unless it uses them.
+  If {{ rust_prefix }}src/main.rs is your own, remove serde_json and jsonschema from Cargo.toml unless it uses them.
   {%- endif %}
   {%- if docs_zensical %}
   Run just docs-sync and commit docs-site/uv.lock before building or deploying the docs.
@@ -480,6 +480,29 @@ go_dir:
   help: Directory holding the Go module (`.` for the repo root, `services/api` for a monorepo)
   default: "."
   validator: "{% from 'includes/dir.jinja' import dir_error %}{{ dir_error(go_dir, 'services/api') }}"
+
+# Computed, never asked: each *_dir as a path prefix, '' at the root and `dir/` otherwise.
+# _skip_if_exists and _exclude spell it out: copier renders them once before the
+# answers load, and these are unset then.
+python_prefix:
+  type: str
+  when: false
+  default: "{{ '' if python_dir == '.' else python_dir ~ '/' }}"
+
+ts_prefix:
+  type: str
+  when: false
+  default: "{{ '' if ts_dir == '.' else ts_dir ~ '/' }}"
+
+rust_prefix:
+  type: str
+  when: false
+  default: "{{ '' if rust_dir == '.' else rust_dir ~ '/' }}"
+
+go_prefix:
+  type: str
+  when: false
+  default: "{{ '' if go_dir == '.' else go_dir ~ '/' }}"
 
 # Who opens dependency-update PRs. Both get the same rules: weekly, a one-week cooldown,
 # grouped actions, hooks and dev tooling, and no updates to the copier-owned FROM tags.

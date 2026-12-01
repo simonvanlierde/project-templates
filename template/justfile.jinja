@@ -128,7 +128,7 @@ site-serve:
 # Render docs/og-card.html to the 1200x630 social card image, in each place the page serves it from.
 og-card:
 {%- if web_app %}
-    {{ shot }} "$PWD/{{ '' if ts_dir == '.' else ts_dir ~ '/' }}public/og.png"
+    {{ shot }} "$PWD/{{ ts_prefix }}public/og.png"
     {{ stamp((ts_dir ~ '/' if ts_dir != '.' else '') ~ 'public/og.png', (ts_dir ~ '/' if ts_dir != '.' else '') ~ 'index.html') }}
 {%- endif %}
 {%- if not web_app %}

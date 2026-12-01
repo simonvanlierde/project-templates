@@ -1,5 +1,5 @@
 {% from 'includes/triggers.jinja' import push_and_pr -%}
-{%- set lock = ('' if ts_dir == '.' else ts_dir ~ '/') ~ 'pnpm-lock.yaml' -%}
+{%- set lock = ts_prefix ~ 'pnpm-lock.yaml' -%}
 name: ts
 
 on:

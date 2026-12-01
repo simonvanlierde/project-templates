@@ -1,6 +1,6 @@
 {% from 'includes/dependency-licenses.jinja' import dependency_licenses with context -%}
 {% from 'includes/triggers.jinja' import push_and_pr -%}
-{%- set d = '' if go_dir == '.' else go_dir ~ '/' -%}
+{%- set d = go_prefix -%}
 name: go
 
 on:

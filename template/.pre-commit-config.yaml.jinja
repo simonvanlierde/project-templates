@@ -23,7 +23,7 @@ default_install_hook_types: [pre-commit, commit-msg{% if web_app %}, pre-push{% 
 # data/ and tests/fixtures/ hold inputs and test cases: the whitespace, end-of-file
 # and notebook hooks must not rewrite them. Excluded per hook, so the secret scan
 # and the large-file check still cover them.
-{%- set data_exclude = '^' ~ ('' if python_dir == '.' else python_dir ~ '/') ~ '(data|tests/fixtures)/' %}
+{%- set data_exclude = '^' ~ python_prefix ~ '(data|tests/fixtures)/' %}
 {%- endif %}
 {%- set rewrite_exclude = '^LICENSES/' ~ ('|' ~ data_exclude if 'python' in stacks else '') %}
 # Licence texts are verbatim; keep other checks, including the secret scan, enabled.
