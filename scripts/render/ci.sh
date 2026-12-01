@@ -44,10 +44,9 @@ test ! -e "$out/x/.github/workflows/cold-install.yml"
 test -f "$out/h/.github/workflows/cold-install.yml"
 test ! -e "$out/b/.github/workflows/cold-install.yml"
 test -f "$out/d/.github/workflows/cold-install.yml"
-# A change to the lockfile or the interpreter pin can break the first setup.
-for p in '"**/pyproject.toml"' '"**/uv.lock"' '"**/.python-version"'; do
-  grep -qF -- "$p" "$out/d/.github/workflows/cold-install.yml"
-done
+# A change to the interpreter pin can break the first setup. A lockfile change doesn't
+# trigger a pull request run; the weekly run covers dependency drift.
+grep -qxF '    paths: [README.md, .github/workflows/cold-install.yml, justfile, "just/**", "**/.python-version"]' "$out/d/.github/workflows/cold-install.yml"
 # py-matrix is a library recipe over the versions python.yml tests, and cold-install skips it.
 # shellcheck disable=SC2016 # the recipe's literal "$v"
 grep -qF 'for v in 3.12 3.13 3.14; do uv --directory api run --isolated --locked --python "$v" pytest' c/just/python.just
