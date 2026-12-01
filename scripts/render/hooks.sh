@@ -49,8 +49,10 @@ prek_hooks() {
   cp -R "$1" "$1-hooks"
   git -C "$1-hooks" init -q
   git -C "$1-hooks" add -A
-  (cd "$1-hooks" && quiet "${prek[@]}" typos lychee jsonvet) || {
-    echo "typos, lychee or jsonvet failed in the $1 render" >&2
+  # The workflow linters too, which CI also runs over every render. zizmor runs offline,
+  # as it does in a project with no GH_TOKEN; CI's own run has the token.
+  (cd "$1-hooks" && ZIZMOR_OFFLINE=true quiet "${prek[@]}" typos lychee jsonvet zizmor jactionlint) || {
+    echo "typos, lychee, jsonvet, zizmor or jactionlint failed in the $1 render" >&2
     return 1
   }
   # b is private with no license, so it has no reuse hook.

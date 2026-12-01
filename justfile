@@ -4,8 +4,8 @@
 default:
     @just --list
 
-# CI is the source of truth and also runs zizmor, actionlint and the generated
-# projects' own checks, which are too slow for here.
+# CI is the source of truth and also runs zizmor and jactionlint over every render (here
+# over four), and the generated projects' own checks, which are too slow for here.
 
 # Run the git hooks, strict docs build, page weights, chooser and render checks before you push.
 check: hooks docs docs-page-weight chooser render
