@@ -584,7 +584,8 @@ level:
     {% set badge = {'none': 'minimal', 'passing': 'standard', 'silver': 'community'} -%}
     {{ badge.get(openssf_badge | default(''), 'standard') if public and license != 'none' else 'minimal' }}
 
-# Computed, never asked: the community level adds the governance documents and the DCO check.
+# Computed, never asked: the community level adds the governance documents, and the DCO
+# check (on in every public repo) then covers maintainer pull requests too, not only forks.
 silver:
   type: bool
   when: false
