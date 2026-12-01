@@ -35,11 +35,20 @@ assert codemeta["@context"] == "https://w3id.org/codemeta/3.0", codemeta
 # A leading space in the author name must not leave the given name empty.
 assert codemeta["author"][0]["givenName"] == "Ada", codemeta
 assert "given-names: \"Ada\"" in (out / "a/CITATION.cff").read_text()
-# The push job holds the write scopes and reads no cache on a tag. trivy-action restores
-# its database from the Actions cache, so the scan stays in the build job.
+# The push job holds the write scopes and reads no cache on a tag. The scan restores
+# Trivy's database from the Actions cache, so it stays in the build job. Trivy runs from
+# its image pinned by digest, not through trivy-action, which installs Trivy by tag.
 docker = yaml.safe_load((out / "c/.github/workflows/docker.yml").read_text())["jobs"]
-assert any("trivy-action" in s.get("uses", "") for s in docker["build"]["steps"]), docker["build"]
-assert not any("trivy-action" in s.get("uses", "") for s in docker["push"]["steps"]), docker["push"]
+trivy = "docker://aquasec/trivy:"
+scans = [s for s in docker["build"]["steps"] if s.get("uses", "").startswith(trivy)]
+assert len(scans) == 1 and "@sha256:" in scans[0]["uses"], docker["build"]
+assert not any(trivy in s.get("uses", "") for s in docker["push"]["steps"]), docker["push"]
+assert not any("trivy-action" in str(job) for job in docker.values())
+args = scans[0]["with"]["args"].split()
+assert args[:2] == ["image", "--cache-dir"] and args[2] == "/github/workspace/.cache/trivy", args
+assert {"--ignore-unfixed", "HIGH,CRITICAL", "${{"} <= set(args) and args[-1] == "mono-me:ci", args
+cached = [s["with"]["path"] for s in docker["build"]["steps"] if s.get("uses", "").startswith("actions/cache/")]
+assert cached == ["${{ github.workspace }}/.cache/trivy/db"] * 2, cached
 # PyPI finishes before GitHub becomes immutable; the write job executes no project code.
 python_release = yaml.safe_load((out / "c/.github/workflows/python-release.yml").read_text())["jobs"]
 release = python_release["release"]
@@ -53,14 +62,14 @@ publish_script = release["steps"][-1]["run"]
 verify = ["verify"] * 4
 # Every attestation is checked before the draft exists, so a failed check leaves nothing to delete.
 # `view` asks whether an earlier run left a draft (VIEW=true), published the release (VIEW=false) or
-# made none (nothing printed). A failed `view` is an error, not "no release". A failed verify is retried
-# three times, with the sleep faked.
+# made none (nothing printed). A failed `view` is an error, not "no release". The bundle is checked
+# offline, so a failed verify stops the job at once.
 for fail, view, expected in [("", "", [*verify, "view", "create", "edit"]),
                              ("", "true", [*verify, "view", "delete", "create", "edit"]),
                              ("", "false", [*verify, "view"]),
                              ("view", "", [*verify, "view"]),
                              ("create", "", [*verify, "view", "create"]),
-                             ("verify", "", ["verify"] * 3)]:
+                             ("verify", "", ["verify"])]:
     with tempfile.TemporaryDirectory() as tmp:
         work = pathlib.Path(tmp)
         for directory in ("assets", "provenance", "sbom-attestation", "notes", "bin"):
@@ -75,9 +84,6 @@ for fail, view, expected in [("", "", [*verify, "view", "create", "edit"]),
                       'test "$2" != "$FAIL" || exit 1\n'
                       'test "$2" != view || test -z "$VIEW" || echo "$VIEW"\n')
         gh.chmod(0o755)
-        sleep = work / "bin/sleep"
-        sleep.write_text("#!/bin/sh\n")
-        sleep.chmod(0o755)
         result = subprocess.run(["bash", "-c", publish_script], cwd=work,
                                 env={"PATH": f"{work / 'bin'}:/usr/bin:/bin", "TAG": "v1.2.3", "GH_REPO": "o/r",
                                      "FAIL": fail, "VIEW": view}, check=False)
@@ -126,7 +132,7 @@ for with_extra in (False, True):
             (work / name / "pyproject.toml").write_text(
                 f'[project]\nname = "{name}"\nversion = "1.0.0"\nrequires-python = ">=3.12"\n'
             )
-        env = {**os.environ, "UV_OFFLINE": "1", "UV_PREVIEW_FEATURES": "sbom-export"}
+        env = {**os.environ, "UV_OFFLINE": "1", "UV_PREVIEW_FEATURES": "sbom-export", "GITHUB_WORKSPACE": str(out / "c")}
         subprocess.run(["uv", "lock", "--quiet"], cwd=work, env=env, check=True)
         result = subprocess.run(["bash", "-c", sbom_export], cwd=work, env=env, capture_output=True)
         assert result.returncode == 0, result.stderr.decode()
@@ -138,7 +144,10 @@ for document, requirements, ok in [
     (json.dumps(sbom | {"components": []}), "", True),
     (json.dumps(sbom | {"components": []}), "extra-library==1", False),
     (json.dumps(sbom | {"components": []}), "!fail!", False),
-    (json.dumps(sbom), "", False),
+    # Some exporters leave out an empty components array.
+    (json.dumps(sbom), "", True),
+    (json.dumps(sbom), "library==1", False),
+    (json.dumps(sbom | {"specVersion": "1.6", "components": []}), "", False),
     (json.dumps(sbom | {"components": {"name": "library"}}), "", False),
     ("malformed JSON", "", False),
     ("missing", "", False),
@@ -147,7 +156,8 @@ for document, requirements, ok in [
         work = pathlib.Path(tmp)
         (work / "dist").mkdir()
         (work / "dist/pkg.tar.gz").touch()
-        result = run_step(sbom_export, work, {"SBOM": document, "REQUIREMENTS": requirements}, {
+        result = run_step(sbom_export, work, {"SBOM": document, "REQUIREMENTS": requirements,
+                                              "GITHUB_WORKSPACE": str(out / "c")}, {
             "uv": '[ "$1 $2 $3 $4" = "export --locked --no-default-groups --all-extras" ] || exit 2\n'
                   'case " $* " in\n'
                   '  *" --format cyclonedx1.5 "*)\n'
@@ -290,6 +300,21 @@ for code, remote_sha, expected_calls, ok in [("404", "", ["publish"], True), ("2
                                          "CRATE": crate_bytes.decode()}, {"curl": curl, "cargo": fake_cargo})
         calls = [c for c in (work / "calls").read_text().splitlines() if c != "package"] if (work / "calls").exists() else []
         assert (result.returncode == 0) == ok and calls == expected_calls, (code, remote_sha, calls, result)
+# A library compares crates.io's checksum with the attested .crate, after a first publish too.
+crates = step("cl/.github/workflows/rust-release.yml", "publish", "publish to crates.io")
+for code, remote_sha, sums, expected_calls, ok in [
+    ("404", crate_sha, crate_sha, ["publish"], True), ("404", "0" * 64, crate_sha, ["publish"], False),
+    ("200", crate_sha, crate_sha, [], True), ("200", "0" * 64, crate_sha, [], False),
+    ("200", crate_sha, None, [], False), ("500", "", crate_sha, [], False)]:
+    with tempfile.TemporaryDirectory() as tmp:
+        work = pathlib.Path(tmp)
+        if sums:
+            (work / "SHA256SUMS").write_text(f"{sums}  crates-lib-1.0.0.crate\n{'1' * 64}  crates-lib-1.0.0.cdx.json\n")
+        body = json.dumps({"version": {"checksum": remote_sha}})
+        result = run_step(crates, work, {"GITHUB_REF_NAME": "v1.0.0", "CODE": code, "BODY": body},
+                          {"curl": curl, "cargo": 'echo "$1" >>"$(dirname "$0")/../calls"\n'})
+        calls = (work / "calls").read_text().splitlines() if (work / "calls").exists() else []
+        assert (result.returncode == 0) == ok and calls == expected_calls, (code, remote_sha, sums, calls, result)
 # Nothing is published before the tag is verified: the gate runs right after checkout in
 # the first job, and the job that publishes is that job or waits for it.
 def waits_for(jobs, job, gate):
@@ -367,7 +392,6 @@ saves = {
     "actions/setup-go": lambda w, cond: w.get("cache") is not False,
     "golangci/golangci-lint-action": lambda w, cond: w.get("skip-save-cache") != "${{ github.event_name == 'pull_request' }}",
     "j178/prek-action": lambda w, cond: w.get("cache") is not False,
-    "aquasecurity/trivy-action": lambda w, cond: w.get("cache") != off_pr,
     "docker/build-push-action": lambda w, cond: bool(w.get("cache-to")) and "github.event_name == 'push'" not in w["cache-to"],
 }
 checked = collections.Counter()

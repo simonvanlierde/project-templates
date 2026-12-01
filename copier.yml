@@ -1074,6 +1074,14 @@ osv_scanner_version:
   when: false
   default: v2.7.1
 
+# Computed, never asked: the cyclonedx-gomod that a release runs with `go run` to export
+# a Go module's CycloneDX SBOM, outside go.mod like osv-scanner. Renovate bumps it here.
+# renovate: datasource=go depName=github.com/CycloneDX/cyclonedx-gomod
+cyclonedx_gomod_version:
+  type: str
+  when: false
+  default: v1.12.0
+
 # --- test extras --------------------------------------------------------------
 
 # Computed, never asked or stored: the library test features selected in extras.
@@ -1140,6 +1148,14 @@ cargo_semver_checks_version:
   type: str
   when: false
   default: 0.51.0
+
+# Computed, never asked: the cargo-cyclonedx that a Rust release installs to export the
+# crate's CycloneDX SBOM.
+# renovate: datasource=crate depName=cargo-cyclonedx
+cargo_cyclonedx_version:
+  type: str
+  when: false
+  default: 0.5.9
 
 # Computed workflow tools follow template updates; Dependabot cannot read uvx pins.
 # renovate: datasource=pypi depName=copier

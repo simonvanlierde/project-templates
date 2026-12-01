@@ -19,24 +19,32 @@
       # Lists HIGH and CRITICAL vulnerabilities that already have a fix. Only the weekly
       # run fails on them: a fix often waits days on a rebuilt base image, and a gate
       # that is red on every pull request in the meantime stops being read.
-      # trivy-action saves its database cache on every event, with no switch for that
-      # alone. A cache a pull request saves is readable by that pull request alone, so a
-      # pull request restores the newest database here and turns the action's cache off.
-      # The path and key prefix are trivy-action's defaults.
-      - if: github.event_name == 'pull_request'
+      # Trivy runs from its image pinned by digest, so no action or setup script fetched by
+      # tag stands between this workflow and the binary. The container sees the workspace as
+      # /github/workspace. Only the vulnerability database is cached, one entry a day: the
+      # container runs as root, and the runner cannot read the root-only rest of Trivy's
+      # cache to save it. A pull request restores the newest database and saves none, since a
+      # cache it saves is readable by that pull request alone.
+      - id: trivy-day
+        run: echo "day=$(date -u +%Y-%m-%d)" >>"$GITHUB_OUTPUT"
+      - id: trivy-db
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: {% raw %}${{ github.workspace }}{% endraw %}/.cache/trivy
-          key: cache-trivy-
+          path: {% raw %}${{ github.workspace }}{% endraw %}/.cache/trivy/db
+          key: cache-trivy-{% raw %}${{ steps.trivy-day.outputs.day }}{% endraw %}
           restore-keys: cache-trivy-
       - name: scan image
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        uses: docker://aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
         with:
-          image-ref: {{ slug }}:ci
-          cache: {% raw %}${{ github.event_name != 'pull_request' }}{% endraw %}
-          ignore-unfixed: true
-          severity: HIGH,CRITICAL
-          exit-code: {% raw %}${{ github.event_name == 'schedule' && '1' || '0' }}{% endraw %}
+          args: >-
+            image --cache-dir /github/workspace/.cache/trivy --ignore-unfixed --severity HIGH,CRITICAL
+            --exit-code {% raw %}${{ github.event_name == 'schedule' && '1' || '0' }}{% endraw %} {{ slug }}:ci
+      # A weekly run that found something still saves the database it fetched.
+      - if: {% raw %}${{ !cancelled() && github.event_name != 'pull_request' && steps.trivy-db.outputs.cache-hit != 'true' }}{% endraw %}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: {% raw %}${{ github.workspace }}{% endraw %}/.cache/trivy/db
+          key: cache-trivy-{% raw %}${{ steps.trivy-day.outputs.day }}{% endraw %}
 {%- endmacro -%}
 {#- Filtered by path, as python.yml and ts.yml are, only when the image builds from a
     subdirectory: a root context is the whole repo. -#}
@@ -175,7 +183,7 @@ jobs:
           tags: {{ slug }}:ci
 {{ smoke_test() }}
 
-      # No image scan here: trivy-action restores its database from the Actions cache,
+      # No image scan here: the scan restores Trivy's database from the Actions cache,
       # which this job must not read on a tag. The build job and the weekly run scan.
 
       - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0

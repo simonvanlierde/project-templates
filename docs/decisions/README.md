@@ -19,3 +19,4 @@ Confirmation section names the check that enforces it, or says none exists yet.
 | [0010](0010-a-level-ladder-replaces-the-badge-question.md) A level ladder replaces the badge question | accepted | 2026-11-12 |
 | [0011](0011-rust-releases-through-one-workflow.md) Rust releases through one workflow | accepted | 2026-11-15 |
 | [0012](0012-docs-engine-per-toolchain.md) The docs engine is chosen per toolchain | accepted | 2026-11-16 |
+| [0013](0013-native-package-manager-sboms.md) Release SBOMs come from each stack's package manager | accepted | 2026-11-30 |

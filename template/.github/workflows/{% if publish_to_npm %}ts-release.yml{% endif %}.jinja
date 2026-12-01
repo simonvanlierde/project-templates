@@ -1,4 +1,4 @@
-{% from 'includes/create-release.jinja' import create_release -%}
+{% from 'includes/create-release.jinja' import attach_and_verify, create_release -%}
 name: ts release
 
 # Trusted publishing: no NPM_TOKEN. Configure the publisher once at
@@ -19,6 +19,13 @@ name: ts release
 # `id-token: write` reaches every step in its job, so any dependency script or test
 # could mint a token and publish under this name. The publish job therefore runs no
 # project code: it downloads the tarball `build` produced and uploads it.
+{%- if not (publish_to_pypi or publish_to_crates) %}
+#
+# The publish job also attests the tarball and a CycloneDX SBOM of its production
+# dependencies. The release job verifies both and attaches them with their bundles as
+# `<asset>.intoto.jsonl` (the name Scorecard's Signed-Releases check scores highest) to a
+# draft, then publishes the draft. Immutable releases accept no assets after publication.
+{%- endif %}
 
 # No workflow_dispatch: a manual run can target any branch, and neither trusted
 # publishing nor the environment checks which ref it publishes.
@@ -100,6 +107,24 @@ jobs:
         with:
           name: package
           path: {{ ts_dir }}/dist-pack/*.tgz
+{%- if not (publish_to_pypi or publish_to_crates) %}
+
+      # The SBOM lists the locked production dependencies, so the versions we tested with,
+      # not what a user will resolve.
+      - name: export and check the release SBOM
+        run: |
+          set -euo pipefail
+          mkdir sbom
+          sbom="sbom/$(basename dist-pack/*.tgz).cdx.json"
+          pnpm sbom --prod --lockfile-only --sbom-format cyclonedx --sbom-type library --sbom-spec-version 1.5 --out "$sbom"
+          jq -r '(.dependencies // {}) + (.optionalDependencies // {}) | keys[]' package.json |
+            "$GITHUB_WORKSPACE/.github/scripts/check-sbom.sh" "$sbom" 1.5
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: {{ ts_dir }}/sbom/
+{%- endif %}
 
   publish:
     needs: build
@@ -110,11 +135,36 @@ jobs:
     # or setup-node resolves Node releases against the anonymous rate limit.
     permissions:
       contents: read
+{%- if not (publish_to_pypi or publish_to_crates) %}
+      id-token: write # required for trusted publishing, and to sign the attestation
+      attestations: write
+      artifact-metadata: write # asked for by actions/attest; used only when it pushes to a registry
+{%- else %}
       id-token: write # required for trusted publishing
+{%- endif %}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: package
+{%- if not (publish_to_pypi or publish_to_crates) %}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: sbom/
+      # A signed build-provenance attestation per file, so anyone can check where the tarball
+      # was built: `gh attestation verify <file> --repo <owner>/<repo>`.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        id: attest
+        with:
+          subject-path: |
+            ./*.tgz
+            sbom/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: provenance
+          overwrite: true # a re-run of this job uploads it again
+          path: {% raw %}${{ steps.attest.outputs.bundle-path }}{% endraw %}
+{%- endif %}
 
       # setup-node's cache detection is on by default, which zizmor's cache-poisoning
       # audit flags in a publishing job. Turn it off explicitly.
@@ -151,10 +201,22 @@ jobs:
   release:
     needs: publish
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: write # create the release
     steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: assets/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: assets/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: provenance
+          path: provenance/
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-notes
@@ -167,5 +229,8 @@ jobs:
           TAG: {% raw %}${{ github.ref_name }}{% endraw %}
         run: |-
           set -euo pipefail
-          {{ create_release('notes/notes.md') | indent(10) }}
+          cd assets
+          {{ attach_and_verify('ts-release.yml') | indent(10) }}
+          printf '\nThe SBOM lists the dependency versions this release was tested with, not what an install will resolve.\n' >>../notes/notes.md
+          {{ create_release('../notes/notes.md', ' ./*') | indent(10) }}
 {%- endif %}
