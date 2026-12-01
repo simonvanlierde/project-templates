@@ -99,8 +99,10 @@ jobs:
         with:
           node-version: 24
 
-      # Without this cache, the cold npx install is the longest step in this job.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Without this cache, the cold npx install is the longest step in this job. Saved
+      # only outside pull requests, as the prek cache is.
+      - id: npm-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.npm
           key: npm-renovate-${{ env.RENOVATEBOT_VERSION }}
@@ -127,6 +129,12 @@ jobs:
             grep -qF "depName=$dep\\n${dep##*/}_version:" extract.log \
               || { echo "not extracted from copier.yml: $dep"; exit 1; }
           done
+
+      - if: github.event_name != 'pull_request' && steps.npm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: ${{ steps.npm-cache.outputs.cache-primary-key }}
 
   python:
     # Python stack, with docker. The library row's module_name differs from project_name,
@@ -806,7 +814,9 @@ jobs:
       - id: pnpm-store
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Saved only outside pull requests, after the install below fills it.
+      - id: pnpm-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: pnpm-${{ runner.os }}-${{ hashFiles('template/**/package.json.jinja') }}
@@ -829,6 +839,12 @@ jobs:
       - name: inner loop
         working-directory: ${{ runner.temp }}/proj
         run: just ts-sync check
+
+      - if: github.event_name != 'pull_request' && steps.pnpm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: ${{ steps.pnpm-cache.outputs.cache-primary-key }}
 
       # Then the checks again: biome reads .gitignore, so a report left unignored fails them.
       - if: contains(matrix.answers.extras, 'mutation')
