@@ -24,23 +24,39 @@ prek=(uvx -q "prek${PREK_VERSION:+@$PREK_VERSION}" run --all-files)
 # `prek run --all-files` fails: dp ends python.yml on a `run: |` that yamlfmt would turn
 # into `|-`, and preview-retire.yml's matrix (d both entries, s a web app, x a site) is
 # written the way yamlfmt spaces flow mappings.
-for r in dp d s x; do
-  rm -rf "$r-yaml"
-  cp -R "$r" "$r-yaml"
-  git -C "$r-yaml" init -q
-  git -C "$r-yaml" add -A
-  (cd "$r-yaml" && "${prek[@]}" yamlfmt >/dev/null)
-  rm -rf "$r-yaml"
-done
-for r in a b d h; do
-  rm -rf "$r-hooks"
-  cp -R "$r" "$r-hooks"
-  git -C "$r-hooks" init -q
-  git -C "$r-hooks" add -A
-  (cd "$r-hooks" && "${prek[@]}" typos lychee jsonvet >/dev/null)
+# prek installs a hook's environment on first use. The first render of each loop runs
+# alone, so the others, which run in parallel, find the environments installed.
+prek_yaml() {
+  rm -rf "$1-yaml"
+  cp -R "$1" "$1-yaml"
+  git -C "$1-yaml" init -q
+  git -C "$1-yaml" add -A
+  (cd "$1-yaml" && "${prek[@]}" yamlfmt >/dev/null) || {
+    echo "yamlfmt hook failed in the $1 render" >&2
+    return 1
+  }
+  rm -rf "$1-yaml"
+}
+prek_yaml dp
+for r in d s x; do bg prek_yaml "$r"; done
+prek_hooks() {
+  rm -rf "$1-hooks"
+  cp -R "$1" "$1-hooks"
+  git -C "$1-hooks" init -q
+  git -C "$1-hooks" add -A
+  (cd "$1-hooks" && "${prek[@]}" typos lychee jsonvet >/dev/null) || {
+    echo "typos, lychee or jsonvet failed in the $1 render" >&2
+    return 1
+  }
   # b is private with no license, so it has no reuse hook.
-  [ "$r" = b ] || (cd "$r-hooks" && "${prek[@]}" reuse >/dev/null)
-done
+  [ "$1" = b ] || (cd "$1-hooks" && "${prek[@]}" reuse >/dev/null) || {
+    echo "reuse failed in the $1 render" >&2
+    return 1
+  }
+}
+prek_hooks a
+for r in b d h; do bg prek_hooks "$r"; done
+bg_wait
 # Every Python render passes Scientific Python's repo-review, bar the checks its
 # pyproject.toml ignores with a reason. Those depend on the answers: the bot, the
 # license and a nested package each change the list.
