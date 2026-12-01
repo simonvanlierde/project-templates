@@ -29,6 +29,7 @@ changes are marked **Breaking**.
 - A web app's e2e job runs on 4 Playwright workers on CI, one per vCPU of the hosted runner, instead of Playwright's default of half. Run `copier update`; nothing else to do.
 - A web app's e2e job skips a pull request that changes only Markdown at the repo root or under `.github/`. A change under `docs/`, which the app builds into its pages, still runs it, and a push to main always does. Renames count both the old and new paths. e2e is not a required check, so a skipped run blocks no merge. Run `copier update`; nothing else to do.
 - A web app's `preview` and `production` jobs restore the `check` job's pnpm store before `pnpm install`, as `check` and `e2e` do, and never save one. Run `copier update`; nothing else to do.
+- A web app's `playwright.config.ts` sets `failOnFlakyTests` in CI, so an end-to-end test that fails and then passes on a retry fails the run instead of passing silently. The retries stay, for the trace they record. Run `copier update`; nothing else to do.
 
 ### Removed
 
