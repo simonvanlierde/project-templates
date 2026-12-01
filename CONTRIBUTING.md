@@ -20,11 +20,13 @@ Copier renders the latest tag by default, so your edits don't show up until you 
 them. To render your working copy, including uncommitted edits, pass `--vcs-ref=HEAD`.
 Point `COPIER_SETTINGS_PATH` at the CI settings file. It fills the identity answers that
 have no default, and `--defaults` stops at them without it. For this run it replaces your
-own copier settings.
+own copier settings. uv runs copier at the version CI pins, `COPIER_VERSION` in
+`.github/workflows/ci.yml`:
 
 ```sh
 export COPIER_SETTINGS_PATH=$PWD/.github/ci-copier-settings.yml
-copier copy --defaults --vcs-ref=HEAD . "$(mktemp -d)"
+copier_version=$(sed -n 's/^ *COPIER_VERSION: *//p' .github/workflows/ci.yml)
+uvx "copier@$copier_version" copy --defaults --vcs-ref=HEAD . "$(mktemp -d)"
 ```
 
 Drop `--defaults` to answer the questions yourself. Don't render into the repository
