@@ -18,6 +18,9 @@
 # `prek install` sets up each of these: the commit message is checked as you commit, and
 # hooks marked `stages: [pre-push]`, the slow ones, run before each push.
 default_install_hook_types: [pre-commit, commit-msg, pre-push]
+# A hook with no `stages` of its own runs at commit only, not again at the commit-msg
+# and pre-push stages. The commit-msg hooks declare that stage themselves.
+default_stages: [pre-commit]
 {%- if 'python' in stacks %}
 
 # data/ and tests/fixtures/ hold inputs and test cases: the whitespace, end-of-file

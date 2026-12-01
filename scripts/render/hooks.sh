@@ -4,6 +4,7 @@
 
 # the pr-title workflow, in every render. The bots write titles that pass it.
 grep -qx 'default_install_hook_types: \[pre-commit, commit-msg, pre-push\]' a/.pre-commit-config.yaml
+grep -qx 'default_stages: \[pre-commit\]' a/.pre-commit-config.yaml
 # The hooks that compile the project run before a push, so checks.yml's commit stage skips them.
 for hook in cargo-clippy golangci-lint; do
   grep -A6 -x "      - id: $hook" a/.pre-commit-config.yaml | grep -qx '        stages: \[pre-push\]'
@@ -274,17 +275,26 @@ for r in a b h; do
   cp "$r-hooks/Snakefile" Snakefile.orig
   git -C "$r-hooks" add LICENSES/CC-BY-SA-4.0.txt LICENSES/verbatim.txt Snakefile
   for stage in pre-commit pre-push; do
-    (cd "$r-hooks" && "${prek[@]}" end-of-file-fixer mixed-line-ending trailing-whitespace typos --hook-stage "$stage" >/dev/null)
+    # default_stages keeps a hook that declares no stage of its own, such as
+    # mixed-line-ending, off a push: there it passes and leaves the CR in place.
+    hooks=(end-of-file-fixer trailing-whitespace typos)
+    cr=$'\r'
+    if [ "$stage" = pre-commit ]; then
+      hooks+=(mixed-line-ending)
+      cr=
+    fi
+    (cd "$r-hooks" && "${prek[@]}" "${hooks[@]}" --hook-stage "$stage" >/dev/null)
     cmp "$r-hooks/LICENSES/CC-BY-SA-4.0.txt" license.orig
     cmp "$r-hooks/LICENSES/verbatim.txt" verbatim.orig
     cmp "$r-hooks/Snakefile" Snakefile.orig
     printf '# definately \r\n# ordinary\n\n' >"$r-hooks/ordinary.py"
     git -C "$r-hooks" add ordinary.py
-    for hook in end-of-file-fixer mixed-line-ending trailing-whitespace typos; do
+    for hook in "${hooks[@]}"; do
       (cd "$r-hooks" && ! "${prek[@]}" "$hook" --hook-stage "$stage" >"$hook.log" 2>&1)
       grep -q 'files were modified by this hook' "$r-hooks/$hook.log"
     done
-    printf '# definitely\n# ordinary\n' >ordinary.orig
+    (cd "$r-hooks" && "${prek[@]}" mixed-line-ending --hook-stage "$stage" >/dev/null)
+    printf '# definitely%s\n# ordinary\n' "$cr" >ordinary.orig
     cmp "$r-hooks/ordinary.py" ordinary.orig
   done
 done
