@@ -7,8 +7,8 @@ default:
 # CI is the source of truth and also runs zizmor, actionlint and the generated
 # projects' own checks, which are too slow for here.
 
-# Run the git hooks, render checks, strict docs build and page weights before you push.
-check: hooks render docs docs-page-weight chooser
+# Run the git hooks, strict docs build, page weights, chooser and render checks before you push.
+check: hooks docs docs-page-weight chooser render
 
 # Run every git hook over the whole repo, as the `git hooks` job does.
 hooks:
