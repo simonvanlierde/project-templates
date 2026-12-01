@@ -46,8 +46,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+{%- if not (publish_to_pypi or publish_to_crates) %}
     outputs:
       notes: {% raw %}${{ steps.notes.outputs.sha256 }}{% endraw %}
+{%- endif %}
 {%- if ts_dir != '.' %}
     defaults:
       run:

@@ -206,7 +206,8 @@ def main() -> int:
     if refused:
         print(
             "A dependency's license is not allowed. Add it to ALLOWED in scripts/check_licenses.py only if"
-            " {{ license }} can take it; for a package whose metadata names no license, record it under KNOWN as name==version.",
+            " {{ license }} can take it; for a package whose metadata names no license, record it under KNOWN"
+            " as name==version.",
             file=sys.stderr,
         )
     return int(refused > 0)
