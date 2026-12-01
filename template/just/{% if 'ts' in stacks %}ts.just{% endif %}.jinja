@@ -70,7 +70,7 @@ ts-mutation-diff base='origin/main':
 {%- endif %}
     # --relative and the pathspecs are relative to here, where stryker.config.json is.
     # quotepath off: git would otherwise quote a non-ASCII name, and Stryker match nothing.
-    files=$(git -c core.quotepath=false diff --relative --name-only --diff-filter=d "$(git merge-base {% raw %}{{ base }}{% endraw %} HEAD)" -- 'src/*.ts' ':!src/*.test.ts' | paste -sd, -)
+    files=$(git -c core.quotepath=false diff --relative --name-only --diff-filter=d "$(git merge-base {% raw %}{{ quote(base) }}{% endraw %} HEAD)" -- 'src/*.ts' ':!src/*.test.ts' | paste -sd, -)
     if [ -z "$files" ]; then echo "no changed source file"; exit 0; fi
     pnpm exec stryker run --mutate "$files"
 {%- endif %}

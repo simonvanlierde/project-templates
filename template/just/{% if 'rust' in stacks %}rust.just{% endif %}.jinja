@@ -56,7 +56,7 @@ rs-mutation-diff base='origin/main':
     diff=$(mktemp)
     trap 'rm -f "$diff"' EXIT
     # cargo mutants reads the paths in the diff relative to --dir.
-    git diff{{ '' if rust_dir == '.' else ' --relative=' ~ rust_dir }} "$(git merge-base {% raw %}{{ base }}{% endraw %} HEAD)" >"$diff"
+    git diff{{ '' if rust_dir == '.' else ' --relative=' ~ rust_dir }} "$(git merge-base {% raw %}{{ quote(base) }}{% endraw %} HEAD)" >"$diff"
     cargo mutants{{ '' if rust_dir == '.' else ' --dir ' ~ rust_dir }} --in-diff "$diff"
 {%- endif %}
 {%- if profiling %}
