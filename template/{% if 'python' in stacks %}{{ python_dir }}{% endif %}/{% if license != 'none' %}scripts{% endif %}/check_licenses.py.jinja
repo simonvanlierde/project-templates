@@ -170,6 +170,8 @@ def shipped() -> dict[str, str]:
     python_version markers match. A failed install (no uv, offline, an sdist that does not
     build) raises: a platform it could not install is never passed unchecked.
     """
+    # shortcut: resolves only this interpreter's Python version, run the check per version when
+    # a dependency that only another supported Python installs matters.
     skip = own()
     licenses: dict[str, str] = {}
     with tempfile.TemporaryDirectory() as tmp:
