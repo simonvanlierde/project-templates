@@ -353,12 +353,6 @@ for path, publisher in [("c/.github/workflows/python-release.yml", "publish"),
     before = [step.get("uses", "").split("@")[0] for step in jobs[gate_job]["steps"][:at]]
     assert before == ["actions/checkout"], (path, before)
     assert waits_for(jobs, publisher, gate_job), (path, publisher, gate_job)
-# Each preset's answers are what its render recorded, so a renamed question can't drop one
-# silently.
-for preset in sorted(pathlib.Path("presets").glob("*.yml")):
-    recorded = yaml.safe_load((out / f"preset-{preset.stem}/.copier-answers.yml").read_text())
-    for key, value in yaml.safe_load(preset.read_text()).items():
-        assert recorded.get(key) == value, (preset.name, key, value, recorded.get(key))
 # A ruleset requires a check by its job name, so two jobs with one name can't be told
 # apart.
 for render in renders:

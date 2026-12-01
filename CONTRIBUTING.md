@@ -76,8 +76,7 @@ after each change you want projects to receive, and add an entry to
 Before you tag, move the `[Unreleased]` entries under a `## [X.Y.Z] - YYYY-MM-DD`
 heading and add its compare link. Set `version` in `levels.toml` to `X.Y.Z` and run
 `just levels-doc`: the `levels-doc` hook fails until they match. Set `release` in
-`zensical.toml` to `X.Y.Z` too, for the docs site's announcement bar. Bump the release tag
-in the preset URL and `--vcs-ref` of `docs/usage.md` ("Presets"). The chooser checks
+`zensical.toml` to `X.Y.Z` too, for the docs site's announcement bar. The chooser checks
 automatically use the newest stable local tag, so fetch the release tags first. Review
 everything the release ships and fix what the review finds until a pass finds nothing, then
 run `just review-stamp`, which commits `.github/release-review`: a hash of every file the

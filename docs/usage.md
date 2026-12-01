@@ -1,7 +1,7 @@
 # Using the template
 
 The [README](https://github.com/simonvanlierde/project-templates/blob/main/README.md#quick-start) shows how to start a project. This page is the
-reference for the render: [the questions](#the-questions) and [presets](#presets),
+reference for the render: [the questions](#the-questions) and [starting answers](#starting-answers-for-a-common-repo),
 [stacks](#choosing-your-stacks) and [kinds](python-kinds.md),
 [Compose-only repos](#compose-only-repos), [monorepos](#one-package-or-a-monorepo),
 [licenses](#licenses) and the [optional features](#optional-features), which you can turn
@@ -78,27 +78,11 @@ The advanced questions and their defaults:
 
 During `copier update`, earlier answers stay even when `customise` is `no`. Change one setting with `copier update --data <key>=<value>`, or be asked for one with `copier update --ask <key>`.
 
-### Presets
+### Starting answers for a common repo
 
-`presets/` holds the answers for repo kinds that come up again and again. A preset fills
-the project-kind questions; Copier still asks the identity ones.
-
-| Preset | Repo |
-| --- | --- |
-| `rust-cli.yml` | A Rust command-line tool |
-| `uv-research.yml` | A Python research package with notebooks, data and citation files |
-| `compose-deploy.yml` | A [Compose-only](#compose-only-repos) deploy repo with decision records |
-
-Pass one with `--data-file`, which reads a local path. Use the same release tag for
-the preset and the template:
-
-```sh
-curl -fsSLo /tmp/preset.yml https://raw.githubusercontent.com/simonvanlierde/project-templates/v0.17.1/presets/rust-cli.yml
-copier copy --vcs-ref=v0.17.1 --data-file /tmp/preset.yml gh:simonvanlierde/project-templates my-tool
-```
-
-`--data` flags after it override single answers. A preset is a starting point, not a
-second template: `copier update` reads the answers file, not the preset.
+[Help me choose](choose.md) asks what you want to make and prints the `copier copy`
+command for it, with the project-kind answers filled in. Copier still asks the identity
+ones, and `--data` flags override single answers.
 
 ### Layering another template
 
