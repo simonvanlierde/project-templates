@@ -89,7 +89,7 @@ done
 # fails on one the license answer cannot take. a is MIT, so the GPL family stays out of
 # the allow-list; agl is AGPL, so it goes in. The pins come from copier.yml, so a version
 # bump needs no edit here.
-osv_pin=$(sed -n '/^osv_scanner_version:/,/^$/s/^  default: //p' "$repo/copier.yml")
+osv_pin=$(pin osv_scanner_version)
 lc='run --locked --isolated --no-default-groups --all-extras --all-packages python scripts/check_licenses.py'
 recipe_has a/just/python.just py-check "    uv $lc"
 recipe_has c/just/python.just py-check "    uv --directory api $lc"

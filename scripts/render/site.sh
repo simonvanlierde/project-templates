@@ -5,7 +5,7 @@
 # Static site: x (Python), r (Rust) and d (beside a web app) answer site=plain. One build,
 # which only the deploy job may publish to Pages, and a preview Worker per open, ready PR,
 # deployed from that build through the web app's own script.
-pnpm_pin=$(sed -n '/^pnpm_version:/,/^$/s/^  default: //p' "$repo/copier.yml")
+pnpm_pin=$(pin pnpm_version)
 grep -qF "\"packageManager\": \"pnpm@$pnpm_pin\"" d/web/package.json
 for r in x r d; do
   for f in site/index.html site/style.css site/main.mjs wrangler.site.jsonc .github/workflows/site.yml .github/workflows/preview-retire.yml; do
@@ -101,8 +101,8 @@ sed -n '/^check:/,/^$/p' y/justfile | grep -qx '    @just site'
 
 # Docs site: m (nested src), k (flat) and h (Go) select docs_site in extras; ds is a library
 # without python_api. Built from docs/ with the pinned Zensical, deployed like the site.
-zensical_pin=$(sed -n '/^zensical_version:/,/^$/s/^  default: //p' "$repo/copier.yml")
-mkdocstrings_pin=$(sed -n '/^mkdocstrings_python_version:/,/^$/s/^  default: //p' "$repo/copier.yml")
+zensical_pin=$(pin zensical_version)
+mkdocstrings_pin=$(pin mkdocstrings_python_version)
 for r in m k h ds; do
   for f in zensical.toml docs-site/pyproject.toml docs/index.md .github/workflows/docs.yml; do test -f "$r/$f"; done
   grep -qx '/_docs/' "$r/.gitignore"
@@ -137,11 +137,11 @@ for r in m k h ds; do
 done
 # Docs engines: Zensical for the Python and Go renders above and the zt one, Starlight for the Rust
 # one (the default there), a Python one that asked for it and the web app's twin.
-astro_pin=$(sed -n '/^astro_version:/,/^$/s/^  default: //p' "$repo/copier.yml")
-starlight_pin=$(sed -n '/^starlight_version:/,/^$/s/^  default: //p' "$repo/copier.yml")
-satteri_pin=$(sed -n '/^satteri_version:/,/^$/s/^  default: //p' "$repo/copier.yml")
-axe_pin=$(sed -n '/^axe_playwright_version:/,/^$/s/^  default: //p' "$repo/copier.yml")
-playwright_pin=$(sed -n '/^playwright_version:/,/^$/s/^  default: //p' "$repo/copier.yml")
+astro_pin=$(pin astro_version)
+starlight_pin=$(pin starlight_version)
+satteri_pin=$(pin satteri_version)
+axe_pin=$(pin axe_playwright_version)
+playwright_pin=$(pin playwright_version)
 grep -qx 'docs_engine: zensical' zt/.copier-answers.yml
 grep -qx 'docs_engine: zensical' m/.copier-answers.yml
 grep -qx 'docs_engine: starlight' st/.copier-answers.yml
@@ -551,7 +551,6 @@ for r in a w; do (lacks -qF 'repos/{owner}/{repo}/pages' "$r/justfile"); done
 (lacks -q 'app-site' s/.github/workflows/preview-retire.yml)
 # Astro site: y has no TypeScript stack, so the site's node and pnpm come from site.yml and
 # site/package.json alone. t has it beside a TypeScript package at the root.
-astro_pin=$(sed -n '/^astro_version:/,/^$/s/^  default: //p' "$repo/copier.yml")
 test -n "$astro_pin"
 for r in y t; do
   for f in astro.config.mjs package.json pnpm-workspace.yaml src/layouts/Base.astro src/pages/index.astro src/pages/about.md; do

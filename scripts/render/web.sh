@@ -217,7 +217,7 @@ test "$(grep -c 'uses: actions/cache/save@' d/.github/workflows/ts.yml)" = 2
 # Deploys: web-app renders get one Worker config for production and previews, the
 # production and preview jobs and preview-retire.yml, with wrangler at the pinned version
 # and nested paths for d. Production headers never carry noindex.
-wrangler_pin=$(sed -n '/^wrangler_version:/,/^$/s/^  default: //p' "$repo/copier.yml")
+wrangler_pin=$(pin wrangler_version)
 test -n "$wrangler_pin"
 grep -qF '"name": "pipe-me",' d/web/wrangler.jsonc
 grep -qF '"directory": "./dist",' d/web/wrangler.jsonc

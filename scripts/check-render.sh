@@ -13,6 +13,10 @@ lacks() {
   grep -q "$@" || rc=$?
   [ "$rc" -eq 1 ]
 }
+# The repo root, for the areas that cd away from it.
+repo=$PWD
+# The default of a version question in copier.yml.
+pin() { sed -n "/^$1:/,/^\$/s/^  default: //p" "$repo/copier.yml"; }
 # A Compose-only render: no Dockerfile anywhere, the compose workflow, no image workflow.
 no_image() {
   test -z "$(find "$1" -name 'Dockerfile*' -not -path '*/.git/*')"
@@ -104,7 +108,7 @@ export COPIER_SETTINGS_PATH=$PWD/.github/ci-copier-settings.yml
 COPIER_VERSION=${COPIER_VERSION:-$(sed -n 's/^ *COPIER_VERSION: *//p' .github/workflows/ci.yml)}
 PREK_VERSION=${PREK_VERSION:-$(sed -n 's/^ *PREK_VERSION: *//p' .github/workflows/ci.yml)}
 # shellcheck disable=SC2034 # read in scripts/render/
-copier_pin=$(sed -n '/^copier_version:/,/^$/s/^  default: //p' copier.yml)
+copier_pin=$(pin copier_version)
 # shellcheck disable=SC2034 # read in scripts/render/
 howfairis_pin=$(sed -n '/^howfairis_version:/,/^$/s/^  default: \([^ ]*\).*/\1/p' copier.yml)
 # shellcheck disable=SC2034 # read in scripts/render/
@@ -116,7 +120,6 @@ render=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/render
 # tags, so each worktree gets its own name and runs in two worktrees don't collide. The
 # trap uses -C because the checks cd out of the repo. The -f on `git tag` covers a killed
 # run that left the tag behind.
-repo=$PWD
 render_tag=check-render-$(printf %s "$repo" | cksum | cut -d' ' -f1)
 trap 'git -C "$repo" tag -d "$render_tag" >/dev/null 2>&1 || true' EXIT
 git tag -f "$render_tag" >/dev/null

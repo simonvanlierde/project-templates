@@ -203,7 +203,7 @@ test ! -e a/render-me.api.md
 # A Rust library gets cargo-semver-checks in CI and as rs-api (m's nested crate through
 # --manifest-path), a binary (c) neither.
 grep -q 'name: "rust: API breaks since the last tag"' m/.github/workflows/rust.yml
-semver_pin=$(sed -n '/^cargo_semver_checks_version:/,/^$/s/^  default: //p' "$repo/copier.yml")
+semver_pin=$(pin cargo_semver_checks_version)
 grep -qxF "          tool: cargo-semver-checks@$semver_pin" m/.github/workflows/rust.yml
 # shellcheck disable=SC2016 # literal recipe text
 grep -qx '    cargo semver-checks --manifest-path crates/lib/Cargo.toml --baseline-rev "$tag"' m/just/rust.just
