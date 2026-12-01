@@ -122,10 +122,27 @@ render_tag=check-render-$(printf %s "$repo" | cksum | cut -d' ' -f1)
 trap 'git -C "$repo" tag -d "$render_tag" >/dev/null 2>&1 || true' EXIT
 git tag -f "$render_tag" >/dev/null
 
+# The tree of the files the renders and checks come from, uncommitted and untracked
+# edits included. A cases run records it; a later area run refuses renders it would not
+# make. A tree hash, not file times: CI unpacks the renders beside a fresh checkout.
+inputs_tree() {
+  local index
+  index=$(mktemp -d)
+  GIT_INDEX_FILE=$index/index git -C "$repo" add -A -- template includes copier.yml scripts/render
+  GIT_INDEX_FILE=$index/index git -C "$repo" write-tree
+  rm -rf "$index"
+}
 # A run that starts after cases reads the cases variables that later areas use.
 if [[ $requested != *" cases "* ]] && [ -e "$out/.cases-vars" ]; then
   # shellcheck source=/dev/null # the cases run writes it, below
   source "$out/.cases-vars"
+  # shellcheck disable=SC2154 # .cases-vars sets cases_tree
+  if [ "${cases_tree:-}" != "$(inputs_tree)" ]; then
+    echo "check-render: the template or the checks changed since $out was rendered; run the cases area into a new directory" >&2
+    exit 2
+  fi
+else
+  cases_tree=$(inputs_tree)
 fi
 # NOTE: a bare `! cmd` never trips set -e; the negated subshells in the areas do.
 for area in "${all_areas[@]}"; do
@@ -137,7 +154,7 @@ for area in "${all_areas[@]}"; do
   # shellcheck source=/dev/null # the area files lint on their own
   source "$render/$area.sh"
   # shellcheck disable=SC2154 # cases.sh sets d_args
-  [ "$area" != cases ] || declare -p d_args >"$out/.cases-vars"
+  [ "$area" != cases ] || declare -p d_args cases_tree >"$out/.cases-vars"
   echo "check-render: $area done at ${SECONDS}s"
 done
 
