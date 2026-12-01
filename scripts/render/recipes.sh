@@ -114,15 +114,41 @@ fake titled 'License: MIT License\n        Permission is hereby granted...\n'
 fake hidden 'License: MIT\n        Except vendored/, which is GPL-3.0-only\n'
 printf '[project]\nname = "render-me"\n' >"$meta/pyproject.toml"
 printf 'version = 1\n[manifest]\nmembers = ["member", "render-me"]\n' >"$meta/uv.lock"
+# The script has uv sync each other platform into a throwaway environment. This stub
+# installs one package per platform there, and a member, which is skipped as it is here.
+cat >"$meta/uv" <<'EOF'
+#!/usr/bin/env bash
+set -eu
+while [ "$1" != --python ]; do shift; done
+platform=$4
+site=$("$2" -S -c 'import sys, sysconfig
+print(sysconfig.get_path("purelib", "venv", vars={"base": sys.argv[1], "platbase": sys.argv[1]}))' "$UV_PROJECT_ENVIRONMENT")
+license=MIT
+[ "$platform" = windows ] && license=GPL-3.0-only
+for name in "only-$platform" member; do
+  mkdir -p "$site/$name-1.0.dist-info"
+  printf 'Metadata-Version: 2.4\nName: %s\nVersion: 1.0\nLicense-Expression: %s\n' "$name" "$license" \
+    >"$site/$name-1.0.dist-info/METADATA"
+done
+EOF
+chmod +x "$meta/uv"
+other=macos
+[ "$(uname)" = Darwin ] && other=linux
 rc=0
-(cd "$meta" && PYTHONPATH=site python3 -S "$out/a/scripts/check_licenses.py") >"$meta/out" 2>&1 || rc=$?
+(cd "$meta" && UV="$meta/uv" PYTHONPATH=site python3 -S "$out/a/scripts/check_licenses.py") >"$meta/out" 2>&1 || rc=$?
 printf '%s\n' 'ok  classified==1.0: MIT' 'NOT ALLOWED  custom==1.0: Free for non-commercial use' \
-  'NOT ALLOWED  hidden==1.0: MIT ...' 'NOT ALLOWED  prose==1.0: MIT with restrictions' \
+  'NOT ALLOWED  hidden==1.0: MIT ...' "ok  only-$other==1.0: MIT" 'NOT ALLOWED  only-windows==1.0: GPL-3.0-only' \
+  'NOT ALLOWED  prose==1.0: MIT with restrictions' \
   'ok  spdx==1.0: MIT OR Apache-2.0' 'ok  texted==1.0: BSD-3-Clause' 'ok  titled==1.0: MIT' \
   'NOT ALLOWED  vendored==1.0: GPL-3.0-only' >"$meta/want"
 grep -E '^(ok|NOT ALLOWED) ' "$meta/out" | diff "$meta/want" -
 test "$rc" = 1
 grep -qF 'record it under KNOWN' "$meta/out"
+# A platform uv cannot install fails the check: it never passes unchecked.
+rc=0
+(cd "$meta" && UV=false PYTHONPATH=site python3 -S "$out/a/scripts/check_licenses.py") >"$meta/out" 2>&1 || rc=$?
+test "$rc" = 1
+grep -qF CalledProcessError "$meta/out"
 rm -rf "$meta"
 test -f c/api/scripts/check_licenses.py
 recipe_has a/just/ts.just ts-check '    pnpm run licenses'
