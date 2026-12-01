@@ -13,6 +13,16 @@ lacks() {
   grep -q "$@" || rc=$?
   [ "$rc" -eq 1 ]
 }
+# Runs a command with its output held back, and prints that to stderr only if it fails:
+# prek writes a failing hook's output to stdout.
+quiet() {
+  local log rc=0
+  log=$(mktemp)
+  "$@" >"$log" 2>&1 || rc=$?
+  [ "$rc" -eq 0 ] || cat "$log" >&2
+  rm -f "$log"
+  return "$rc"
+}
 # The repo root, for the areas that cd away from it.
 repo=$PWD
 # The default of a version question in copier.yml.
