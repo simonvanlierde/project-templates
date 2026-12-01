@@ -35,6 +35,8 @@ jobs:
   sbom:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      notes: {% raw %}${{ steps.notes.outputs.sha256 }}{% endraw %}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,7 +62,11 @@ jobs:
 {%- endif %}
 
       # Validate and save the notes before anything is exported or attested.
-      - run: '"$GITHUB_WORKSPACE/.github/scripts/release-notes.sh" "$GITHUB_REF_NAME" "$GITHUB_WORKSPACE/CHANGELOG.md" >"$RUNNER_TEMP/notes.md"'
+      # The release job checks the notes against this hash.
+      - id: notes
+        run: |
+          "$GITHUB_WORKSPACE/.github/scripts/release-notes.sh" "$GITHUB_REF_NAME" "$GITHUB_WORKSPACE/CHANGELOG.md" >"$RUNNER_TEMP/notes.md"
+          echo "sha256=$(sha256sum <"$RUNNER_TEMP/notes.md" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-notes
@@ -197,7 +203,7 @@ jobs:
 {%- endif %}
   release:
 {%- if sbom_stacks %}
-    needs: attest
+    needs: [sbom, attest]
 {%- endif %}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -239,6 +245,7 @@ jobs:
           GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
 {%- if sbom_stacks %}
           GH_REPO: {% raw %}${{ github.repository }}{% endraw %}
+          NOTES_SHA256: {% raw %}${{ needs.sbom.outputs.notes }}{% endraw %}
 {%- endif %}
         run: |-
           set -euo pipefail

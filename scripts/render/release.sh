@@ -302,7 +302,8 @@ uv run --no-project --with pyyaml python - cb/.github/workflows/rust-release.yml
 import sys, yaml
 for path in sys.argv[1:]:
     jobs = yaml.safe_load(open(path))["jobs"]
-    assert jobs["release"]["needs"] == "publish", path
+    assert jobs["release"]["needs"] == ["build", "publish"], path
+    assert jobs["build"]["outputs"]["notes"] == "${{ steps.notes.outputs.sha256 }}", path
     assert jobs["release"]["permissions"] == {"contents": "write"}, path
     assert not any("checkout" in s.get("uses", "") for s in jobs["release"]["steps"]), path
     assert jobs["publish"]["environment"] == "crates" and jobs["publish"]["permissions"]["id-token"] == "write", path
@@ -417,12 +418,12 @@ with tempfile.TemporaryDirectory() as tmp:
     gh = root / "gh"
     gh.write_text("""#!/bin/bash
 set -eu
-test "$#" -eq 9
-test "$1 $2 $4 $5 $6 $8 $9" = 'attestation verify --repo example-org/crates-bin --bundle --signer-workflow example-org/crates-bin/.github/workflows/rust-release.yml'
+test "$#" -eq 11
+test "$1 $2 $4 $5 $6 $8 $9 ${10} ${11}" = 'attestation verify --repo example-org/crates-bin --bundle --signer-workflow example-org/crates-bin/.github/workflows/rust-release.yml --source-ref refs/tags/v1.0.0'
 cmp -s "$3" "$7" || { echo 'artifact does not match bundle' >&2; exit 1; }
 """)
     gh.chmod(0o755)
-    env = dict(PATH=str(root) + os.pathsep + os.environ["PATH"], GH_REPO="example-org/crates-bin", BUNDLE=str(bundle), RUNNER_TEMP=str(root))
+    env = dict(PATH=str(root) + os.pathsep + os.environ["PATH"], GH_REPO="example-org/crates-bin", BUNDLE=str(bundle), RUNNER_TEMP=str(root), GITHUB_REF="refs/tags/v1.0.0")
     smoke = ["bash", "-c", steps[verify]["run"]]
     subprocess.run(smoke, cwd=root, env=env, check=True)
     # The release job checks the downloaded files against these sums before it uploads them.
@@ -580,7 +581,8 @@ for render in ("a", "i", "s"):
     assert "permissions" not in jobs["sbom"], jobs["sbom"]
     assert jobs["attest"]["permissions"]["id-token"] == "write" and jobs["attest"]["needs"] == "sbom"
     assert not any("run" in s or "checkout" in s.get("uses", "") for s in jobs["attest"]["steps"]), jobs["attest"]
-    assert jobs["release"]["needs"] == "attest" and jobs["release"]["permissions"] == {"contents": "write"}
+    assert jobs["release"]["needs"] == ["sbom", "attest"] and jobs["release"]["permissions"] == {"contents": "write"}
+    assert jobs["sbom"]["outputs"]["notes"] == "${{ steps.notes.outputs.sha256 }}", jobs["sbom"]
     # Notes and tag checks fail in the sbom job, before anything is exported or attested; the
     # release job, which holds the write token, checks nothing out and runs no project script.
     runs = [s.get("run", "") for s in jobs["sbom"]["steps"]]
@@ -592,7 +594,8 @@ for render in ("a", "i", "s"):
     assert any(s.get("with", {}).get("name") == "release-notes" for s in jobs["release"]["steps"]), jobs["release"]
     publish = jobs["release"]["steps"][-1]["run"]
     assert publish.index("gh attestation verify") < publish.index("gh release create"), publish
-    assert "--signer-workflow \"$GH_REPO/.github/workflows/release.yml\"" in publish
+    assert "--signer-workflow \"$GH_REPO/.github/workflows/release.yml\" --source-ref \"$GITHUB_REF\"" in publish
+    assert "$NOTES_SHA256" in publish and jobs["release"]["steps"][-1]["env"]["NOTES_SHA256"] == "${{ needs.sbom.outputs.notes }}"
 cr = yaml.safe_load((out / "cr/.github/workflows/release.yml").read_text())["jobs"]
 assert list(cr) == ["release"], cr.keys()
 # ts-release attaches the tarball and SBOM only where it makes the release; beside crates.io it makes none.

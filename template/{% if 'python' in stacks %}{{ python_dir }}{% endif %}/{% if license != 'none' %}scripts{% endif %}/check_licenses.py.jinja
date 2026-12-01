@@ -29,8 +29,9 @@ ALLOWED = frozenset(
     )
 )
 
-# Packages whose metadata names no license this check can read, by normalized name. Read
-# the package's license file, then record its SPDX expression here.
+# Packages whose metadata names no license this check can read, by normalized
+# `name==version`, so a new release is checked again. Read the package's license file, then
+# record its SPDX expression here.
 KNOWN: dict[str, str] = {}
 
 # What a package without a License-Expression field says instead, in its classifiers or
@@ -127,7 +128,7 @@ def allowed(expression: str) -> bool:  # noqa: C901 one recursive-descent parser
 def license_of(dist: metadata.Distribution) -> str:
     """The SPDX expression a distribution's metadata gives, or what it says instead."""
     meta = dist.metadata
-    known = KNOWN.get(canonical(dist.name))
+    known = KNOWN.get(f"{canonical(dist.name)}=={dist.version}")
     if expression := known or meta.get("License-Expression"):
         return expression
     classifiers = [
@@ -205,7 +206,7 @@ def main() -> int:
     if refused:
         print(
             "A dependency's license is not allowed. Add it to ALLOWED in scripts/check_licenses.py only if"
-            " {{ license }} can take it; for a package whose metadata names no license, record it under KNOWN.",
+            " {{ license }} can take it; for a package whose metadata names no license, record it under KNOWN as name==version.",
             file=sys.stderr,
         )
     return int(refused > 0)

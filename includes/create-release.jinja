@@ -20,9 +20,12 @@ gh release edit "$TAG" --draft=false
     attest step made: names a copy of it `<asset>.intoto.jsonl` for each asset that is not
     itself a bundle, the name
     Scorecard's Signed-Releases check scores highest, and verifies each asset against it as
-    signed by WORKFLOW. The release is immutable once published, so this runs before
-    create_release uploads anything. -#}
+    signed by WORKFLOW from this tag. It also refuses ../notes/notes.md unless its SHA-256 is
+    NOTES_SHA256, the hash the job that wrote the notes took before any project code ran. The
+    release is immutable once published, so this runs before create_release uploads anything. -#}
 {% macro attach_and_verify(workflow) -%}
+# A later job holds the run's artifact token and runs dependency code, so it could swap the notes.
+test "$(sha256sum <../notes/notes.md | cut -d' ' -f1)" = "$NOTES_SHA256" || { echo "::error::release notes changed after the build"; exit 1; }
 # The glob also checks that the attest step produced exactly one bundle.
 for f in *; do
   case $f in *.intoto.jsonl) continue ;; esac
@@ -30,6 +33,6 @@ for f in *; do
 done
 for f in *; do
   case $f in *.intoto.jsonl) continue ;; esac
-  gh attestation verify "$f" --repo "$GH_REPO" --bundle "$f.intoto.jsonl" --signer-workflow "$GH_REPO/.github/workflows/{{ workflow }}"
+  gh attestation verify "$f" --repo "$GH_REPO" --bundle "$f.intoto.jsonl" --signer-workflow "$GH_REPO/.github/workflows/{{ workflow }}" --source-ref "$GITHUB_REF"
 done
 {%- endmacro %}

@@ -49,6 +49,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       digest: {% raw %}${{ steps.digest.outputs.value }}{% endraw %}
+      notes: {% raw %}${{ steps.notes.outputs.sha256 }}{% endraw %}
 {%- if python_dir != '.' %}
     defaults:
       run:
@@ -87,7 +88,11 @@ jobs:
 {%- endif %}
 
       # Validate and save the notes before PyPI publishes anything.
-      - run: '"$GITHUB_WORKSPACE/.github/scripts/release-notes.sh" "$GITHUB_REF_NAME" "$GITHUB_WORKSPACE/CHANGELOG.md" >"$RUNNER_TEMP/notes.md"'
+      # The release job checks the notes against this hash.
+      - id: notes
+        run: |
+          "$GITHUB_WORKSPACE/.github/scripts/release-notes.sh" "$GITHUB_REF_NAME" "$GITHUB_WORKSPACE/CHANGELOG.md" >"$RUNNER_TEMP/notes.md"
+          echo "sha256=$(sha256sum <"$RUNNER_TEMP/notes.md" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -318,7 +323,7 @@ jobs:
   # PyPI already has this version if this job fails: re-run only this job.
   # A leftover draft is deleted first; a published immutable release needs a new version.
   release:
-    needs: publish
+    needs: [build, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -356,6 +361,7 @@ jobs:
           GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
           GH_REPO: {% raw %}${{ github.repository }}{% endraw %}
           TAG: {% raw %}${{ github.ref_name }}{% endraw %}
+          NOTES_SHA256: {% raw %}${{ needs.build.outputs.notes }}{% endraw %}
         run: |-
           set -euo pipefail
           cd assets
@@ -367,6 +373,6 @@ jobs:
           cp ../sbom-attestation/*.json "$sdist.sbom.intoto.jsonl"
           {{ attach_and_verify('python-release.yml') | indent(10) }}
           gh attestation verify "$sdist" --repo "$GH_REPO" --bundle "$sdist.sbom.intoto.jsonl" \
-            --predicate-type https://cyclonedx.org/bom --signer-workflow "$GH_REPO/.github/workflows/python-release.yml"
+            --predicate-type https://cyclonedx.org/bom --signer-workflow "$GH_REPO/.github/workflows/python-release.yml" --source-ref "$GITHUB_REF"
           printf '\nThe SBOM lists the dependency versions this release was tested with, not what an install will resolve.\n' >>../notes/notes.md
           {{ create_release('../notes/notes.md', ' ./*') | indent(10) }}

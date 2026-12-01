@@ -4,7 +4,7 @@
 # Runs from the repo root, after cases.sh.
 
 OUT=$out uv run --no-project --with pyyaml --with json5 python - <<'PY'
-import ast, collections, itertools, json, json5, os, pathlib, subprocess, tempfile, tomllib, yaml
+import ast, collections, hashlib, itertools, json, json5, os, pathlib, subprocess, tempfile, tomllib, yaml
 
 load = {".json": json.loads, ".json5": json5.loads, ".jsonc": json5.loads, ".toml": tomllib.loads,
         ".yml": yaml.safe_load, ".yaml": yaml.safe_load}
@@ -55,10 +55,14 @@ release = python_release["release"]
 assert python_release["publish"]["needs"] == ["build", "test"], python_release["publish"]
 assert not any("uv sync" in s.get("run", "") for s in python_release["build"]["steps"]), python_release["build"]
 assert any("uv sync --locked" in s.get("run", "") for s in python_release["test"]["steps"]), python_release["test"]
-assert release["needs"] == "publish", release
+assert release["needs"] == ["build", "publish"], release
+assert release["steps"][-1]["env"]["NOTES_SHA256"] == "${{ needs.build.outputs.notes }}", release
 assert release["permissions"] == {"contents": "write"}, release
 assert not any("checkout" in s.get("uses", "") for s in release["steps"]), release
 publish_script = release["steps"][-1]["run"]
+# Only this workflow, from this tag, signs what the release carries.
+assert publish_script.count('--source-ref "$GITHUB_REF"') == 2, publish_script
+notes_sha = hashlib.sha256(b"Release notes").hexdigest()
 verify = ["verify"] * 4
 # Every attestation is checked before the draft exists, so a failed check leaves nothing to delete.
 # `view` asks whether an earlier run left a draft (VIEW=true), published the release (VIEW=false) or
@@ -86,6 +90,7 @@ for fail, view, expected in [("", "", [*verify, "view", "create", "edit"]),
         gh.chmod(0o755)
         result = subprocess.run(["bash", "-c", publish_script], cwd=work,
                                 env={"PATH": f"{work / 'bin'}:/usr/bin:/bin", "TAG": "v1.2.3", "GH_REPO": "o/r",
+                                     "GITHUB_REF": "refs/tags/v1.2.3", "NOTES_SHA256": notes_sha,
                                      "FAIL": fail, "VIEW": view}, check=False)
         assert (result.returncode != 0) == bool(fail), result
         assert (work / "calls").read_text().splitlines() == expected
@@ -93,9 +98,17 @@ for fail, view, expected in [("", "", [*verify, "view", "create", "edit"]),
         for bundle in ("package.whl", "package.tar.gz", "package.tar.gz.cdx.json"):
             assert (work / f"assets/{bundle}.intoto.jsonl").is_file()
         assert (work / "assets/package.tar.gz.sbom.intoto.jsonl").is_file()
+        # Notes that differ from what the build hashed stop the job before gh runs.
+        if not fail and not view:
+            (work / "calls").unlink()
+            (work / "notes/notes.md").write_text("Swapped notes")
+            result = subprocess.run(["bash", "-c", publish_script], cwd=work, capture_output=True, text=True,
+                                    env={"PATH": f"{work / 'bin'}:/usr/bin:/bin", "TAG": "v1.2.3", "GH_REPO": "o/r",
+                                         "GITHUB_REF": "refs/tags/v1.2.3", "NOTES_SHA256": notes_sha}, check=False)
+            assert result.returncode and "release notes changed" in result.stdout, result
+            assert not (work / "calls").exists()
 # A re-run that finds the version on a registry goes on only when the registry holds this build's
 # bytes, and publishes when it holds nothing. The fakes stand in for curl, npm and cargo.
-import hashlib
 def step(path, job, name):
     jobs = yaml.safe_load((out / path).read_text())["jobs"]
     return next(x["run"] for x in jobs[job]["steps"] if x.get("name") == name)
@@ -247,7 +260,8 @@ with tempfile.TemporaryDirectory() as tmp:
                   "release-extra-2/SHA256SUMS"):
         (work / asset).touch()
     publish_extra = step(extra_workflow, "release", "publish the GitHub release")
-    result = run_step(publish_extra, work, {"TAG": "v1.2.3", "GH_REPO": "o/r"}, {
+    result = run_step(publish_extra, work, {"TAG": "v1.2.3", "GH_REPO": "o/r", "GITHUB_REF": "refs/tags/v1.2.3",
+                                            "NOTES_SHA256": hashlib.sha256(b"").hexdigest()}, {
         "gh": 'case "$2" in verify) echo "$3" >>../verified ;; esac\n',
     })
     assert result.returncode == 0, result

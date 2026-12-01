@@ -46,6 +46,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      notes: {% raw %}${{ steps.notes.outputs.sha256 }}{% endraw %}
 {%- if ts_dir != '.' %}
     defaults:
       run:
@@ -65,6 +67,18 @@ jobs:
           GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
         run: bash "$GITHUB_WORKSPACE/.github/scripts/verify-tag.sh" --fetch "$TAG" "origin/$DEFAULT_BRANCH"
 
+      # Every release needs this tag's CHANGELOG.md section: no section, no publish.
+      # The release job checks the notes against this hash.
+      - id: notes
+        run: |
+          "$GITHUB_WORKSPACE/.github/scripts/release-notes.sh" "$GITHUB_REF_NAME" "$GITHUB_WORKSPACE/CHANGELOG.md" >"$RUNNER_TEMP/notes.md"
+          echo "sha256=$(sha256sum <"$RUNNER_TEMP/notes.md" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: {% raw %}${{ runner.temp }}{% endraw %}/notes.md
+
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
 {%- if ts_dir != '.' %}
         with:
@@ -82,14 +96,6 @@ jobs:
 
       # The tarball takes its version from package.json, not the tag: refuse a mismatch.
       - run: test "$(node -p 'require("./package.json").version')" = "${GITHUB_REF_NAME#v}"
-
-      # Every release needs this tag's CHANGELOG.md section: no section, no publish.
-      - run: '"$GITHUB_WORKSPACE/.github/scripts/release-notes.sh" "$GITHUB_REF_NAME" "$GITHUB_WORKSPACE/CHANGELOG.md" >"$RUNNER_TEMP/notes.md"'
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-notes
-          path: {% raw %}${{ runner.temp }}{% endraw %}/notes.md
 
       # Publish only what passes, on the exact commit being released.
       - run: pnpm run check
@@ -199,7 +205,7 @@ jobs:
   # behind. With publish_to_pypi or publish_to_crates their workflow makes the release, whether
   # or not this publish passed. No checkout or project code runs with the write token.
   release:
-    needs: publish
+    needs: [build, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -227,6 +233,7 @@ jobs:
           GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
           GH_REPO: {% raw %}${{ github.repository }}{% endraw %}
           TAG: {% raw %}${{ github.ref_name }}{% endraw %}
+          NOTES_SHA256: {% raw %}${{ needs.build.outputs.notes }}{% endraw %}
         run: |-
           set -euo pipefail
           cd assets
