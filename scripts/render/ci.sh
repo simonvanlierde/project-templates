@@ -355,6 +355,10 @@ grep -qxF '    [ -z "$new$gone" ]' m/just/python.just
 (lacks -q 'mutmut run.*/dev/null' m/just/python.just)
 # shellcheck disable=SC2016 # a literal recipe line
 grep -qF ' py-mutation $patterns' m/just/python.just
+# Patterns reach mutmut as arguments, never pasted into the script: they come from file names.
+# shellcheck disable=SC2016 # a literal recipe line
+grep -qxF '    uv run mutmut run "$@"' m/just/python.just
+(lacks -qF '{{ names }}' m/just/python.just)
 # The per-change recipes: python maps the diff to functions with a script, rust and go use
 # the tool's own diff mode, ts hands Stryker the changed source files (it has no diff mode).
 test -f m/just/mutation_diff.py
