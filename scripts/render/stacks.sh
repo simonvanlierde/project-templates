@@ -145,7 +145,7 @@ grep -qxF "        if: startsWith(github.ref, 'refs/tags/')" c/.github/workflows
 # Both package workflows exist; Python creates the GitHub release after PyPI.
 test ! -e c/.github/workflows/release.yml
 test -f c/.github/workflows/ts-release.yml
-grep -qx "    needs: publish" c/.github/workflows/python-release.yml
+grep -qx "    needs: \[build, publish\]" c/.github/workflows/python-release.yml
 # The build job installs only uv; the dev group syncs in the test job that publish waits for.
 grep -qx "    needs: \[build, test\]" c/.github/workflows/python-release.yml
 # The build refuses a tag that does not match the manifest version it publishes.

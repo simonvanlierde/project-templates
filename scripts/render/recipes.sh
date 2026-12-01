@@ -144,6 +144,12 @@ printf '%s\n' 'ok  classified==1.0: MIT' 'NOT ALLOWED  custom==1.0: Free for non
 grep -E '^(ok|NOT ALLOWED) ' "$meta/out" | diff "$meta/want" -
 test "$rc" = 1
 grep -qF 'record it under KNOWN' "$meta/out"
+# A KNOWN entry covers only the version it names: a new release is read from its metadata again.
+sed 's/^KNOWN: dict\[str, str\] = {}$/KNOWN = {"custom==1.0": "MIT", "hidden==0.9": "MIT"}/' \
+  "$out/a/scripts/check_licenses.py" >"$meta/known.py"
+(cd "$meta" && UV="$meta/uv" PYTHONPATH=site python3 -S known.py) >"$meta/out" 2>&1 || true
+grep -qxF 'ok  custom==1.0: MIT' "$meta/out"
+grep -qxF 'NOT ALLOWED  hidden==1.0: MIT ...' "$meta/out"
 # A platform uv cannot install fails the check: it never passes unchecked.
 rc=0
 (cd "$meta" && UV=false PYTHONPATH=site python3 -S "$out/a/scripts/check_licenses.py") >"$meta/out" 2>&1 || rc=$?
@@ -298,7 +304,11 @@ test ! -e t/.github/workflows/release.yml
 uv run --no-project --with pyyaml python - t/.github/workflows/ts-release.yml c/.github/workflows/ts-release.yml <<'PYTEST'
 import sys, yaml
 only, both = (yaml.safe_load(open(p))["jobs"] for p in sys.argv[1:])
-assert only["release"]["needs"] == "publish", only["release"]
+assert only["release"]["needs"] == ["build", "publish"], only["release"]
+assert only["release"]["steps"][-1]["env"]["NOTES_SHA256"] == "${{ needs.build.outputs.notes }}", only["release"]
+# The notes are hashed before pnpm install runs any dependency code.
+runs = [s.get("run", "") for s in only["build"]["steps"]]
+assert next(i for i, r in enumerate(runs) if "release-notes.sh" in r) < runs.index("pnpm install --frozen-lockfile"), runs
 assert only["release"]["permissions"] == {"contents": "write"}, only["release"]
 assert "release" not in both, both.keys()
 assert not any("checkout" in s.get("uses", "") for s in only["release"]["steps"]), "the write token runs no project code"
