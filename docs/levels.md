@@ -18,7 +18,7 @@ A requirement applies to every repo, or only to repos with one of its traits. Th
 | --- | --- |
 | `web` | `ts_kind=web-app`, or a `site` |
 | `cli` | A Rust or Go binary, or a Python `data-pipeline` (the computed `cli` answer) |
-| `package` | `publish_to_pypi`, `publish_to_npm`, or `rust_kind=library` (a crate for crates.io) |
+| `package` | `publish_to_pypi`, `publish_to_npm`, or `publish_to_crates` with `rust_kind=library` |
 | `pipeline` | `python_kind=data-pipeline` |
 | `numerics` | `python_kind=research` |
 

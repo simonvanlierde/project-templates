@@ -241,6 +241,12 @@ def test_a_published_binary_crate_is_not_a_package():
     assert "package" in check_level.answer_traits(binary | {"rust_kind": "library"})
 
 
+def test_an_unpublished_library_crate_is_not_a_package():
+    library = {"stacks": ["rust"], "rust_kind": "library"}
+    assert "package" not in check_level.answer_traits(library)
+    assert "package" not in check_level.answer_traits(library | {"publish_to_crates": False})
+
+
 def test_pnpm_api_script_counts_as_an_api_check():
     assert check_level.API_CHECK.search("      - run: pnpm run api")
     assert not check_level.API_CHECK.search("      - run: pnpm apilint")
