@@ -37,8 +37,8 @@ test -f a/renderme.go
 test ! -e a/main.go
 grep -qF 'renderme "github.com/example-org/render-me"' a/example_test.go
 grep -qx '    @just go-check' a/justfile
-# govulncheck fails until go-sync writes go.sum, so the README's setup runs it.
-grep -q '^just go-sync' a/README.md
+# govulncheck fails until go-sync writes go.sum, so the setup in DEVELOPMENT.md runs it.
+grep -q '^just go-sync' a/DEVELOPMENT.md
 grep -q 'id: golangci-lint$' a/.pre-commit-config.yaml
 grep -q golang.go a/.vscode/extensions.json
 grep -q 'package-ecosystem: gomod' a/.github/dependabot.yml
@@ -301,9 +301,10 @@ test -f d/pipe/src/pipe_me/pipeline.py
 test -f d/pipe/data/raw/.gitkeep
 test ! -e d/pipe/data/processed/.gitkeep
 grep -qF '](pipe/sources.toml)' d/ATTRIBUTION.md
-grep -qF '](pipe/sources.toml)' d/README.md
+grep -qF '](pipe/sources.toml)' d/DEVELOPMENT.md
 # The week-old-release escape hatch names each nested lockfile owner, and only those.
 (lacks -q 'exclude-newer' d/README.md)
+grep -qx '### Pipeline upkeep' d/DEVELOPMENT.md
 grep -qF 'uv and pnpm lock only' d/.github/CONTRIBUTING.md
 grep -q 'in .pipe/pyproject\.toml. or .minimumReleaseAgeExclude. in .web/pnpm-workspace\.yaml.' d/.github/CONTRIBUTING.md
 (lacks -q 'exclude-newer' h/.github/CONTRIBUTING.md)

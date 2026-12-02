@@ -43,7 +43,7 @@ if TYPE_CHECKING:
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_VERSION = 1
 LEVELS = ("minimal", "standard", "community")
-TRAITS = ("web", "cli", "package", "pipeline", "numerics")
+TRAITS = ("web", "cli", "package", "installable", "pipeline", "numerics")
 ANSWERS = ".copier-answers.yml"
 Result = tuple[str, str]  # (status, evidence)
 
@@ -130,6 +130,12 @@ def answer_traits(a: dict) -> set[str]:
         out.add("package")
     if rust_kind == "library" and a.get("publish_to_crates"):
         out.add("package")
+    if (
+        (a.get("publish_to_pypi") and "python" in stacks)
+        or (a.get("publish_to_npm") and "ts" in stacks)
+        or (a.get("publish_to_crates") and "rust" in stacks)
+    ):
+        out.add("installable")
     out |= {"data-pipeline": {"pipeline"}, "research": {"numerics"}}.get(kind, set())
     return out
 

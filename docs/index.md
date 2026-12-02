@@ -10,12 +10,12 @@ local checks, CI and a weekly template update PR.
    [pick your stacks](usage.md#choosing-your-stacks) yourself.
 2. Install the tools in the [quick start](https://github.com/simonvanlierde/project-templates#quick-start)
    and run Copier in an empty repository.
-3. Follow the generated README and run `just check`.
+3. Follow the generated DEVELOPMENT.md and run `just check`.
 
 ## Reference
 
 - **Updating?** [Review a template update](updates.md#keeping-your-project-up-to-date) or
   [adopt the template in an existing repo](updates.md#adopting-the-template-in-an-existing-repo).
-- **Working at CML?** Follow the [CML setup guide](cml-golden-path.md) from render to monitoring.
 - **Setting up GitHub?** See [branch protection and publishing](setup.md),
   [hosting](hosting.md) or [repo levels and the OpenSSF badge](levels.md).
+- **Working at Leiden University's CML?** Follow the [CML setup guide](cml-golden-path.md) from render to monitoring.

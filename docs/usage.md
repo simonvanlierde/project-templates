@@ -52,13 +52,13 @@ copier copy --data-file answers.yml gh:simonvanlierde/project-templates "$PWD"
 | `public_data` | Off; adds CORS headers for `/data/*` in `_headers` ([Interface and public data](hosting.md#interface-and-public-data)) |
 | `robots_txt` | Off; Worker sites and root web apps ship `robots.txt` automatically; `yes` adds it to Pages sites and sub-path apps ([Crawler policy](hosting.md#crawler-policy)) |
 | `worker` | Off; adds a Worker script for `/api/*` ([Worker script](hosting.md#worker-script)) |
-| `extras` | `cold_install` at `standard`/`community` (plus `platforms` for CLIs and libraries); else none ([Optional features](#optional-features)) |
+| `extras` | `cold_install` (tests README install in a clean container) at `standard`/`community`, plus `platforms` for CLIs and libraries; else none ([Optional features](#optional-features)) |
 | `level` | `standard` for public licensed repos ([Levels](levels.md)) |
 | `decision_records` | On for `web-service`, `data-pipeline`, `web-app`, Compose-only, and `community` ([Decision records](#decision-records)) |
 | `module_name`, `go_module` | Derived from `project_name` and `github_user` |
 | `python_version`, `python_min`, `node_version`, `go_version` | Current stable releases (`python_min` is two minor versions below) |
 | `rust_version` | Crate MSRV (`rust-version` in `Cargo.toml`), current stable minor by default |
-| `python_api` | On with Zensical docs; asked when publishing to PyPI ([API-break check](#api-break-check)) |
+| `python_api` | On with a Zensical docs site; asked when publishing to PyPI ([API-break check](#api-break-check)) |
 | `publish_to_pypi`, `publish_to_npm`, `publish_to_crates`, `publish_to_ghcr` | Off ([Publishing](setup.md#publishing)) |
 | `python_release_asset_dirs` | Empty; extra GitHub release asset folders for PyPI releases ([Publishing](setup.md#publishing)) |
 | `app_port` | `8000` |
@@ -93,7 +93,7 @@ Select any combination of stacks:
 | `docker` | Dockerfile for Python + root `compose.yaml`; without `python`, a [Compose-only repo](#compose-only-repos) |
 
 Each stack adds a CI workflow in `.github/workflows/` and recipes in `just/<stack>.just`.
-Every project gets `README.md`, `CHANGELOG.md`, `.gitignore`, `.editorconfig`, dependency bot
+Every project gets `README.md`, `DEVELOPMENT.md`, `CHANGELOG.md`, `.gitignore`, `.editorconfig`, dependency bot
 config, git hooks, and `AGENTS.md`. Licensed projects also get `LICENSE` and `REUSE.toml`.
 
 CLI binaries (Rust, Go, or Python `data-pipeline`) get `docs/accessibility.md` documenting
@@ -237,7 +237,8 @@ Both files are yours after the first render.
 require that stack; `property` and `mutation` require a library kind.
 
 Public, licensed repos at `standard` or `community` start with `cold_install`, plus
-`platforms` for CLIs and libraries.
+`platforms` for CLIs and libraries. `cold_install` renders `cold-install.yml` only when
+the project sets `publish_to_pypi`, `publish_to_npm` or `publish_to_crates`.
 
 To change extras later:
 

@@ -115,7 +115,7 @@ _message_before_copy: |
   and email can come from Copier's settings file instead: see "Your details" in
   https://github.com/simonvanlierde/project-templates#your-details
 _message_after_copy: |
-  Next, in the new project:
+  Next, in the new project (see DEVELOPMENT.md ## Set up for once-per-machine tools and git hooks):
   {%- for stack in stacks if stack != 'docker' %}
     just {{ {'python': 'py', 'ts': 'ts', 'rust': 'rs', 'go': 'go'}[stack] }}-sync
   {%- endfor %}
@@ -611,7 +611,7 @@ extras:
     Upload coverage to Codecov (Python or TypeScript; needs CODECOV_TOKEN): codecov
     Benchmark pull requests on CodSpeed (Python or Rust; import the repo on codspeed.io): codspeed
     Profiling recipes (Python or Rust): profiling
-    Verify README setup in a fresh Debian container: cold_install
+    Verify the README's install and usage steps in a fresh Debian container (published packages and tools only): cold_install
     Run the tests on macOS and Windows weekly (Python, TypeScript, Rust or Go): platforms
     Searchable documentation on GitHub Pages (Zensical or Starlight; Python libraries on Zensical can include an API reference): docs_site
     Property tests for library code (generated inputs, plus extended weekly runs): property
@@ -669,11 +669,6 @@ profiling:
   type: bool
   when: false
   default: "{{ 'profiling' in extras }}"
-
-cold_install:
-  type: bool
-  when: false
-  default: "{{ 'cold_install' in extras }}"
 
 platforms:
   type: bool
@@ -997,6 +992,13 @@ publish_to_crates:
     A binary's release builds on an Arm runner, which GitHub gives only public repos: make the repo public, or turn publish_to_crates off.
     {% endif %}
 
+# Computed, never asked or stored. cold-install.yml installs what the project publishes, so
+# it renders only with a publish_to_* answer; it sits here because those are asked after extras.
+cold_install:
+  type: bool
+  when: false
+  default: "{{ 'cold_install' in extras and (publish_to_pypi or publish_to_npm or publish_to_crates) }}"
+
 # --- go -----------------------------------------------------------------------
 
 go_module:
@@ -1087,7 +1089,7 @@ mkdocstrings_python_version:
   when: false
   default: 2.0.10
 
-# Computed, never asked: the golangci-lint release that the README and go.yml pin,
+# Computed, never asked: the golangci-lint release that DEVELOPMENT.md and go.yml pin,
 # kept in one place. `just go-check` runs whichever golangci-lint is on PATH. Renovate bumps it from its `# renovate:` line.
 # renovate: datasource=github-releases depName=golangci/golangci-lint
 golangci_lint_version:
@@ -1095,7 +1097,7 @@ golangci_lint_version:
   when: false
   default: v2.15.0
 
-# Computed, never asked: the prek the README installs. Keep it equal to PREK_VERSION in
+# Computed, never asked: the prek that DEVELOPMENT.md installs. Keep it equal to PREK_VERSION in
 # checks.yml and advisories.yml and to package.json's @j178/prek (scripts/check-render.sh asserts that). Renovate bumps it from its `# renovate:` line.
 # renovate: datasource=github-releases depName=j178/prek
 prek_version:

@@ -171,7 +171,10 @@ done
 grep -q 'project edit' "$out/h/go.mod"
 grep -q 'project edit' "$out/h/docs/index.md"
 # The practice level still supplies the initial selection when extras is omitted.
-test -f "$out/w/.github/workflows/cold-install.yml"
+# w publishes nothing, so it keeps the answer and renders no workflow; cb publishes and has both.
+grep -qx -- '- cold_install' "$out/w/.copier-answers.yml"
+test ! -e "$out/w/.github/workflows/cold-install.yml"
+test -f "$out/cb/.github/workflows/cold-install.yml"
 grep -qx 'extras: \[\]' "$out/minimal-extras/.copier-answers.yml"
 test ! -e "$out/minimal-extras/.github/workflows/cold-install.yml"
 # Rendered again over edited starter pages, which stay the project's.
@@ -321,7 +324,7 @@ grep -qF 'actions/workflows/compose.yml/badge.svg' "$c/README.md"
 # The wording that replaced other stacks' text.
 grep -q 'release or commit' "$c/.github/SECURITY.md"
 grep -q 'label: Release or commit' "$c/.github/ISSUE_TEMPLATE/bug.yml"
-grep -q 'The README says how to install prek' "$c/.pre-commit-config.yaml"
+grep -q 'DEVELOPMENT.md says how to install prek' "$c/.pre-commit-config.yaml"
 grep -q 'image: .*@sha256:' "$out/compose/compose.yaml"
 grep -q '127.0.0.1:' "$out/compose/compose.yaml"
 # Every port binds to loopback: a bare "8080:80" reaches the LAN past the host firewall.
@@ -389,12 +392,10 @@ echo '# project edit' >>"$out/compose/compose.yaml"
 grep -q 'project edit' "$out/compose/.env.example"
 grep -q 'project edit' "$out/compose/compose.yaml"
 
-# compose2: Renovate reads the Compose file, and the cold-install job (a container with no
-# Docker daemon) must not run the recipes that need one.
+# compose2: Renovate reads the Compose file.
 "${copier[@]}" --vcs-ref=HEAD --data 'extras=[cold_install]' --data project_name=compose-two --data 'stacks=[docker]' \
   --data dependency_bot=renovate --data public=false . "$out/compose2"
 grep -qF "'docker-compose': { enabled: true }" "$out/compose2/renovate.json5"
-grep -E "^ +grep -vE" "$out/compose2/.github/workflows/cold-install.yml" | has -qE '\|check\|fmt\||check\|fmt'
 
 # pw: a web app with a Python package on PyPI. python-release.yml takes over from
 # release.yml, so it refuses a tag that differs from web/package.json.
@@ -419,19 +420,7 @@ assert cargo == [{"matchManagers": ["cargo"], "matchUpdateTypes": ["lockFileMain
                   "groupName": "cargo lock file maintenance", "automerge": False}], cargo
 assert not [r for r in other["packageRules"] if "lockFileMaintenance" in r.get("matchUpdateTypes", [])]
 PY
-# The same project with an image still runs `just check` there.
-bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[cold_install]' --data project_name=compose-img --data 'stacks=[python,docker]' \
-  . "$out/compose3"
-# A Compose-only repo with another stack runs that stack's own check and fmt there.
-bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[cold_install]' --data project_name=compose-mix --data 'stacks=[python,docker]' \
-  --data docker_image=false . "$out/compose-mix"
 bg_wait
-(lacks -qE '\|check\|fmt' "$out/compose3/.github/workflows/cold-install.yml")
-(lacks -qE '\|check\|fmt' "$out/compose-mix/.github/workflows/cold-install.yml")
-mkdir -p "$out/mix"
-printf 'uv sync\njust check       # all\njust fmt\n' >"$out/mix/readme.sh"
-RUNNER_TEMP=$out/mix bash -c "$(grep -E '^ +sed -i -E' "$out/compose-mix/.github/workflows/cold-install.yml")"
-[ "$(cat "$out/mix/readme.sh")" = "$(printf 'uv sync\njust py-check       # all\njust py-fmt')" ]
 
 # docker without python, or docker_image=false, is a Compose-only repo too. With no
 # image the flat layout is allowed.

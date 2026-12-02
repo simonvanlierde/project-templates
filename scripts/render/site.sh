@@ -133,7 +133,7 @@ for r in m k h ds; do
   grep -qx '    node .github/scripts/page-weight.mjs _docs' "$r/justfile"
   # k adopts a project that keeps its own README.
   # shellcheck disable=SC2016 # literal Markdown
-  [ "$r" = k ] || grep -qF '`just docs-page-weight` runs the same check' "$r/README.md"
+  [ "$r" = k ] || grep -qF '`just docs-page-weight` runs the same check' "$r/DEVELOPMENT.md"
 done
 # Docs engines: Zensical for the Python and Go renders above and the zt one, Starlight for the Rust
 # one (the default there), a Python one that asked for it and the web app's twin.
@@ -289,7 +289,7 @@ fi
 grep -qF "a <script> in the Markdown would run under the page's policy" starlight-script.log
 rm "$out/st-build/docs/scripted.md"
 # k keeps its own README.
-for r in m h ds; do grep -qx '## Documentation' "$r/README.md"; done
+for r in m h ds; do grep -qx '### Documentation' "$r/DEVELOPMENT.md"; done
 for r in m h; do
   jq -e '.rules[0].parameters.required_status_checks | any(.context == "docs: build")' "$r/.github/rulesets/main-checks.json" >/dev/null
 done
@@ -430,7 +430,7 @@ for r in x r d y t; do
   test -f "$r/.github/scripts/page-weight.mjs"
   grep -qx '      - run: just site-page-weight' "$r/.github/workflows/site.yml"
   # shellcheck disable=SC2016 # literal Markdown
-  grep -qF '`just site-page-weight` runs the same check' "$r/README.md"
+  grep -qF '`just site-page-weight` runs the same check' "$r/DEVELOPMENT.md"
 done
 grep -qx '    node .github/scripts/page-weight.mjs _site' x/justfile
 grep -qx '    node .github/scripts/page-weight.mjs site/dist /site-me' y/justfile
@@ -749,15 +749,22 @@ test ! -s "$gate_sh/gho"
 grep -qxF "      - if: steps.gate.outputs.run == 'true'" <<<"$(sed -n '/^  deploy:$/,/^  [a-z]/p' x/.github/workflows/site.yml)"
 # dlx resolves wrangler without a lockfile, so it waits the same week as an install.
 grep -qxF "          WRANGLER: pnpm --config.minimum-release-age=10080 dlx wrangler@$wrangler_pin" x/.github/workflows/site.yml
-# The site's README section, with its own previews heading unless the web app's is there.
-for r in x y d; do grep -qx '## Site' "$r/README.md"; done
-grep -qx '### Pull request previews' x/README.md
-test "$(grep -cx '### Pull request previews' d/README.md)" = 1
-grep -qF 'cli-me-site-pr-<number>' x/README.md
-grep -qF 'just site-sync' y/README.md
-grep -q 'You need .*\[pnpm\]' y/README.md
-(lacks -q '\[pnpm\]' x/README.md)
-(lacks -qx '## Site' a/README.md)
+# The site's DEVELOPMENT.md section, with its own previews heading unless the web app's is there.
+for r in x y d; do grep -qx '### Site' "$r/DEVELOPMENT.md"; done
+grep -qx '### Pull request previews' x/DEVELOPMENT.md
+test "$(grep -cx '### Pull request previews' d/DEVELOPMENT.md)" = 1
+grep -qF 'cli-me-site-pr-<number>' x/DEVELOPMENT.md
+grep -qF 'just site-sync' y/DEVELOPMENT.md
+grep -q 'You need .*\[pnpm\]' y/DEVELOPMENT.md
+(lacks -q '\[pnpm\]' x/DEVELOPMENT.md)
+(lacks -qx '### Site' a/DEVELOPMENT.md)
+# The root README is for users: deploy secrets and the page-weight budget are maintainer detail.
+for r in d wk x y cfp; do
+  (lacks -q -e CLOUDFLARE_API_TOKEN -e page-weight -e '^## Site' -e '^## Deploy' -e '^## Development' "$r/README.md")
+  grep -qx '## Maintainer tasks' "$r/DEVELOPMENT.md"
+  grep -qF CLOUDFLARE_API_TOKEN "$r/DEVELOPMENT.md"
+  grep -qF page-weight "$r/DEVELOPMENT.md"
+done
 # The copier-update PR names the Astro lockfile refresh too.
 # shellcheck disable=SC2016
 grep -qF '\`just site-sync\`' y/.github/workflows/copier-update.yml
@@ -819,10 +826,10 @@ grep -qxF "        run: '\"\$GITHUB_WORKSPACE/.github/scripts/deploy-worker.sh\"
 (lacks -q 'Preview.*--domain' wk/.github/workflows/ts.yml cfp/.github/workflows/site.yml)
 (lacks -q -- '--domain' d/.github/workflows/ts.yml s/.github/workflows/ts.yml cfa/.github/workflows/site.yml x/.github/workflows/site.yml)
 # shellcheck disable=SC2016 # the backticks are Markdown
-grep -qF 'Only `production`'"'"'s token also needs Zone > Workers Routes: Edit for the zone that holds `app.example.org`' wk/README.md
+grep -qF 'Only `production`'"'"'s token also needs Zone > Workers Routes: Edit for the zone that holds `app.example.org`' wk/DEVELOPMENT.md
 # shellcheck disable=SC2016 # the backticks are Markdown
-grep -qF 'only `production`'"'"'s token also gets Zone > Workers Routes: Edit for the zone of `demo.example.org`' cfp/README.md
-(lacks -q 'Workers Routes' d/README.md s/README.md cfa/README.md x/README.md)
+grep -qF 'only `production`'"'"'s token also gets Zone > Workers Routes: Edit for the zone of `demo.example.org`' cfp/DEVELOPMENT.md
+(lacks -q 'Workers Routes' d/DEVELOPMENT.md s/DEVELOPMENT.md cfa/DEVELOPMENT.md x/DEVELOPMENT.md)
 # The site on a Worker: production deploys the build job's artifact with the site's
 # config, in the production environment, and neither job touches Pages or serves under /<repo>/.
 for r in cfp cfa; do
@@ -854,8 +861,8 @@ grep -qx '      name: github-pages' <<<"$(sed -n '/^  deploy:$/,/^  [a-z]/p' x/.
 grep -qx '  site: "https://cfa-me-site.example-org.workers.dev",' cfa/site/astro.config.mjs
 (lacks -q 'base:' cfa/site/astro.config.mjs)
 # shellcheck disable=SC2016 # the backticks are Markdown
-grep -q 'deploys that build to the Cloudflare Worker `cf-me-site`' cfp/README.md
-grep -q 'deploys that build to GitHub Pages' x/README.md
+grep -q 'deploys that build to the Cloudflare Worker `cf-me-site`' cfp/DEVELOPMENT.md
+grep -q 'deploys that build to GitHub Pages' x/DEVELOPMENT.md
 # site_url: asked of a site on a Worker, defaulting to the site Worker's address; a Pages
 # site has none.
 grep -qx 'site_url: https://cfa-me-site.example-org.workers.dev' cfa/.copier-answers.yml

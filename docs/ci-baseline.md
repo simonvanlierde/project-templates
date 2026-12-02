@@ -59,7 +59,7 @@ Each piece turns on with one value in `extras`.
 | Pull request benchmarks | `benchmarks.yml` (`codspeed` extra) | Runs CodSpeed instruction-count benchmarks on PRs that touch benchmarked code and on every push to `main`, using OIDC authentication. A public project's `CONTRIBUTING.md` asks for a benchmark case at the documented input bound for parsers and importers, and a release check of the capped entry points |
 | Documentation site build | `docs.yml` (`docs_site` extra) | Builds `docs/` on every pull request and push to `main` (Zensical in `--strict` mode, or Starlight followed by link, anchor, origin, script-hash and axe checks), and deploys that build from `main` to GitHub Pages |
 | Tests on macOS and Windows | `platforms.yml` (`platforms` extra) | Runs each stack's tests on `macos-latest` and `windows-latest` weekly, without lint or type checks. Also runs on a pull request that changes the workflow; not a required check |
-| Cold-install setup verification | `cold-install.yml` (`cold_install` extra) | Executes README development instructions in a minimal Debian container to catch missing prerequisites. Runs on a pull request that changes the README, `justfile`, `just/` or `.python-version`, and weekly |
+| Cold-install setup verification | `cold-install.yml` (`cold_install` extra) | Runs the README's `## Usage` `sh` blocks in a minimal Debian container, rewriting bare `<cmd> <pkg>` install lines to install from the checkout (extras or version pins still hit the registry), and prints a notice without failing when `## Usage` has no `sh` block. Renders only for a project that publishes to PyPI, npm or crates.io. Runs on a pull request that changes the README or `.python-version`, and weekly |
 
 ## Web apps and sites
 
@@ -85,6 +85,7 @@ The `web-app` kind of the TypeScript stack, or a `site`.
 | --- | --- | --- |
 | Publication provenance | Release workflows | Generates Sigstore attestations and provenance bundles for PyPI, npm, GHCR and Rust binary release archives |
 | Tag-based release publishing | Release workflows | Restricts publishing to version tags (`vX.Y.Z`) signed with a key in `.github/allowed_signers` on the default branch; disables manual workflow dispatch |
+
 Rendered workflows default to `contents: read` or `{}`. Docker containers execute as non-root users ([Docker images](tooling.md#docker-images)).
 
 > **Note**
@@ -103,7 +104,7 @@ CI skips hooks that require the local runtime environment (`ruff`, `ty`, `biome`
 | Docker base images pinned to SHA | The base image tag matches the `python_version` answer | In production deployments requiring byte-exact base images |
 | Unified "CI result" job | Stack-specific workflows are small enough to list directly in branch rules | When workflow matrices expand beyond manual ruleset configuration |
 | CODEOWNERS | Unnecessary for single-maintainer repositories | When adding multi-maintainer teams with distinct ownership areas |
-| Multi-browser Playwright matrix | Triples CI test duration; modern engines rarely exhibit isolated rendering bugs | When using browser-specific Web APIs across rendering engines. Run Firefox and WebKit on pushes to `main` and weekly, with deploy waiting on them rather than on PRs |
+| Multi-browser Playwright matrix | Triples CI test duration; modern engines rarely exhibit isolated rendering bugs | When using browser-specific Web APIs across rendering engines. Run Firefox and WebKit on pushes to `main` and weekly, and gate deploy on them instead of PRs |
 | Dynamic CSP inline script hashing | Template enforces strict `script-src 'self'` without inline scripts | Not needed under current zero-inline-script policy |
 | Offline service workers | Aggressive caching complicates rollback of broken deployments | When offline availability is an explicit user requirement |
 
@@ -127,7 +128,7 @@ A path filter skips work a pull request cannot affect. It never applies to pushe
 ## Caveats
 
 - **Dependency review:** Requires GitHub dependency graph. While it is off in a public repository, the job skips with a notice; `just repo-settings` turns it on by enabling Dependabot alerts. Skipped on private repositories without GitHub Advanced Security.
-- **zizmor:** Online audits (impostor commits, action advisories) require a GitHub token. CI passes the read-only `github.token`; locally, set `GH_TOKEN` to run online checks.
+- **zizmor:** Online audits (impostor commits, i.e. spoofed commit SHAs, and action advisories) require a GitHub token. CI passes the read-only `github.token`; locally, set `GH_TOKEN` to run online checks.
 - **Accessibility scope:** Automated axe and reflow tests apply exclusively to the `web-app` kind. CLI programs receive a static `docs/accessibility.md` specification.
 - **Local network bindings:** Local development servers bind `127.0.0.1` (`just serve`, Docker Compose port mappings, Vite dev servers). Deployed services communicate over HTTPS.
 - **Data pipeline network access:** `data-pipeline` projects fetch live sources in CI. The pipeline retries transient network errors three times over 35 seconds before failing.

@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LEVELS = ("minimal", "standard", "community")
-TRAITS = {"web", "cli", "package", "pipeline", "numerics"}
+TRAITS = {"web", "cli", "package", "installable", "pipeline", "numerics"}
 VERIFY = {"automated", "review"}
 FIELDS = {"area", "level", "traits", "text", "source", "verify", "since"}
 START, END = "<!-- levels:start -->", "<!-- levels:end -->"

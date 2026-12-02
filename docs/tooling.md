@@ -33,7 +33,7 @@ Install golangci-lint once per machine. The template pins the golangci-lint vers
 
 ## Git hooks
 
-[prek](https://prek.j178.dev), a drop-in pre-commit replacement, runs the hooks. One `.pre-commit-config.yaml` covers all stacks. The generated README pins the version in the `uv tool install` command. TypeScript-only projects use the `@j178/prek` devDependency.
+[prek](https://prek.j178.dev), a drop-in pre-commit replacement, runs the hooks. One `.pre-commit-config.yaml` covers all stacks. The generated DEVELOPMENT.md pins the version in the `uv tool install` command. TypeScript-only projects use the `@j178/prek` devDependency.
 
 | Area | Hooks |
 | --- | --- |
@@ -67,13 +67,13 @@ Two git hooks validate prose:
 
 ## Documentation rules
 
-- **Full URLs in package READMEs:** PyPI, npm, and crates.io render the project's `README.md` on their package pages. Relative links break when viewed on registry sites, so links to repository files and directories use absolute GitHub URLs (`https://github.com/<owner>/<repo>/...`). A render with `publish_to_pypi` or `publish_to_npm` writes its README links this way.
+- **Full URLs in package READMEs:** PyPI, npm, and crates.io render the project's `README.md` on their package pages. Relative links break when viewed on registry sites, so links to repository files and directories use absolute GitHub URLs (`https://github.com/<owner>/<repo>/...`). A render with `publish_to_pypi`, `publish_to_npm` or `publish_to_crates` writes its README links this way.
 - **Stable links to documentation on `main`:** When documentation or CLI error messages link to rules or guides, point to `main`. Rule identifiers are permanent; if a rule is deprecated or removed, keep a stub heading so historical links continue to resolve.
-- **Single source of truth:** The README holds the overview and quickstart; code comments and docstrings define API contracts; `docs/` holds extended guides and references.
+- **Single source of truth:** `README.md` holds the user overview and quickstart; `DEVELOPMENT.md` holds setup, checks, and maintainer tasks; code comments and docstrings define API contracts; `docs/` holds extended guides and references.
 
 ## Tasks
 
-[just](https://just.systems) runs the tasks. The root `justfile` imports a `just/<stack>.just` module per stack. Recipes carry a stack prefix (`py-`, `ts-`, `rs-`, `go-`, and `docker-` in a [Compose-only repo](usage.md#compose-only-repos)). The exceptions are kind-specific: `fetch`, `build`, `validate` and `pipeline` (data-pipeline), `serve` (web-service) and `up` (docker).
+[just](https://just.systems) runs the tasks. The root `justfile` imports a `just/<stack>.just` module per stack. Recipes use a stack prefix (`py-`, `ts-`, `rs-`, `go-`, and `docker-` in a [Compose-only repo](usage.md#compose-only-repos)). The exceptions are kind-specific: `fetch`, `build`, `validate` and `pipeline` (data-pipeline), `serve` (web-service) and `up` (docker).
 
 `just check` runs the checks of every enabled stack, then the `local-check` recipe in `just/local.just` if there is one. In a Compose-only repo it validates the Compose file and lints the shell scripts.
 

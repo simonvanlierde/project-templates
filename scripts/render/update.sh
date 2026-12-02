@@ -632,7 +632,8 @@ for selection, expected in [('all', features | {'property', 'mutation'}),
                           ('.github/workflows/benchmarks.yml', 'codspeed'),
                           ('.github/workflows/property.yml', 'property'),
                           ('.github/workflows/mutation.yml', 'mutation')]:
-        assert (project / path).exists() == (feature in expected), (selection, path)
+        # cold-install.yml also needs a publish_to_* answer, which a v0.14.0 project lacks.
+        assert (project / path).exists() == (feature in expected and feature != 'cold_install'), (selection, path)
     workflow = (project / '.github/workflows/python.yml').read_text()
     assert 'windows-latest' not in workflow, selection
     assert not list(project.rglob('*.rej')), selection
@@ -731,7 +732,7 @@ grep -qF 'cannot limit branches either' "$out/a/justfile"
   sed -n '/^extras:/,/^[a-z_]*:/p' "$p/.copier-answers.yml" | has -qx -- '- platforms'
   (lacks -q python_windows "$p/.copier-answers.yml")
   test -f "$p/.github/workflows/platforms.yml"
-  test -f "$p/.github/workflows/cold-install.yml"
+  test ! -e "$p/.github/workflows/cold-install.yml"
   (lacks -q windows "$p/.github/workflows/python.yml" "$p/.github/rulesets/main-checks.json")
   test -z "$(find "$p" -name '*.rej')"
 )

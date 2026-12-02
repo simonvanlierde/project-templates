@@ -71,8 +71,8 @@ git init</code></pre>
 <p data-chooser-status role="status"></p>
 <p>The command uses the latest released template. Copier asks for the remaining details, including the project owner and author. A web app also asks what user data it keeps. Choose advanced settings in Copier if you need different defaults.</p>
 <h3>Run the first checks</h3>
-<p>Use the generated README to install any extra tools and set up Git hooks. Follow the setup commands Copier prints, through <code>just check</code>.</p>
-<p>To deploy a web app, follow the generated README's Cloudflare setup.</p>
+<p>Follow Set up in the generated DEVELOPMENT.md to install dependencies, extra tools, and git hooks, then run <code>just check</code>.</p>
+<p>To deploy a web app, follow the Cloudflare setup under Maintainer tasks in the generated DEVELOPMENT.md.</p>
 </section>
 </div>
 
