@@ -122,13 +122,13 @@ render_tag=check-render-$(printf %s "$repo" | cksum | cut -d' ' -f1)
 trap 'git -C "$repo" tag -d "$render_tag" >/dev/null 2>&1 || true' EXIT
 git tag -f "$render_tag" >/dev/null
 
-# The tree of the files the renders and checks come from, uncommitted and untracked
+# The tree of the files the cases renders come from, uncommitted and untracked
 # edits included. A cases run records it; a later area run refuses renders it would not
 # make. A tree hash, not file times: CI unpacks the renders beside a fresh checkout.
 inputs_tree() {
   local index
   index=$(mktemp -d)
-  GIT_INDEX_FILE=$index/index git -C "$repo" add -A -- template includes copier.yml scripts/render
+  GIT_INDEX_FILE=$index/index git -C "$repo" add -A -- template includes copier.yml scripts/render/cases.sh .github/ci-copier-settings.yml
   GIT_INDEX_FILE=$index/index git -C "$repo" write-tree
   rm -rf "$index"
 }
@@ -138,7 +138,7 @@ if [[ $requested != *" cases "* ]] && [ -e "$out/.cases-vars" ]; then
   source "$out/.cases-vars"
   # shellcheck disable=SC2154 # .cases-vars sets cases_tree
   if [ "${cases_tree:-}" != "$(inputs_tree)" ]; then
-    echo "check-render: the template or the checks changed since $out was rendered; run the cases area into a new directory" >&2
+    echo "check-render: the template changed since $out was rendered; run the cases area into a new directory" >&2
     exit 2
   fi
 else

@@ -34,7 +34,7 @@ root: the output would land among the template files.
 
 ## Run the checks before you push
 
-`just check` runs the git hooks, render checks, strict docs build, docs page weights and chooser checks CI runs. The render includes
+`just check` runs the git hooks, strict docs build, docs page weights, chooser checks and render checks CI runs. The render includes
 uncommitted edits. The render checks run zizmor and jactionlint over four renders, and CI
 over every render, with the CITATION.cff schema check, because `.jinja` files aren't YAML:
 
@@ -44,8 +44,8 @@ just check
 
 `just hooks`, `just render`, `just docs` and `just chooser` run each part alone.
 A failed `just render` keeps its renders and prints the command that reruns one area against
-them, `scripts/check-render.sh <out> <area>`. It refuses once you edit the template or
-`scripts/render/`: render the cases into a new directory then.
+them, `scripts/check-render.sh <out> <area>`. It refuses once you edit `template/`, `includes/`, `copier.yml`,
+`scripts/render/cases.sh` or the CI copier settings: render the cases into a new directory then.
 The chooser checks every recommendation against the released template and current code.
 `just docs-serve` previews the documentation at <http://localhost:8000>.
 The docs workflow deploys `docs/` to GitHub Pages on pushes to `main`.
