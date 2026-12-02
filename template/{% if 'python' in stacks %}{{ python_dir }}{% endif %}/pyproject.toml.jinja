@@ -107,6 +107,7 @@ build-backend = "uv_build"
 # the author's own packages{% endif %}.
 # Set here, not user-wide, so every machine writes the same uv.lock.
 [tool.uv]
+required-version = ">={{ uv_version }}"
 exclude-newer = "1 week"
 {%- if python_kind == 'data-pipeline' %}
 # The template requires a sourceledger release that may be under a week old, so sourceledger

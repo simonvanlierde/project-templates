@@ -70,7 +70,7 @@ The advanced questions and their defaults:
 | `module_name`, `go_module` | Derived from project name and GitHub user |
 | `python_version`, `python_min`, `node_version`, `go_version` | Current stable releases; `python_min` defaults two minor versions below |
 | `rust_version` | The crate's minimum supported Rust version (`rust-version` in `Cargo.toml`), the current stable minor by default |
-| `python_api` | Enabled ([API-break check](#api-break-check)) |
+| `python_api` | On by default with Zensical docs. Copier asks when publishing to PyPI ([API-break check](#api-break-check)). |
 | `publish_to_pypi`, `publish_to_npm`, `publish_to_crates`, `publish_to_ghcr` | Disabled ([Publishing](setup.md#publishing)) |
 | `python_release_asset_dirs` | Empty list. For a PyPI release, set directories of extra GitHub release files ([Publishing](setup.md#publishing)). |
 | `app_port` | 8000 |
@@ -212,9 +212,12 @@ Licensed projects follow the [REUSE specification](https://reuse.software). `REU
 
 ## API-break check
 
-With `publish_to_pypi`, a Python library gets an `api` job in `python.yml`. It runs griffe against the last git tag and fails when a public name loses or changes a parameter. Every name without a leading underscore counts as public.
+A Python library gets an `api` job in `python.yml` when both `publish_to_pypi` and `python_api` are on. The job runs griffe against the last git tag. It fails when a public name loses or changes a parameter. Every name without a leading underscore counts as public.
 
-A package used only through its command line has no Python API to protect. Answer `python_api=false` to drop the job:
+Copier asks `python_api` if you publish to PyPI. The answer defaults to on with a
+Zensical docs site and off otherwise. An update keeps a saved answer. If your package
+has a public Python API but no Zensical docs, answer `python_api=true` to keep the check.
+For a command-line-only package, turn it off:
 
 ```sh
 copier update --data python_api=false

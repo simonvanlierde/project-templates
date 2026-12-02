@@ -170,11 +170,19 @@ grep -qF 'gh attestation verify' c/.github/workflows/python-release.yml
 # the repository root, so its search path carries the nested dir; the npm report beside
 # the nested package.
 grep -qx '      - run: uvx --exclude-newer "1 week" griffe@[0-9.]* check --search api/src --format github mono_me' c/.github/workflows/python.yml
-# A CLI-only package (x, python_api=false) gets no api job, though it publishes.
+# A package without a documented API or an explicit opt-in gets no API job, even when it publishes.
 grep -q 'name: "python: API breaks since the last tag"' c/.github/workflows/python.yml
 test -f x/.github/workflows/python.yml
 (lacks -q 'griffe' x/.github/workflows/python.yml)
 test -f x/.github/workflows/python-release.yml
+# Local versions use the same inputs as the generated workflows.
+node_major=$(pin node_version | tr -d '"')
+for r in a c x st h; do grep -qxF "$node_major" "$r/.node-version"; done
+for r in w i; do test ! -e "$r/.node-version"; done
+uv_requirement=$(printf 'required-version = ">=%s"' "$(pin uv_version)")
+for manifest in a/pyproject.toml c/api/pyproject.toml h/docs-site/pyproject.toml; do
+  grep -qxF "$uv_requirement" "$manifest"
+done
 # platforms: a weekly platforms.yml with one job per stack on macOS and Windows that runs
 # the tests without lint or types, never a required check. Off unless selected or defaulted.
 uv run --no-project --with pyyaml python - <<'PY'

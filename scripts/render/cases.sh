@@ -37,7 +37,7 @@ bg "${copier[@]}" --vcs-ref=HEAD \
   --data python_dir=api --data ts_dir=apps/web \
   --data rust_dir=crates/cli --data rust_kind=binary \
   --data go_dir=services/tool --data go_kind=binary \
-  --data publish_to_pypi=true --data publish_to_npm=true \
+  --data publish_to_pypi=true --data python_api=true --data publish_to_npm=true \
   --data level=minimal \
   --data publish_to_ghcr=true . "$out/c"
 
@@ -124,10 +124,10 @@ bg "${copier[@]}" --vcs-ref=HEAD \
   --data level=standard \
   --data license=BSD-3-Clause --data publish_to_npm=true \
   . "$out/m"
-# x: a Python library that publishes but answers python_api=false (CLI-only): no api job.
+# x: a Python library that publishes without API docs or a python_api answer: no api job.
 # x and r have the static site without a package.json. x, d and m run the tests on macOS and Windows.
 bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[platforms,property,mutation]' --data project_name=cli-me --data 'stacks=[python]' \
-  --data python_kind=library --data publish_to_pypi=true --data python_api=false --data site=plain \
+  --data python_kind=library --data publish_to_pypi=true --data site=plain \
   --data level=minimal . "$out/x"
 # w: a Python app, the one render no citation file is for.
 bg "${copier[@]}" --vcs-ref=HEAD --data project_name=app-me --data 'stacks=[python]' --data python_kind=app . "$out/w"

@@ -10,6 +10,12 @@ changes are marked **Breaking**.
 
 ## [Unreleased]
 
+### Changed
+
+- Copier asks whether a PyPI package has a public Python API. The griffe check defaults to off for new packages without a Zensical docs site. Updates keep saved answers. Set `python_api=true` to check a public API, or `python_api=false` for a command-line-only package. See [API-break check](docs/usage.md#api-break-check).
+- Python and Zensical projects require at least the uv version used in CI. Projects that use Node.js now record its major version in `.node-version`. See [Tools per stack](docs/tooling.md#tools-per-stack).
+- The generated README and `justfile` distinguish local checks from extra CI jobs and say that `just hooks` can rewrite files.
+
 ## [0.18.0] - 2026-12-02
 
 Upgrade steps:

@@ -13,7 +13,7 @@ import? 'just/{{ stack }}.just'
 default:
     @just --list
 
-# The stack checks CI runs{% if 'python' in stacks and python_kind == 'data-pipeline' %}, except the live `just pipeline`{% endif %}. `just hooks` runs the git hooks, which CI also runs.
+# Run local stack checks. GitHub Actions also runs jobs that are not part of this recipe.
 check:
 {%- if 'python' in stacks %}
     @just py-check
@@ -59,7 +59,7 @@ fmt:
 # instead. Here those run too, so this can fail where the checks workflow passes. The
 # hooks marked `stages: [pre-push]` run before a push instead, and in the stack's check recipe.
 
-# Run every commit-stage git hook over the whole repo, not just staged files.
+# Run commit-stage hooks over the whole repo. Some hooks rewrite files.
 hooks:
     {{ prek }} run -a
 {%- if site != 'none' %}
