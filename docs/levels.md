@@ -99,6 +99,8 @@ Each requirement gets one status:
 }
 ```
 
+For `platforms-ci`, the checker looks for a cron schedule with unrestricted month and day-of-month fields. It looks for test steps without conditions on literal GitHub runner labels or in a matrix without custom inclusions or exclusions. It does not check whether GitHub has run the workflow.
+
 [`scripts/check_level.schema.json`](https://github.com/simonvanlierde/project-templates/blob/main/scripts/check_level.schema.json) is the schema. A new field does not change `schema_version`; a breaking change does. The script exits 0 when it prints a report, whatever the report finds, 2 on a bad flag and 3 when it cannot read the repo or `levels.toml`.
 
 ## OpenSSF Best Practices badge

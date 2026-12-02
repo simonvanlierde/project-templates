@@ -37,7 +37,7 @@ changes are marked **Breaking**.
 
 - `presets/` and its three answer files (`rust-cli.yml`, `uv-research.yml`, `compose-deploy.yml`) are gone. [Help me choose](docs/choose.md) prints the `copier copy` command with the same answers for these repos and more. A URL to a preset at an earlier release tag still works; on a newer tag, pass the answers with `--data`, for example `--data 'stacks=[rust]' --data rust_kind=binary`.
 
-- **Breaking:** the `python_windows` extra and the `python: tests (windows)` job in `python.yml`, which ran on every push and pull request. `platforms` replaces it with a weekly run on macOS and Windows, and `copier update` turns a stored `python_windows` into `platforms`. The update also drops `python: tests (windows)` from `.github/rulesets/main-checks.json`: run `just repo-settings` afterwards, or every pull request waits for a check that no longer runs. Scripts that pass `--data 'extras=[...]'` must list `platforms` instead.
+- **Breaking:** the `python_windows` extra and the `python: tests (windows)` job in `python.yml`, which ran on every push and pull request. `platforms` replaces it with a weekly run on macOS and Windows, and `copier update` turns a stored `python_windows` into `platforms`. The update also drops `python: tests (windows)` from `.github/rulesets/main-checks.json`: run `just repo-settings` from the updated branch before merging, so GitHub stops waiting for the removed check. Scripts that pass `--data 'extras=[...]'` must list `platforms` instead.
 
 ### Fixed
 

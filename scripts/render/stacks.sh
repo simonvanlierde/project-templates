@@ -183,12 +183,15 @@ for render, py_dir, stacks in (("x", ".", ["python"]), ("d", "pipe", ["python", 
     wf = yaml.safe_load(open(f"{render}/.github/workflows/platforms.yml"))
     assert set(wf[True]) == {"pull_request", "schedule", "workflow_dispatch"}, wf[True]
     assert wf[True]["pull_request"]["paths"] == [".github/workflows/platforms.yml"], wf[True]
+    assert wf[True]["schedule"] == [{"cron": "29 4 * * 1"}], wf[True]
     assert wf["permissions"] == {"contents": "read"}, wf["permissions"]
     assert list(wf["jobs"]) == [*stacks, "notify"], wf["jobs"].keys()
     assert wf["jobs"]["notify"]["needs"] == stacks, wf["jobs"]["notify"]
+    assert wf["jobs"]["notify"]["permissions"] == {"issues": "write"}, wf["jobs"]["notify"]
     assert wf["jobs"]["notify"]["uses"] == "$/.github/workflows/report-failure.yml"
     for stack in stacks:
         job = wf["jobs"][stack]
+        assert job["runs-on"] == "${{ matrix.os }}", job
         assert job["strategy"]["matrix"]["os"] == ["macos-latest", "windows-latest"], job
         runs = [s["run"] for s in job["steps"] if "run" in s]
         assert runs[0] == "git config --global core.autocrlf false", runs

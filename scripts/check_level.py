@@ -194,6 +194,48 @@ def lockfile(r: Repo) -> Result:
     return "met", ", ".join(LOCKS[m] for m in manifests)
 
 
+def runs_weekly_platform_tests(text: str) -> bool:
+    """Recognize scheduled test jobs with literal runners or a plain runner matrix."""
+    try:
+        doc = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return False
+    on = doc.get("on", doc.get(True)) if isinstance(doc, dict) else None
+    schedule = on.get("schedule") if isinstance(on, dict) else None
+    # In a valid GitHub cron, unrestricted month and day of month let any selected
+    # weekday recur every week. GitHub validates the cron itself.
+    if not isinstance(schedule, list) or not any(
+        isinstance(entry, dict)
+        and len(fields := str(entry.get("cron", "")).split()) == 5
+        and fields[2:4] == ["*", "*"]
+        for entry in schedule
+    ):
+        return False
+    jobs = doc.get("jobs")
+    platforms = set()
+    for job in jobs.values() if isinstance(jobs, dict) else ():
+        if not isinstance(job, dict) or "if" in job or not isinstance(job.get("steps"), list):
+            continue
+        if not any(
+            isinstance(step, dict)
+            and "if" not in step
+            and any(TEST_CMD.search(line.split("#", 1)[0]) for line in str(step.get("run", "")).splitlines())
+            for step in job["steps"]
+        ):
+            continue
+        runner = job.get("runs-on")
+        labels = [runner] if isinstance(runner, str) else []
+        if isinstance(runner, str) and (axis := re.fullmatch(r"\$\{\{\s*matrix\.([\w-]+)\s*\}\}", runner)):
+            strategy = job.get("strategy")
+            matrix = strategy.get("matrix") if isinstance(strategy, dict) else None
+            if isinstance(matrix, dict) and not {"include", "exclude"} & matrix.keys():
+                labels = matrix.get(axis[1]) or []
+                if not isinstance(labels, list):
+                    labels = []
+        platforms.update(label.split("-", 1)[0] for label in labels if isinstance(label, str) and "-" in label)
+    return {"macos", "windows"} <= platforms
+
+
 def workflow_problems(name: str, text: str) -> list[str]:
     """A missing `permissions:` block, checkout with persisted credentials, or a `pull_request_target` trigger."""
     try:
@@ -392,8 +434,8 @@ CHECKS: dict[str, Callable[[Repo], Result]] = {
         next((p for p in r.workflows if "cold-install" in p), None), "no cold-install workflow"
     ),
     "platforms-ci": lambda r: met_if(
-        r.workflow(lambda t: "macos-" in t and "windows-" in t and bool(TEST_CMD.search(t))),
-        "no workflow runs the tests on macOS and Windows",
+        r.workflow(runs_weekly_platform_tests),
+        "no workflow found with weekly test jobs on macOS and Windows",
     ),
     "architecture-doc": architecture_doc,
     "accessibility-statement": accessibility_statement,

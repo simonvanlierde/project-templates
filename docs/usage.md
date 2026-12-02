@@ -260,7 +260,7 @@ answers file then stores only `extras`. Replace old `--data codecov=true` and
 
 The jobs skip lint and type checks, which read the same code on every OS, and Go's `-race`, which needs a C compiler on Windows. They check out the committed bytes, with no CRLF conversion, so a test that hashes a committed file passes. The workflow also runs on a pull request that changes it, and from the Actions tab. It is not a required check, so a slow macOS or Windows runner never holds up a merge. A failed weekly run opens one issue, or comments on the open one.
 
-Select `platforms` in `extras` ([how](#optional-features)). A project that selected `python_windows` before 0.18.0 gets `platforms` on its next `copier update`.
+Select `platforms` in `extras` ([how](#optional-features)). A project that selected `python_windows` before 0.18.0 gets `platforms` on its next `copier update`. If GitHub requires `python: tests (windows)` on `main`, run `just repo-settings` from the updated branch before merging it. The old check won’t report on the update PR.
 
 ### Coverage on Codecov
 

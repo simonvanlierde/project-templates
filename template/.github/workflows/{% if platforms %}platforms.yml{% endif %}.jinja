@@ -5,8 +5,8 @@ name: platforms
 # per-push workflows run on Linux; this run catches a missing encoding="utf-8", a path
 # built with `/`, a POSIX-only module or a case-sensitive file name before a user does.
 # Lint and types read the same code on every OS, so they run on Linux only.
-# A failed scheduled run opens one issue (or comments on the open one). GitHub pauses
-# schedules after 60 days without repository activity: re-enable from the Actions tab.
+# A failed scheduled run opens one issue (or comments on the open one). On public repos,
+# GitHub pauses schedules after 60 days of inactivity. Re-enable them from the Actions tab.
 on:
   pull_request:
     paths: [.github/workflows/platforms.yml]
