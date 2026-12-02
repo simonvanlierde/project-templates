@@ -9,12 +9,6 @@ says who decides what goes here.
 
 Last reviewed: 2026-12-02
 
-## Planned
-
-- Fix the first run from the README and the site chooser. Give readers one setup
-  sequence and test both published commands through `just check`.
-  Tracked in [#374](https://github.com/simonvanlierde/project-templates/issues/374).
-
 ## Not planned
 
 - A CODEOWNERS file, until other people start contributing.
