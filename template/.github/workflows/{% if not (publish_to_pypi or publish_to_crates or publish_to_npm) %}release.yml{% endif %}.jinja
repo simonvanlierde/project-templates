@@ -58,7 +58,7 @@ jobs:
           TAG: {% raw %}${{ github.ref_name }}{% endraw %}
         run: |
           app=$(node -p 'require("./{{ ts_dir }}/package.json").version')
-          [ "$app" = "${TAG#v}" ] || { echo "::error::{{ ts_dir ~ '/' if ts_dir != '.' else '' }}package.json is at $app, not ${TAG#v}"; exit 1; }
+          [ "$app" = "${TAG#v}" ] || { echo "::error::{{ ts_prefix }}package.json is at $app, not ${TAG#v}"; exit 1; }
 {%- endif %}
 
       # Validate and save the notes before anything is exported or attested.

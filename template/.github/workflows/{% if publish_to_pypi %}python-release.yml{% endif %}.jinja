@@ -84,7 +84,7 @@ jobs:
       - name: refuse a tag that differs from package.json
         run: |
           app=$(node -p 'require(process.env.GITHUB_WORKSPACE + "/{{ ts_dir }}/package.json").version')
-          [ "$app" = "${GITHUB_REF_NAME#v}" ] || { echo "::error::{{ ts_dir ~ '/' if ts_dir != '.' else '' }}package.json is at $app, not ${GITHUB_REF_NAME#v}"; exit 1; }
+          [ "$app" = "${GITHUB_REF_NAME#v}" ] || { echo "::error::{{ ts_prefix }}package.json is at $app, not ${GITHUB_REF_NAME#v}"; exit 1; }
 {%- endif %}
 
       # Validate and save the notes before PyPI publishes anything.

@@ -327,8 +327,8 @@ jobs:
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: {{ go_dir ~ '/' if go_dir != '.' else '' }}go.mod
-          cache-dependency-path: {{ go_dir ~ '/' if go_dir != '.' else '' }}go.sum
+          go-version-file: {{ gp }}go.mod
+          cache-dependency-path: {{ gp }}go.sum
 
       - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
         with:

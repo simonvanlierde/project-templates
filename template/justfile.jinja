@@ -130,7 +130,7 @@ site-serve:
 og-card:
 {%- if web_app %}
     {{ shot }} "$PWD/{{ ts_prefix }}public/og.png"
-    {{ stamp((ts_dir ~ '/' if ts_dir != '.' else '') ~ 'public/og.png', (ts_dir ~ '/' if ts_dir != '.' else '') ~ 'index.html') }}
+    {{ stamp(ts_prefix ~ 'public/og.png', ts_prefix ~ 'index.html') }}
 {%- endif %}
 {%- if not web_app %}
     {{ pw }} install chromium
@@ -214,7 +214,7 @@ citation:
     -{{ prek }} run citesync-write --hook-stage manual --all-files
     {{ prek }} run citesync --all-files
 {% endif %}
-{%- set app_pkg = (ts_dir ~ '/' if ts_dir != '.' else '') ~ 'package.json' if web_app else '' %}
+{%- set app_pkg = ts_prefix ~ 'package.json' if web_app else '' %}
 # Release X.Y.Z. First run: {% if app_pkg %}set {{ app_pkg }}'s version, {% endif %}cut CHANGELOG's [Unreleased] into [X.Y.Z] and commit {{ 'both' if app_pkg else 'it' }}; merge that to main. Second run, on up-to-date main: sign and push tag vX.Y.Z.
 release version:
     #!/usr/bin/env bash
@@ -224,14 +224,14 @@ release version:
     tag=v$version
     repo=https://github.com/{{ github_user }}/{{ slug }}
 {%- if 'python' in stacks %}
-    [ "$(uv version --short --no-sync --directory {{ python_dir }})" = "$version" ] || { echo "{{ python_dir ~ '/' if python_dir != '.' else '' }}pyproject.toml is not at $version" >&2; exit 1; }
+    [ "$(uv version --short --no-sync --directory {{ python_dir }})" = "$version" ] || { echo "{{ python_prefix }}pyproject.toml is not at $version" >&2; exit 1; }
 {%- endif %}
 {%- if 'rust' in stacks %}
     [ "$(cargo metadata --no-deps --format-version 1{{ ' --manifest-path ' ~ rust_dir ~ '/Cargo.toml' if rust_dir != '.' }} | jq -r --arg n {{ crate_name }} '.packages[] | select(.name == $n) | .version')" = "$version" ] || { echo "{{ rust_dir ~ '/' if rust_dir != '.' else '' }}Cargo.toml is not at $version" >&2; exit 1; }
 {%- endif %}
 {#- A web app's first run sets its package.json, checked below. #}
 {%- if 'ts' in stacks and (publish_to_npm or not app_pkg) %}
-    [ "$(node -p "require('./{{ ts_dir }}/package.json').version")" = "$version" ] || { echo "{{ ts_dir ~ '/' if ts_dir != '.' else '' }}package.json is not at $version" >&2; exit 1; }
+    [ "$(node -p "require('./{{ ts_dir }}/package.json').version")" = "$version" ] || { echo "{{ ts_prefix }}package.json is not at $version" >&2; exit 1; }
 {%- endif %}
 {%- if citable %}
     # citesync fails while the manifests and citation files disagree. Run it before any file changes.
