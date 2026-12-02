@@ -161,4 +161,4 @@ Where a public render meets each level 1 control of [OSPS Baseline v2026.08.28](
 
 A project with the python stack runs [sp-repo-review](https://learn.scientific-python.org/development/guides/repo-review/) as a git hook. It checks `pyproject.toml`, the pytest settings, the hooks and the workflows against the Scientific Python development guide, and fails on any check the project has not chosen to skip.
 
-The checks the template skips on purpose are under `[tool.repo-review.ignore]` in `pyproject.toml`, each with its reason: `just` instead of nox, ruff and ty as local hooks, no reStructuredText, no pre-commit.ci. To skip another, add its code and a reason there. Run it on its own with `prek run sp-repo-review --all-files`.
+The skipped checks live under `[tool.repo-review.ignore]` in `pyproject.toml`, each with its reason: `just` instead of nox, ruff and ty as local hooks, no reStructuredText, no pre-commit.ci. To skip another, add its code and a reason there. Run it on its own with `prek run sp-repo-review --all-files`.

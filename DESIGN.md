@@ -60,7 +60,7 @@ keyboard behavior and visible focus indicators. The announcement bar names the n
 release and can be dismissed; each page has an edit link, and the footer links the
 source, the DOI and the maintainer's site. The chooser uses native radio
 buttons, selects and a copy button, revealing only the questions relevant to the
-reader’s task. Check normal text against its
+reader's task. Check normal text against its
 background for at least 4.5:1 contrast when changing colors.
 
 ## Do's and Don'ts
@@ -68,6 +68,5 @@ background for at least 4.5:1 contrast when changing colors.
 - Give first-time readers a short route to choosing and creating a project.
 - Label links that take readers to the GitHub quick start.
 - Keep theme components and assets local; omit remote repository statistics.
-- Keep the homepage as a reading page, without a hero or a grid of cards. The one bold
-  "New here?" line above the steps is the only emphasis.
+- Keep the homepage as a reading page, without a hero or a grid of cards.
 - Avoid custom colors or components when the theme already serves the task.

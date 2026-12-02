@@ -9,80 +9,60 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23701980.svg)](https://doi.org/10.5281/zenodo.23701980)
 
 Start a Python, TypeScript, Rust, Go or Docker repo with this [Copier](https://copier.readthedocs.io)
-template. Combine stacks as needed. You get local checks, CI with actions pinned to exact
-commits, and weekly template update PRs.
+template. Combine stacks as needed. Every project gets local checks, CI with actions pinned
+to commit SHAs, and weekly template update PRs.
 
-[Choose a project type](https://simonvanlierde.com/project-templates/choose/) or go to the
-[quick start](#quick-start). If you already use the template, see [what changed](CHANGELOG.md)
+[Choose a project type](https://simonvanlierde.com/project-templates/choose/) or jump to the
+[quick start](#quick-start). Already using the template? See [what changed](CHANGELOG.md)
 and [how to update](docs/updates.md#keeping-your-project-up-to-date).
 
-Research projects start with `CITATION.cff` and a [first-release checklist](docs/setup.md#first-release)
-for Zenodo and Software Heritage. [Publishing](docs/setup.md#publishing) covers optional
-registry releases without stored registry tokens.
-
-## Data pipelines
-
-List sources in `sources.toml`. The `data-pipeline` kind uses
-[sourceledger](https://github.com/simonvanlierde/sourceledger) to record each download's
-URL, hash and date on every output row. Checks fail if an output is stale or a source has
-no reuse terms. This row comes from `data/processed/example-co2.parquet`:
-
-| source_id | source_url | retrieved_at | vintage | raw_sha256 | Year | Mean | Uncertainty |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| example-co2 | `https://raw.githubusercontent.com/datasets/co2-ppm/8c40972…/co2-annmean-mlo.csv` | 2026-10-17T22:30:03Z | datasets/co2-ppm commit 8c40972 | `b1548ededea6f9b7eecac370753de8d8da6e0afafe1041f749a11db78c2e33c4` | 1959 | 315.98 | 0.12 |
-
-The raw and processed data stay out of git, so the repository never redistributes a
-source. [Python project kinds](https://simonvanlierde.com/project-templates/python-kinds/#data-pipeline)
-lists the files, the CI checks and how to swap in your own sources.
+Research and data-pipeline repos start with `CITATION.cff` and a
+[first-release checklist](docs/setup.md#first-release) for Zenodo and Software Heritage.
+[Publishing](docs/setup.md#publishing) covers optional registry releases without stored tokens.
 
 ## Quick start
 
-Install [Copier](https://copier.readthedocs.io/en/stable/#installation) 9.19 or later
-and [just](https://just.systems). If you have [uv](https://docs.astral.sh/uv/) but no
-Copier, use `uvx copier` in place of `copier`. The data pipeline needs uv too.
+Install [Copier](https://copier.readthedocs.io/en/stable/#installation) 9.19+,
+[just](https://just.systems), and the toolchain for your stack (`uv` for Python, `pnpm`
+for TypeScript, `cargo` for Rust, or `go` for Go). If you have [uv](https://docs.astral.sh/uv/)
+but not Copier, use `uvx copier` instead of `copier`.
 
-```sh
-mkdir mydata && cd mydata && git init
-copier copy --data 'stacks=[python]' --data python_kind=data-pipeline gh:simonvanlierde/project-templates .
-just pipeline  # fetch, build and validate the example source
-just check
-git add -A && git commit -m "chore: scaffold"
-```
-
-Then replace the example source in `sources.toml` with your own.
-
-### Any other project
-
-Leave out `--data` so Copier [asks what to generate](docs/usage.md#the-questions).
-Install the toolchain for your stack: `uv` for Python, `pnpm` for TypeScript, `cargo` for
-Rust or `go` for Go. Follow the generated README for any other tools.
+Create an empty repo and run Copier:
 
 ```sh
 mkdir myproject && cd myproject && git init
 copier copy gh:simonvanlierde/project-templates .
 ```
 
-Run the setup commands Copier prints for the stacks you chose. Run `just check`, then
-commit the scaffold and its lockfiles. CI needs the lockfiles to install dependencies.
-After the first push, run `just repo-settings` to protect `main`
-([what it sets](docs/setup.md#protecting-main)).
+Copier [asks what to generate](docs/usage.md#the-questions). To skip the interactive picks,
+get a pre-filled command from [Help me choose](https://simonvanlierde.com/project-templates/choose/).
+
+After Copier finishes:
+
+1. Run the setup commands Copier prints (and follow the generated README for extra tools).
+2. Run `just check` to verify the scaffold.
+3. Commit the files and lockfiles. CI needs lockfiles to install dependencies.
+4. Push to GitHub, then run `just repo-settings` to protect `main`
+   ([what it sets](docs/setup.md#protecting-main)).
 
 ### Updating
 
-`copier update` pulls a new template release into your project as a merge, and a weekly
-workflow opens that pull request for you
-([how](docs/updates.md#keeping-your-project-up-to-date)). [CHANGELOG.md](CHANGELOG.md) lists
-what each release changes and the upgrade steps a breaking one needs.
+`copier update` merges a new template release into your project. A weekly workflow opens
+that PR for you ([how updates work](docs/updates.md#keeping-your-project-up-to-date)).
+Check [CHANGELOG.md](CHANGELOG.md) for what changed and any breaking upgrade steps.
 
 ### Your details
 
-Copier asks for your GitHub user, name and email. A licensed library, or a Python
-research or data-pipeline project, also asks for your ORCID iD. These answers have no
-defaults, so nobody publishes the template author's details by accident. To have Copier
-fill them in, save them once in its
-[settings file](https://copier.readthedocs.io/en/stable/settings/):
-`~/.config/copier/settings.yml` on Linux, `~/Library/Application Support/copier/settings.yml`
-on macOS, or wherever `COPIER_SETTINGS_PATH` points.
+Copier asks for your GitHub username, name and email. Licensed libraries and Python
+research or data-pipeline projects also ask for your ORCID iD. These fields have no
+defaults, so nobody publishes the template author's details by accident.
+
+Save them once in Copier's [settings file](https://copier.readthedocs.io/en/stable/settings/)
+so you don't retype them:
+
+- Linux: `~/.config/copier/settings.yml`
+- macOS: `~/Library/Application Support/copier/settings.yml`
+- Custom: wherever `COPIER_SETTINGS_PATH` points
 
 ```yaml
 defaults:
@@ -95,16 +75,16 @@ defaults:
 ## Docs
 
 See the [documentation site](https://simonvanlierde.com/project-templates/) for setup,
-hosting, and reference. The [OpenSSF badge guide](https://simonvanlierde.com/project-templates/levels/#openssf-best-practices-badge)
-shows a project that passed and the steps you still do by hand.
+hosting, Python project kinds and reference docs. The
+[OpenSSF badge guide](https://simonvanlierde.com/project-templates/levels/#openssf-best-practices-badge)
+lists the steps needed to earn a badge.
 
 ## About this project
 
-- [CONTRIBUTING.md](CONTRIBUTING.md): how to test a template change before you tag it.
-- [docs/design.md](docs/design.md): who can change what, the workflows that can publish,
-  and the security assurance case.
-- [docs/decisions/](docs/decisions/README.md): the decisions behind the template's shape.
-- [SECURITY.md](SECURITY.md): how to report a vulnerability and verify a release.
-- [GOVERNANCE.md](GOVERNANCE.md): who decides, who can release, and who takes over.
-- [Roadmap](https://simonvanlierde.com/project-templates/roadmap/): what is planned for the next year.
-- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): how people treat each other here.
+- [CONTRIBUTING.md](CONTRIBUTING.md): test and submit template changes.
+- [docs/design.md](docs/design.md): actors, publishing workflows, and security assurance case.
+- [docs/decisions/](docs/decisions/README.md): architecture decisions.
+- [SECURITY.md](SECURITY.md): report a vulnerability and verify a release.
+- [GOVERNANCE.md](GOVERNANCE.md): who maintains the repo and how releases work.
+- [Roadmap](https://simonvanlierde.com/project-templates/roadmap/): planned and out-of-scope work.
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): community standards.

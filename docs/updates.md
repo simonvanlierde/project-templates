@@ -1,31 +1,40 @@
 # Updates
 
-Already using the template? Check the [upgrade notes](https://github.com/simonvanlierde/project-templates/blob/main/CHANGELOG.md)
-before you merge an update PR. To bring an existing repo onto the template, start with the
+Check the [upgrade notes](https://github.com/simonvanlierde/project-templates/blob/main/CHANGELOG.md)
+before merging an update PR. To bring an existing repo onto the template, start with the
 [adoption guides](#adopting-the-template-in-an-existing-repo).
 
 ## Keeping your project up to date
 
-`copier update` performs a three-way merge against the latest template release.
+`copier update` runs a three-way merge against the latest template release.
 
-User-owned files are never overwritten: `README.md`, `CHANGELOG.md`, `_typos.toml`, `docs/assets/docs-tokens.css`, a Starlight site's `docs-site/astro.config.mjs` and `docs-site/public/favicon.svg`, citation files (`CITATION.cff`, `codemeta.json`), community-level governance documents, web app starter code, `<package>.api.md`, and `go.mod`.
+**Files updates never overwrite:** `README.md`, `CHANGELOG.md`, `_typos.toml`,
+`docs/assets/docs-tokens.css`, Starlight's `docs-site/astro.config.mjs` and
+`docs-site/public/favicon.svg`, `CITATION.cff`, `codemeta.json`, community-level governance
+docs, web app starter code, `<package>.api.md`, and `go.mod`.
 
-Known limit: once a project has deleted any file the template renders, copier 9.19.1 reads the skip list before it loads the answers. A Compose-only repo's `compose.yaml` and `.env.example`, and the owned files under `ts_dir` or `go_dir`, then merge with the template's and can conflict. Keep your side of each.
-
-Updates skip the sample code and pages (the package's `__init__.py`, `tests/test_add.py`, the web app's components, the site's pages and Worker scripts), so a sample you deleted stays deleted. So does a feature you turn on later with `copier update --data`: it comes without its samples, which a fresh `copier copy` into a scratch directory shows. Delete a file the project owns, such as `README.md`, `tests/test_benchmarks.py` or `docs/og-card.html`, and the update writes it again.
-
-To move a package directory, run `copier update` with the new path, then delete the old directory yourself.
-
-A project from before v0.12.0 with `docs/adr/` moves its records to `docs/decisions/` and removes `docs/adr/`.
-
-A docs site from before v0.16.0 gets `docs/assets/docs-tokens.css`, but its own `zensical.toml` does not load it. Add `"assets/docs-tokens.css"` before `"assets/docs.css"` in `extra_css` ([Documentation site](usage.md#documentation-site)); until then the site keeps the template's colours and fonts.
-
-After an update, refresh and commit the lockfiles (`uv lock`, `pnpm install`, `just go-sync`).
-For Zensical, see [Documentation site](usage.md#documentation-site) for the separate lockfile and uv workspace setup.
+- **Deleted samples stay deleted:** updates skip sample code and pages (`__init__.py`,
+  `tests/test_add.py`, web app components, site pages, Worker scripts). Turning on a feature
+  later with `copier update --data` also omits its samples; run `copier copy` into a scratch
+  folder to see them. Deleting a project-owned file (`README.md`, `tests/test_benchmarks.py`,
+  `docs/og-card.html`) causes the next update to recreate it.
+- **Known Copier 9.19.1 limit:** once you delete any rendered file, Copier reads the skip
+  list before loading answers. A Compose-only repo's `compose.yaml` and `.env.example`, or
+  owned files under `ts_dir` / `go_dir`, can then conflict with the template. Keep your side.
+- **Moving a package directory:** run `copier update` with the new path, then delete the old
+  directory yourself.
+- **Older projects:** repos from before v0.12.0 move `docs/adr/` to `docs/decisions/`. Docs
+  sites from before v0.16.0 receive `docs/assets/docs-tokens.css` but must add
+  `"assets/docs-tokens.css"` before `"assets/docs.css"` in `zensical.toml` `extra_css`
+  ([Documentation site](usage.md#documentation-site)).
+- **Lockfiles:** after an update, refresh and commit lockfiles (`uv lock`, `pnpm install`,
+  `just go-sync`). For Zensical's separate lockfile, see
+  [Documentation site](usage.md#documentation-site).
 
 ### Spelling exceptions in existing projects
 
-`copier update` preserves your `_typos.toml`. To preserve `PNGs`, add the entry below under `[default.extend-identifiers]`, creating the table if needed:
+`copier update` keeps your `_typos.toml`. To allow `PNGs`, add this table if you don't
+already have it:
 
 ```toml
 [default.extend-identifiers]
@@ -34,84 +43,105 @@ PNGs = "PNGs"
 
 ### When an update does not merge
 
-When you and the template edit the same lines, the weekly update opens a draft PR. It
-keeps your file and writes the proposed merge to `<file>.rej` (`<file>.<layer>.rej` for a
-[layered template](usage.md#layering-another-template)). The PR lists those files. The
-weekly run leaves your branch alone while you resolve them.
+When you and the template edit the same lines, the weekly update opens a draft PR. It keeps
+your file and writes the proposed merge to `<file>.rej` (`<file>.<layer>.rej` for a
+[layered template](usage.md#layering-another-template)). The weekly run leaves the branch
+alone while you resolve the rejects.
 
-**Do not merge before resolving the rejects.** Copier has already recorded the new version.
-Another update will not bring back the template's dropped changes.
+> [!WARNING]
+> **Do not merge before resolving the rejects.** Copier has already recorded the new version,
+> so later updates will not bring back dropped template changes.
 
-1. Open each `.rej` file. Your lines follow `<<<<<<< before updating`. The template's
-   lines end at `>>>>>>> after updating`.
-2. Copy the lines you need into the project file. Delete the `.rej` file and commit.
+1. Open each `.rej` file. Your lines follow `<<<<<<< before updating`; the template's lines
+   end at `>>>>>>> after updating`.
+2. Copy the lines you need into the project file, delete the `.rej` file, and commit.
 3. Run `just check`, then mark the PR ready. The `copier-update-rej` and
-   `copier-update-conflict` hooks reject leftover files and markers.
+   `copier-update-conflict` hooks block leftover `.rej` files and conflict markers.
 
-If a hunk differs only in the pinned 40-character SHA and its comment, the weekly update
-keeps your pin. Your dependency bot will update it. Check the hunk if CI fails after an
-action changes major version or inputs. Nearby pin bumps can wait for the bot too.
+If a hunk differs only in a pinned 40-character action SHA and its version comment, the
+weekly update keeps your pin and lets your dependency bot update it. Check the hunk only if
+CI fails after a major version or input change.
 
-An older `copier-update.yml` commits conflict markers into the project files. If that
-happens, close its PR and run `copier update --conflict rej` locally. Resolve the rejects
-and merge to get the new workflow. A local update puts the template's version in the
-project file and your conflicting lines in the `.rej` file as a diff hunk.
+Older `copier-update.yml` workflows commit conflict markers directly into project files. If
+that happens, close the PR, run `copier update --conflict rej` locally, resolve the rejects,
+and merge to pick up the new workflow. (A local update puts the template's version in the
+project file and your lines in the `.rej` file as a diff hunk.)
 
 ### Hearing about new releases
 
-- **Renovate:** Automatically opens update PRs using `copier update --skip-answered --defaults`. Inspect PR diffs before merging. The rendered `renovate.json5` has a `packageRules` entry that looks the template up at `https://github.com/simonvanlierde/project-templates`, because Renovate cannot resolve the `gh:` shorthand in `_src_path`. A project whose `renovate.json5` is from before that rule shows `Failed to look up git-tags package gh:simonvanlierde/project-templates: no-result` on its Dependency Dashboard until `copier update` brings it in.
-- **Dependabot:** The `.github/workflows/copier-update.yml` workflow runs weekly and on demand. When updates exist, it opens a PR on branch `chore/copier-update`. It takes the newest tag that is a week old, so a tag pushed with stolen credentials has a week to be noticed before the workflow's token pushes it; the tag's own date counts, so this stops a careless tag, not a forged one. Templates under `simonvanlierde/` skip the wait. Renovate has no such wait. It updates each `.copier-answers*.yml` in turn, so a [layered template](usage.md#layering-another-template) lands in the same PR. Closing that PR unmerged skips its tag; a later tag can open a new PR.
+- **Renovate:** opens update PRs automatically via `copier update --skip-answered --defaults`.
+  Review diffs before merging. The rendered `renovate.json5` maps `gh:simonvanlierde/project-templates`
+  to `https://github.com/simonvanlierde/project-templates`, because Renovate cannot resolve
+  `gh:` shorthand. Older `renovate.json5` files show a lookup error on the Dependency
+  Dashboard until `copier update` brings in that rule.
+- **Dependabot:** `.github/workflows/copier-update.yml` runs weekly and on demand, opening a
+  PR on `chore/copier-update`. It picks the newest tag at least a week old (based on tag
+  date, catching careless tags though not forged ones); templates under `simonvanlierde/`
+  skip the wait. It updates every `.copier-answers*.yml` in the same PR. Closing that PR
+  unmerged skips that tag until a newer release arrives.
 
-Without [the update App](#the-update-app), `copier-update.yml` uses `GITHUB_TOKEN`. If an update
-touches `.github/workflows/`, it opens an issue asking you to update locally. An older update PR
-stays open so you can finish or close it. For other updates, allow the workflow to open a PR under
-Settings > Actions > General > **Allow GitHub Actions to create and approve pull requests**.
-Select **Approve workflows to run** in the pull request's merge box to start the checks. The App
-can open pull requests and start checks without these steps.
+Without [the update App](#the-update-app), `copier-update.yml` uses `GITHUB_TOKEN`:
 
-The publish job runs `.github/scripts/publish-copier-update.sh` from its original
-checkout. If a project's tests used to extract shell code from the workflow YAML,
-call the script directly instead.
+- If an update changes `.github/workflows/`, it opens an issue asking you to update locally
+  (leaving any older update PR open).
+- For other updates, enable Settings > Actions > General > **Allow GitHub Actions to create
+  and approve pull requests**, then select **Approve workflows to run** on the PR to start
+  checks.
+
+The publish job runs `.github/scripts/publish-copier-update.sh` from its original checkout.
+Call that script directly in tests instead of extracting shell code from the workflow YAML.
 
 #### The update App
 
-A GitHub App of your own gives the workflow a token for each run. The token lasts an hour, reaches only the repo it runs in, and is revoked when the job ends. One App serves all your repos.
+Your own GitHub App gives `copier-update.yml` a short-lived token (1 hour, scoped to the
+current repo, revoked when the job ends) so it can open PRs that edit workflows and start
+checks automatically. One App serves all your repos.
 
-Enable the App only for templates whose maintainers and releases you trust. Its update PRs can change workflows and run them before merge with access to repository secrets. Without the App, workflow changes require a manual update: review them before pushing.
+> [!WARNING]
+> Enable the App only for templates whose maintainers and releases you trust. Its update PRs
+> can modify workflows and run them with access to repository secrets before merge.
 
-1. Create the App at <https://github.com/settings/apps/new>. Give it a name and any homepage URL, untick Webhook > Active, and give it the repository permissions Contents, Pull requests and Workflows, each "Read and write". Let it be installed on this account only.
-2. On the App's page, note the Client ID and generate a private key, which downloads a `.pem` file.
-3. Install the App on each repo that uses the template (Install App, then Only select repositories).
-4. In each repo, run `just repo-settings`. It creates the `copier-update` environment and limits it to `main`, so a workflow on another branch can't read the key. (On a private repo on GitHub Free the environment cannot limit branches; see the note below the commands.) Then add the App to it:
+1. Create an App at <https://github.com/settings/apps/new>. Give it a name and any homepage
+   URL, untick **Webhook > Active**, and set repository permissions **Contents**, **Pull
+   requests**, and **Workflows** to **Read and write**. Restrict installation to your
+   account.
+2. Note the **Client ID** and generate a private key (downloads a `.pem` file).
+3. Install the App on each repo that uses the template (**Only select repositories**).
+4. In each repo, run `just repo-settings` to create the `copier-update` environment (limited
+   to `main`), then store the credentials:
 
    ```sh
    gh variable set COPIER_UPDATE_CLIENT_ID --env copier-update --body <client-id>
    gh secret set COPIER_UPDATE_PRIVATE_KEY --env copier-update <app.private-key.pem
    ```
 
-Delete the `.pem` file afterwards, or keep it in your password manager to set up the next repo.
+Delete the `.pem` file afterwards, or store it in your password manager for future repos.
 
-Private repos on GitHub Free cannot use environment secrets. Prefer `GITHUB_TOKEN` or use
-one App per repo and omit `--env copier-update` from both commands. Any branch's workflow
-can read a repository-level key.
+Private repos on GitHub Free cannot use environment secrets or branch limits. Use
+`GITHUB_TOKEN` there, or use one App per repo and omit `--env copier-update` (note that any
+branch's workflow can read a repo-level key).
 
 ## Dependency updates
 
-`dependency_bot` selects your automated update tool:
+`dependency_bot` selects your update bot:
 
-- **Dependabot** (default): built into GitHub; updates dependencies, workflows, and hook SHAs without external apps.
-- **Renovate:** install the [Renovate GitHub App](https://github.com/apps/renovate), then run:
+- **Dependabot** (default): built into GitHub; updates dependencies, workflows, and hook
+  SHAs with no external app.
+- **Renovate:** install the [Renovate GitHub App](https://github.com/apps/renovate), then
+  run:
 
   ```sh
   copier update --data dependency_bot=renovate
   ```
 
-  Disable Dependabot automated security fixes (`gh api -X DELETE repos/OWNER/REPO/automated-security-fixes`) while leaving security alerts active.
+  Disable Dependabot automated security fixes
+  (`gh api -X DELETE repos/OWNER/REPO/automated-security-fixes`) while keeping security
+  alerts enabled.
 
 ## Adopting the template in an existing repo
 
-Each guide renders over the repo on a clean branch with `copier copy --overwrite`, then has
-you review `git diff` and restore what was yours.
+Each guide renders over the repo on a clean branch with `copier copy --overwrite`, then asks
+you to review `git diff` and restore your own files.
 
 ### Adopting the template in an existing Python package
 
@@ -121,39 +151,48 @@ you review `git diff` and restore what was yours.
    copier copy --vcs-ref=<tag> --overwrite gh:simonvanlierde/project-templates .
    ```
 
-   Enable `customise`, specify `module_name`, and select `python_layout=flat` if code resides at repository root rather than under `src/`.
-2. Review `git diff` for `pyproject.toml`. Restore dependencies, authors, and version numbers, then run `just py-sync`.
-3. Format with `uv run ruff format`. For existing lint or type check findings, record baseline exceptions rather than disabling rules:
-   - Ruff: add existing violation codes to `ignore` in `pyproject.toml` under a `# NOTE: baseline at adoption` comment.
-   - ty: configure existing violations as `"warn"` under `[tool.ty.rules]`.
-4. If `uv audit` flags patches under a week old, add temporary exemptions under `[tool.uv]` in `pyproject.toml` ([tooling](tooling.md#dependencies)).
-5. Remove obsolete workflows, run `just check` and `just hooks`, and commit.
-6. Ensure `CHANGELOG.md` contains Keep a Changelog `## [X.Y.Z]` headings for release tagging.
+   Enable `customise`, set `module_name`, and pick `python_layout=flat` if code lives at the
+   repo root instead of under `src/`.
+2. Check `git diff` for `pyproject.toml`. Restore dependencies, authors, and version, then
+   run `just py-sync`.
+3. Format with `uv run ruff format`. Record existing lint or type findings as a baseline
+   instead of disabling rules globally:
+   - Ruff: add existing rule codes to `ignore` in `pyproject.toml` under
+     `# NOTE: baseline at adoption`.
+   - ty: set existing rules to `"warn"` under `[tool.ty.rules]`.
+4. If `uv audit` flags patches under a week old, add temporary exemptions under `[tool.uv]`
+   in `pyproject.toml` ([Dependencies](tooling.md#dependencies)).
+5. Delete obsolete workflows, run `just check` and `just hooks`, and commit.
+6. Make sure `CHANGELOG.md` uses Keep a Changelog `## [X.Y.Z]` headings for release tagging.
 
 ### Adopting the template in an existing web app
 
-1. On a clean branch, render over the repository:
+1. On a clean branch, render over the repo:
 
    ```sh
    copier copy --vcs-ref=<tag> --overwrite gh:simonvanlierde/project-templates .
    ```
 
-   Select `ts_kind=web-app`, your framework, and your `user_data` setting.
+   Choose `ts_kind=web-app`, your framework, and your `user_data` setting.
 2. Review `git diff`:
    - Remove unused starter components.
-   - Integrate the legal page routes and links into your `src/App.tsx` (or `App.svelte`). Add the paths to `tests/e2e/routes.ts`, and set its `LEGAL_LINKED_FROM` to the routes that link the legal pages.
-   - Restore custom configurations in `vite.config.ts` and `vitest.config.ts`. Retain the template's `markdown()` plugin.
+   - Wire the legal page routes and links into `src/App.tsx` (or `App.svelte`), add paths to
+     `tests/e2e/routes.ts`, and set `LEGAL_LINKED_FROM` to the routes that link them.
+   - Restore custom settings in `vite.config.ts` and `vitest.config.ts`, keeping the
+     `markdown()` plugin.
    - Restore custom package names in `package.json` and `wrangler.jsonc`.
-   - Fill in all TODO markers in `docs/`.
-3. Run `pnpm install`. If dependencies are newer than the one-week cooldown, exempt them in `pnpm-workspace.yaml`:
+   - Fill in every TODO in `docs/`.
+3. Run `pnpm install`. If a dependency is newer than the one-week cooldown, exempt it in
+   `pnpm-workspace.yaml`:
 
    ```yaml
    minimumReleaseAgeExclude:
      - vite@8.3.5
    ```
 
-4. Move inline scripts from `index.html` into files under `public/` to satisfy `script-src 'self'`.
-5. Run `just check` and `just ts-e2e`. Remove legacy workflows replaced by `ts.yml` and commit.
+4. Move inline scripts out of `index.html` into files under `public/` to satisfy
+   `script-src 'self'`.
+5. Run `just check` and `just ts-e2e`, remove old workflows replaced by `ts.yml`, and commit.
 
 ### Adopting the template in an existing Compose-only repo
 
@@ -163,14 +202,13 @@ you review `git diff` and restore what was yours.
    copier copy --vcs-ref=<tag> --overwrite --data 'stacks=[docker]' gh:simonvanlierde/project-templates .
    ```
 
-2. The render keeps an existing `compose.yaml` and `.env.example`, and replaces the justfile.
-   `just check` reads `.env.example` in place of `.env`, so give every variable a `${VAR:?}`
-   needs there.
-3. Move your own recipes into `just/local.just`, which updates never touch. Name the checks
-   you add `local-check`: `just check` runs that recipe last.
-4. The `docker-compose` entry in `.github/dependabot.yml` reads `compose.yaml` and the
-   directories one level below it, where an `include:` usually points. A deeper Compose file
-   needs its directory added there. `copier update` keeps that edit unless the template
-   changes the same lines, which shows up as a conflict.
-5. Run `just check` and `just hooks`. Add the words typos flags in your own files to
-   `_typos.toml`, which is yours from then on. Then commit.
+2. The render keeps your existing `compose.yaml` and `.env.example`, and replaces the
+   justfile. `just check` reads `.env.example` instead of `.env`, so give every required
+   `${VAR:?}` variable a value there.
+3. Move your own recipes into `just/local.just` (updates never touch it). Name extra checks
+   `local-check`; `just check` runs it last.
+4. `.github/dependabot.yml` checks `compose.yaml` and directories one level below it. Add
+   deeper `include:` directories there manually (`copier update` keeps your edit unless the
+   same lines change).
+5. Run `just check` and `just hooks`. Add project-specific words that `typos` flags to
+   `_typos.toml`, then commit.
