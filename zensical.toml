@@ -46,6 +46,8 @@ nav = [
       "decisions/0009-optional-features-share-one-extras-answer.md",
       "decisions/0010-a-level-ladder-replaces-the-badge-question.md",
       "decisions/0011-rust-releases-through-one-workflow.md",
+      "decisions/0012-docs-engine-per-toolchain.md",
+      "decisions/0013-native-package-manager-sboms.md",
     ] },
     { "Changelog and upgrade steps (GitHub)" = "https://github.com/simonvanlierde/project-templates/blob/main/CHANGELOG.md" },
     { "Contributing (GitHub)" = "https://github.com/simonvanlierde/project-templates/blob/main/CONTRIBUTING.md" },
