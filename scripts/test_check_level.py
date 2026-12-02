@@ -153,6 +153,50 @@ def test_no_answers_is_off_the_ladder_unless_level_is_given(tmp_path: Path):
     assert res["citation-file"][0] == "met"
 
 
+PLATFORM_MATRIX = """\
+on:
+  schedule:
+    - cron: "29 4 * * 1"
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - run: uv run pytest
+"""
+
+
+@pytest.mark.parametrize(
+    ("workflow", "status"),
+    [
+        (PLATFORM_MATRIX, "met"),
+        (PLATFORM_MATRIX.replace("29 4 * * 1", "29 4 * * MON-FRI"), "met"),
+        (PLATFORM_MATRIX.replace('  schedule:\n    - cron: "29 4 * * 1"', "  pull_request:"), "missing"),
+        (PLATFORM_MATRIX.replace("29 4 * * 1", "29 4 1 * *"), "missing"),
+        (PLATFORM_MATRIX.replace("windows-latest", "ubuntu-latest"), "missing"),
+        (PLATFORM_MATRIX.replace("- run: uv run pytest", "- run: uv sync # pytest"), "missing"),
+        (
+            PLATFORM_MATRIX.replace("- run: uv run pytest", "- run: uv sync")
+            + "  linux:\n    runs-on: ubuntu-latest\n    steps:\n      - run: uv run pytest\n",
+            "missing",
+        ),
+        (
+            PLATFORM_MATRIX.replace("    runs-on:", "    if: github.event_name == 'pull_request'\n    runs-on:"),
+            "missing",
+        ),
+    ],
+    ids=["weekly", "weekdays", "no-schedule", "monthly", "one-os", "comment", "linux-tests", "pr-only-tests"],
+)
+def test_platforms_ci_needs_weekly_tests_on_both_platforms(tmp_path: Path, workflow: str, status: str):
+    path = ".github/workflows/platforms.yml"
+    result = run(write(tmp_path, {path: workflow}), level="standard", traits=("cli",))["platforms-ci"]
+    assert result[0] == status
+    if status == "met":
+        assert result[1] == path
+
+
 def test_workflow_hardening_names_each_problem(tmp_path: Path):
     bad = "on: [pull_request_target]\njobs:\n  x:\n    runs-on: ubuntu-latest\n    steps:\n"
     bad += "      - uses: actions/checkout@v6\n"

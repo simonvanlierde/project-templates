@@ -25,7 +25,7 @@ Every rendered project has these. A piece that depends on the stack or the `lice
 | Dependency license check | `python.yml` (`scripts/check_licenses.py`), `ts.yml` (`scripts/checkLicenses.mjs`), `rust.yml` (`cargo deny`), `go.yml` (osv-scanner); not with `license=none` | Lists the license of each dependency that ships, not dev tooling, on every pull request and fails on one the project's license cannot take. The allow-list follows the `license` answer: permissive licenses and MPL-2.0 for every project, the GPL family for a GPL or AGPL one |
 | Scheduled dependency audits | `advisories.yml` | Runs weekly scans (`uv audit`, `pnpm audit`, `cargo deny`, `govulncheck`, `zizmor`) without commits |
 | Scheduled link validation | `links.yml` | Validates internal and external links weekly via lychee and reports broken URLs |
-| Failure issues for scheduled runs | `report-failure.yml`, called by `property.yml`, `mutation.yml`, `copier-update.yml`, `advisories.yml` and the daily `preview-retire.yml` sweep | Opens an issue when a scheduled run fails, or comments on the one already open, so a failure reaches the maintainer |
+| Failure issues for scheduled runs | `report-failure.yml`, called by `platforms.yml`, `property.yml`, `mutation.yml`, `copier-update.yml`, `advisories.yml` and the daily `preview-retire.yml` sweep | Opens an issue when a scheduled run fails, or comments on the one already open, so a failure reaches the maintainer |
 | Multi-version Python testing | `python.yml` (`library` kind) | Tests packages across all supported minor versions from `python_min` to `python_version` |
 | Public API break detection | `python.yml` (griffe, with `publish_to_pypi`), `ts.yml` (API Extractor, with `publish_to_npm`), `rust.yml` (cargo-semver-checks, Rust libraries) | Compares the public API with the last release and fails on a break ([API-break check](usage.md#api-break-check)) |
 | Container security scans | `docker.yml` (`docker` stack with `docker_image`) | Trivy scans images for HIGH/CRITICAL vulnerabilities; weekly scheduled rebuilds check base updates |
@@ -53,12 +53,12 @@ Each piece turns on with one value in `extras`.
 
 | Piece | Where | Why |
 | --- | --- | --- |
-| Python tests on Windows | `python.yml` (`python_windows` extra) | Runs the tests on `windows-latest` with `python_version`, without lint or type checks |
 | Code coverage reporting | `python.yml`, `ts.yml`, `codecov.yml` (`codecov` extra) | Uploads coverage to Codecov; flags PR regressions exceeding 2 percentage points |
 | Scheduled extended property tests | `property.yml` (`property` extra) | Runs 10,000 cases per property (or 10 minutes of Go fuzzing) weekly; excluded from PRs |
 | Mutation testing | `mutation.yml` (`mutation` extra) | Measures test resilience against injected bugs. The full run is weekly; for Python and Rust it fails on a new survivor, while Stryker (TypeScript) and gremlins (Go) exit 0 and only list survivors. A ready pull request that touches the stack's source also gets an advisory diff job that mutates only the code it changed; it is not a required check and never replaces the weekly run |
 | Pull request benchmarks | `benchmarks.yml` (`codspeed` extra) | Runs CodSpeed instruction-count benchmarks on PRs that touch benchmarked code and on every push to `main`, using OIDC authentication. A public project's `CONTRIBUTING.md` asks for a benchmark case at the documented input bound for parsers and importers, and a release check of the capped entry points |
 | Documentation site build | `docs.yml` (`docs_site` extra) | Builds `docs/` on every pull request and push to `main` (Zensical in `--strict` mode, or Starlight followed by link, anchor, origin, script-hash and axe checks), and deploys that build from `main` to GitHub Pages |
+| Tests on macOS and Windows | `platforms.yml` (`platforms` extra) | Runs each stack's tests on `macos-latest` and `windows-latest` weekly, without lint or type checks. Also runs on a pull request that changes the workflow; not a required check |
 | Cold-install setup verification | `cold-install.yml` (`cold_install` extra) | Executes README development instructions in a minimal Debian container to catch missing prerequisites. Runs on a pull request that changes the README, `justfile`, `just/` or `.python-version`, and weekly |
 
 ## Web apps and sites

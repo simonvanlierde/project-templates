@@ -603,26 +603,39 @@ extras:
     Benchmark pull requests on CodSpeed (Python or Rust; import the repo on codspeed.io): codspeed
     Profiling recipes (Python or Rust): profiling
     Verify README setup in a fresh Debian container: cold_install
-    Run Python tests on Windows (one extra CI job): python_windows
+    Run the tests on macOS and Windows weekly (Python, TypeScript, Rust or Go): platforms
     Searchable documentation on GitHub Pages (Zensical or Starlight; Python libraries on Zensical can include an API reference): docs_site
     Property tests for library code (generated inputs, plus extended weekly runs): property
     Mutation tests for library code (a local recipe and weekly CI run): mutation
+  # A stored list that names a removed value fails validation, so copier falls back to this
+  # default with the stored list still in _copier_answers: map python_windows (before
+  # 0.18.0) to platforms there. Answers files from before 0.15.0 store one bool per feature;
+  # python_windows is no longer a question, so its stored bool reaches only the context.
+  # New public, licensed projects above minimal start with cold_install, and with
+  # platforms when they ship a command-line program or a library.
   default: >-
     {% set old = _copier_answers %}
+    {% if 'extras' in old %}
+    {{ old.extras | map('replace', 'python_windows', 'platforms') | list }}
+    {% else %}
+    {% set floor = public and license != 'none' and level != 'minimal' %}
     {% set selected = namespace(values=[]) %}
-    {% for name in ['codecov', 'codspeed', 'profiling', 'cold_install', 'python_windows', 'docs_site'] %}
-    {% if old.get(name, name == 'cold_install' and public and license != 'none' and level != 'minimal') %}
+    {% for key, name in [('codecov', 'codecov'), ('codspeed', 'codspeed'), ('profiling', 'profiling'), ('cold_install', 'cold_install'), ('python_windows', 'platforms'), ('docs_site', 'docs_site')] %}
+    {% set on = old.get(key, floor and (name == 'cold_install' or (name == 'platforms' and (cli or library)))) %}
+    {% if python_windows is defined and key == 'python_windows' %}{% set on = python_windows %}{% endif %}
+    {% if on %}
     {% set selected.values = selected.values + [name] %}
     {% endif %}
     {% endfor %}
     {{ selected.values + old.get('test_extras', []) }}
+    {% endif %}
   validator: >-
     {% if 'codecov' in extras and not ('python' in stacks or 'ts' in stacks) %}
     Codecov needs the python or ts stack.
     {% elif ('codspeed' in extras or 'profiling' in extras) and not ('python' in stacks or 'rust' in stacks) %}
     CodSpeed and profiling need the python or rust stack.
-    {% elif 'python_windows' in extras and 'python' not in stacks %}
-    Windows tests need the python stack.
+    {% elif 'platforms' in extras and not ('python' in stacks or 'ts' in stacks or 'rust' in stacks or 'go' in stacks) %}
+    Platform tests need the python, ts, rust or go stack.
     {% elif ('property' in extras or 'mutation' in extras) and not library %}
     Property and mutation tests need a library kind.
     {% elif 'docs_site' in extras and site != 'none' and not site_on_workers %}
@@ -652,10 +665,10 @@ cold_install:
   when: false
   default: "{{ 'cold_install' in extras }}"
 
-python_windows:
+platforms:
   type: bool
   when: false
-  default: "{{ 'python_windows' in extras }}"
+  default: "{{ 'platforms' in extras }}"
 
 docs_site:
   type: bool

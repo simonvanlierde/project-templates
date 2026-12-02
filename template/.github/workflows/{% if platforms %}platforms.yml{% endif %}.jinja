@@ -1,0 +1,185 @@
+{%- set stack_jobs = ['python', 'ts', 'rust', 'go'] | select('in', stacks) | list -%}
+name: platforms
+
+# The tests on macOS and Windows once a week, with each stack's own test command. The
+# per-push workflows run on Linux; this run catches a missing encoding="utf-8", a path
+# built with `/`, a POSIX-only module or a case-sensitive file name before a user does.
+# Lint and types read the same code on every OS, so they run on Linux only.
+# A failed scheduled run opens one issue (or comments on the open one). On public repos,
+# GitHub pauses schedules after 60 days of inactivity. Re-enable them from the Actions tab.
+on:
+  pull_request:
+    paths: [.github/workflows/platforms.yml]
+  schedule:
+    - cron: "29 4 * * 1" # Mondays, 04:29 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: {% raw %}${{ github.workflow }}-${{ github.ref }}{% endraw %}
+  cancel-in-progress: {% raw %}${{ github.event_name == 'pull_request' }}{% endraw %}
+
+jobs:
+{%- if 'python' in stacks %}
+  python:
+    name: "platforms: python ({% raw %}${{ matrix.os }}{% endraw %})"
+    runs-on: {% raw %}${{ matrix.os }}{% endraw %}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    env:
+      # As in python.yml: uv checks every package against OSV's malware advisories before
+      # its code runs. The preview flag only silences the "experimental" warning.
+      UV_MALWARE_CHECK: "1"
+      UV_PREVIEW_FEATURES: malware-check
+{%- if python_dir != '.' %}
+    defaults:
+      run:
+        working-directory: {{ python_dir }}
+{%- endif %}
+    steps:
+      # The Windows runner's git turns LF into CRLF on checkout, so a test that hashes or
+      # compares a committed file would fail there alone. Check out the committed bytes.
+      - run: git config --global core.autocrlf false
+{%- if python_dir != '.' %}
+        # {{ python_dir }} does not exist before checkout.
+        working-directory: .
+{%- endif %}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+          save-cache: {% raw %}${{ github.event_name != 'pull_request' }}{% endraw %}
+          version: "{{ uv_version }}"
+          python-version: "{{ python_version }}"
+
+      - run: uv sync --locked
+      - run: uv run pytest
+{%- endif %}
+{%- if 'ts' in stacks %}
+  ts:
+    name: "platforms: ts ({% raw %}${{ matrix.os }}{% endraw %})"
+    runs-on: {% raw %}${{ matrix.os }}{% endraw %}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+{%- if ts_dir != '.' %}
+    # Only `run:` steps take this. Point the setup actions at the package separately.
+    defaults:
+      run:
+        working-directory: {{ ts_dir }}
+{%- endif %}
+    steps:
+      - run: git config --global core.autocrlf false
+{%- if ts_dir != '.' %}
+        working-directory: .
+{%- endif %}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+{%- if ts_dir != '.' %}
+        with:
+          package_json_file: {{ ts_dir }}/package.json
+{%- endif %}
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "{{ node_version }}"
+          # No cache: setup-node cannot skip the save on a pull request.
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run test
+{%- endif %}
+{%- if 'rust' in stacks %}
+  rust:
+    name: "platforms: rust ({% raw %}${{ matrix.os }}{% endraw %})"
+    runs-on: {% raw %}${{ matrix.os }}{% endraw %}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+{%- if rust_dir != '.' %}
+    defaults:
+      run:
+        working-directory: {{ rust_dir }}
+{%- endif %}
+    steps:
+      - run: git config --global core.autocrlf false
+{%- if rust_dir != '.' %}
+        working-directory: .
+{%- endif %}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+{%- if rust_dir != '.' %}
+          workspaces: {{ rust_dir }}
+{%- endif %}
+          save-if: {% raw %}${{ github.event_name != 'pull_request' }}{% endraw %}
+
+      # Doctests too: cargo test runs them, where rust.yml's nextest does not.
+      - run: cargo test --locked --all-features
+{%- endif %}
+{%- if 'go' in stacks %}
+  go:
+    name: "platforms: go ({% raw %}${{ matrix.os }}{% endraw %})"
+    runs-on: {% raw %}${{ matrix.os }}{% endraw %}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+{%- if go_dir != '.' %}
+    defaults:
+      run:
+        working-directory: {{ go_dir }}
+{%- endif %}
+    steps:
+      - run: git config --global core.autocrlf false
+{%- if go_dir != '.' %}
+        working-directory: .
+{%- endif %}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: {{ go_prefix }}go.mod
+          # No cache: setup-go cannot skip the save on a pull request.
+          cache: false
+
+      # Without -race, which needs cgo and a C compiler on Windows; go.yml runs it on Linux.
+      - run: go test ./...
+{%- endif %}
+
+  notify:
+    # Weekly only. Opens one issue, or comments on the open one, when a job above fails.
+    # The only job that may write issues.
+    name: "platforms: report failure"
+    needs: {{ stack_jobs }}
+    # A job that runs past timeout-minutes ends cancelled, not failed.
+    if: always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    permissions:
+      issues: write # opens or comments on the failure issue
+    uses: $/.github/workflows/report-failure.yml
+    with:
+      title: Weekly platforms run failed

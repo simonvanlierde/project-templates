@@ -53,7 +53,7 @@ bg "${copier[@]}" --vcs-ref=HEAD \
 # paths are audited with the rest. Its user_data answer is the one that adds terms.md.
 # It also has the static site, so both kinds of preview share one retire workflow.
 d_args=(
-  --data 'extras=[codecov,cold_install,python_windows]' --data project_name=pipe-me --data 'stacks=[python,ts,docker]'
+  --data 'extras=[codecov,cold_install,platforms]' --data project_name=pipe-me --data 'stacks=[python,ts,docker]'
   --data python_kind=data-pipeline --data python_dir=pipe --data license=Apache-2.0
   --data ts_dir=web --data ts_kind=web-app --data web_framework=preact --data user_data=accounts
   --data dependency_bot=renovate
@@ -118,15 +118,15 @@ bg "${copier[@]}" --vcs-ref=HEAD \
 # job for each. a has libraries too but no extras, so it must render neither. Also the
 # only BSD-3-Clause render, and the only npm-only publisher.
 bg "${copier[@]}" --vcs-ref=HEAD \
-  --data 'extras=[cold_install,docs_site,property,mutation]' --data project_name=mutate-me --data 'stacks=[python,ts,rust,go]' \
+  --data 'extras=[cold_install,docs_site,property,mutation,platforms]' --data project_name=mutate-me --data 'stacks=[python,ts,rust,go]' \
   --data python_kind=library --data ts_kind=library --data rust_kind=library --data go_kind=library \
   --data python_dir=py --data ts_dir=web --data rust_dir=crates/lib --data go_dir=svc \
   --data level=standard \
   --data license=BSD-3-Clause --data publish_to_npm=true \
   . "$out/m"
 # x: a Python library that publishes but answers python_api=false (CLI-only): no api job.
-# x and r have the static site without a package.json. x and d run the tests on Windows.
-bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[python_windows,property,mutation]' --data project_name=cli-me --data 'stacks=[python]' \
+# x and r have the static site without a package.json. x, d and m run the tests on macOS and Windows.
+bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[platforms,property,mutation]' --data project_name=cli-me --data 'stacks=[python]' \
   --data python_kind=library --data publish_to_pypi=true --data python_api=false --data site=plain \
   --data level=minimal . "$out/x"
 # w: a Python app, the one render no citation file is for.
