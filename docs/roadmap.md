@@ -9,6 +9,15 @@ says who decides what goes here.
 
 Last reviewed: 2026-12-02
 
+## Planned
+
+- Verify weekly Copier updates on existing projects. Run a released template update
+  through the scheduled pull request and check what it takes to merge.
+  Tracked in [#381](https://github.com/simonvanlierde/project-templates/issues/381).
+- Check generated release packages. Verify that archives contain the files users
+  expect and that the attestations match the release they came from.
+  Tracked in [#382](https://github.com/simonvanlierde/project-templates/issues/382).
+
 ## Not planned
 
 - A CODEOWNERS file, until other people start contributing.
