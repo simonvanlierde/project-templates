@@ -28,10 +28,20 @@ A `data-pipeline` project includes:
   - `build`: verifies downloads against fetch records, prepends five provenance columns, writes `data/processed/<id>.parquet`, and emits `datapackage.json` with checksums, sources, and licenses.
     Set `output_format = "csv"` at the top of `sources.toml` to write CSV instead.
   - `validate`: checks output files against the manifest, fetch records, and reuse terms. It fails when an output came from an older download, a source has no reuse terms, or a raw file changed after it was fetched.
-- Lifecycle recipes: `just fetch`, `just build`, `just validate`, and `just pipeline` to run all three. `just status` lists source fetch timestamps, and `just attribution` generates the table for `ATTRIBUTION.md`. With a license, `just data-release [DIR]` (default `release/`) writes redistributable outputs, `datapackage.json` and `SHA256SUMS`. RO-Crate and Croissant take the dataset's descriptive fields from CodeMeta when `release_formats` selects them. `just data-release-check [DIR]` checks the release folder. The project's own `just release` tags a version.
+- Lifecycle recipes: `just fetch`, `just build`, `just validate`, and `just pipeline` (all
+  three). `just status` prints fetch timestamps; `just attribution` builds the table for
+  `ATTRIBUTION.md`.
+- Data releases (when licensed): `just data-release [DIR]` (default `release/`) writes
+  redistributable outputs, `datapackage.json`, and `SHA256SUMS` (with RO-Crate or Croissant
+  metadata from CodeMeta when `release_formats` selects them). `just data-release-check [DIR]`
+  verifies the folder. Use `just release` to tag a project version.
 - `ATTRIBUTION.md`: documents upstream data sources and reuse terms.
-- Tests: verify pipeline execution against local fixtures without network access.
-- CI workflow: runs the pipeline against live manifest URLs, then writes a release folder and checks it. Weekly scheduled runs (`TRIPWIRE=1`) check published numbers against expectations and compare fetched data against `data/fetches.jsonl`. When source bytes change, CI reports differences in an issue ("Source data revised upstream"). Run `just pipeline` locally and commit `data/fetches.jsonl` to record the new version. Inspect local changes with `uv run <slug> revisions <older copy of the log>`.
+- Tests: run the pipeline against local fixtures without network access.
+- CI workflow: runs the pipeline against live URLs, then builds and checks a release folder.
+  Weekly runs (`TRIPWIRE=1`) compare fetched bytes against `data/fetches.jsonl` and open an
+  issue ("Source data revised upstream") if a source changed. Run `just pipeline` locally
+  and commit `data/fetches.jsonl` to accept the new version, or inspect diffs with
+  `uv run <slug> revisions <older-log>`.
 - Docker stub: with the `docker` stack, the image holds the installed package and a `/health` stub, not `sources.toml` or `data/`. To run the stages in the container, copy the manifest into the image and adjust `CMD`.
 
 Replace the example source in `sources.toml`, and its sample tests, with your own sources.

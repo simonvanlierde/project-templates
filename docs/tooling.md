@@ -94,7 +94,10 @@ Generated projects use Dependabot by default. `dependency_bot=renovate` writes e
 - Weekly version updates grouped into three PRs: actions and hooks, dev tooling, and minor/patch runtime updates.
 - Runtime major versions get separate individual PRs.
 - Updates wait one week before opening, majors included.
-- Security updates bypass the cooldown. So do the author's own `simonvanlierde` hooks and packages, in the dependency bots of a project owned by `simonvanlierde`: a project of any other owner waits the week for them too. A data pipeline's `uv` resolves sourceledger without the wait whoever owns it, since the template's own floor can be younger than a week.
+- Security updates bypass the cooldown.
+- In repos owned by `simonvanlierde`, `simonvanlierde` hooks and packages also bypass the
+  bot cooldown (other owners wait the week). In `data-pipeline` repos, `uv` resolves
+  `sourceledger` without waiting, since the template floor can be newer than a week.
 
 Dependabot also combines npm security updates into one PR. Renovate refreshes lockfiles weekly on Monday.
 
@@ -129,7 +132,17 @@ Both `just check` and CI run dependency audits:
 - `pnpm audit --prod` for production TypeScript packages. Astro site workflows use `pnpm audit` to include build tools.
 - `cargo deny check` for Rust crates and licenses.
 - `govulncheck` for Go code paths.
-- A license check per stack, unless `license=none`: `scripts/check_licenses.py`, `pnpm run licenses`, `cargo deny list` and osv-scanner. An Astro site runs the same production dependency check as TypeScript during `just site`; Astro itself is build tooling in `devDependencies`. Each checks only the dependencies that ship: Python's runtime dependencies, every extra and every uv workspace member's, without dependency groups, TypeScript's `--prod` packages, Rust without dev-dependencies, and every Go module in `go.mod`, `go tool` ones included. Every stack refuses an LGPL-2.1-only dependency in every project, since GPL-3.0 cannot take it. The Python check reads the packages installed for Linux, macOS and Windows: uv installs the locked selection for each platform it does not run on into a throwaway environment, so it needs the network or a warm uv cache. A Python package with no SPDX expression in its metadata is judged by its license classifiers; when those name no license either, record its license under `KNOWN` in `scripts/check_licenses.py`, keyed by `name==version` so a new release is checked again.
+- **License check** (unless `license=none`): `scripts/check_licenses.py` (Python),
+  `pnpm run licenses` (TypeScript and Astro production deps), `cargo deny list` (Rust), and
+  `osv-scanner` (Go).
+  - Checks shipped dependencies only: Python runtime deps, extras, and workspace members (no
+    dev groups); TypeScript `--prod` packages; Rust runtime crates; all Go modules in
+    `go.mod` (`go tool` included).
+  - Refuses `LGPL-2.1-only` in every project (incompatible with GPL-3.0).
+  - The Python check inspects Linux, macOS, and Windows selections via throwaway uv
+    environments (needs network or a warm uv cache). Packages lacking SPDX metadata fall
+    back to license classifiers; if both are missing, add `name==version` under `KNOWN` in
+    `scripts/check_licenses.py`.
 - Knip for unused TypeScript files, exports, and packages.
 
 ## Release workflows

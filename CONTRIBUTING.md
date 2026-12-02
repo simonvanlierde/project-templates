@@ -74,24 +74,27 @@ test that fails without the fix. Fix each warning a hook or linter gives, or sil
 
 ## Tag every change
 
-`copier update` in a generated project only sees tagged releases. Tag this repository
-after each change you want projects to receive, and add an entry to
-[CHANGELOG.md](CHANGELOG.md). Its introduction says which part of the version to bump.
+`copier update` only sees tagged releases. Tag this repo after each change you want projects
+to receive, and add an entry to [CHANGELOG.md](CHANGELOG.md) (its intro explains version
+bumps).
 
-Before you tag, move the `[Unreleased]` entries under a `## [X.Y.Z] - YYYY-MM-DD`
-heading and add its compare link. Set `version` in `levels.toml` to `X.Y.Z` and run
-`just levels-doc`: the `levels-doc` hook fails until they match. Set `release` in
-`zensical.toml` to `X.Y.Z` too, for the docs site's announcement bar. The chooser checks
-automatically use the newest stable local tag, so fetch the release tags first. Review
-everything the release ships and fix what the review finds until a pass finds nothing, then
-run `just review-stamp`, which commits `.github/release-review`: a hash of every file the
-review covered. Merge that. Then run `template/.github/scripts/tag-release.sh X.Y.Z`.
-It refuses a `main` with no stamp, or one that changed after it, and names the diff to review.
-It signs the tag `vX.Y.Z` on `origin/main` with your SSH signing key and pushes it, which
-runs the release workflow. The workflow publishes a GitHub release with that version's
-section as its notes. It refuses a tag not signed with a key in `.github/allowed_signers` on
-`main`, or one with no CHANGELOG section, and then publishes nothing. Releases here are immutable, so don't create
-one by hand first: the workflow leaves an existing release as it is.
+Release steps:
+
+1. Move `[Unreleased]` entries in `CHANGELOG.md` under `## [X.Y.Z] - YYYY-MM-DD` and add its
+   compare link.
+2. Update `version` in `levels.toml` to `X.Y.Z` and run `just levels-doc` (the `levels-doc`
+   hook fails until they match).
+3. Update `release` in `zensical.toml` to `X.Y.Z` for the docs site announcement bar.
+4. Fetch release tags so chooser checks use the newest stable tag.
+5. Review everything the release ships, fix any issues until a pass finds nothing, then run
+   `just review-stamp` to commit `.github/release-review` (a hash of all reviewed files).
+   Merge that PR to `main`.
+6. Run `template/.github/scripts/tag-release.sh X.Y.Z`. It refuses `main` without a fresh
+   stamp, signs `vX.Y.Z` on `origin/main` with your SSH key, and pushes it.
+
+The release workflow then creates an immutable GitHub release from that version's CHANGELOG
+section (don't create one by hand first). It refuses tags not signed by a key in
+`.github/allowed_signers` on `main` or missing a CHANGELOG section.
 
 ## Write pull requests for any reader
 
@@ -119,16 +122,22 @@ the CI `update` job does.
 
 ## Sign off your commits
 
-Every commit in a pull request carries a `Signed-off-by:` line, which says you wrote the
-change or have the right to submit it under the MIT license: the
-[Developer Certificate of Origin 1.1](https://developercertificate.org/). `git commit -s`
-adds it, and the commit-msg hook refuses a commit without it. To add it to commits you
-already made, run `git fetch origin`, then `git rebase --signoff origin/main`. That works in
-a clone of this repository, where `origin` is the only remote. If you work from a fork, use the
-remote that points at this repository (often `upstream`) in place of `origin`. If you pushed the
-branch already, update it with `git push --force-with-lease`, not a plain `--force`. The `dco` workflow fails any pull request with a commit that lacks
-it, the maintainer's included. Commits a bot writes in its own pull request are skipped,
-since Renovate adds the line itself. A human commit on a bot's branch is still checked.
+Every commit in a PR needs a `Signed-off-by:` line confirming you wrote the change or have
+the right to submit it under the MIT license
+([Developer Certificate of Origin 1.1](https://developercertificate.org/)).
+
+- Use `git commit -s` (the `dco-signoff` hook and `dco` workflow reject unsigned commits,
+  including the maintainer's; bot-authored PR commits are exempt, but human commits on a
+  bot branch are checked).
+- To sign off existing commits:
+
+  ```sh
+  git fetch origin
+  git rebase --signoff origin/main
+  ```
+
+  From a fork, use your upstream remote instead of `origin`. If you already pushed, update
+  the branch with `git push --force-with-lease`.
 
 ## How pull requests merge
 

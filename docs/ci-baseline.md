@@ -87,7 +87,8 @@ The `web-app` kind of the TypeScript stack, or a `site`.
 | Tag-based release publishing | Release workflows | Restricts publishing to version tags (`vX.Y.Z`) signed with a key in `.github/allowed_signers` on the default branch; disables manual workflow dispatch |
 Rendered workflows default to `contents: read` or `{}`. Docker containers execute as non-root users ([Docker images](tooling.md#docker-images)).
 
-> [!NOTE]
+> **Note**
+>
 > GitHub disables scheduled workflows in a public repository after 60 days without activity. Push a commit or re-enable them in the Actions tab.
 
 CI skips hooks that require the local runtime environment (`ruff`, `ty`, `biome`, `tsc`, `cargo fmt`, `golangci-lint fmt`), as stack workflows run them directly. The slow hooks (`cargo clippy`, `golangci-lint run`, `vitest`) run before a push, not on commit, so the commit-stage run in CI never reaches them; the stack workflows run them too. It also skips `betterleaks`, which operates only on staged files.
@@ -102,7 +103,7 @@ CI skips hooks that require the local runtime environment (`ruff`, `ty`, `biome`
 | Docker base images pinned to SHA | The base image tag matches the `python_version` answer | In production deployments requiring byte-exact base images |
 | Unified "CI result" job | Stack-specific workflows are small enough to list directly in branch rules | When workflow matrices expand beyond manual ruleset configuration |
 | CODEOWNERS | Unnecessary for single-maintainer repositories | When adding multi-maintainer teams with distinct ownership areas |
-| Multi-browser Playwright matrix | Triples CI test duration; modern engines rarely exhibit isolated rendering bugs | When using browser-specific Web APIs across rendering engines. Run Firefox and WebKit on pushes to `main` and weekly, with the deploy waiting on them, not on PRs: in credit-matrix they took 65% of a PR run's minutes |
+| Multi-browser Playwright matrix | Triples CI test duration; modern engines rarely exhibit isolated rendering bugs | When using browser-specific Web APIs across rendering engines. Run Firefox and WebKit on pushes to `main` and weekly, with deploy waiting on them rather than on PRs |
 | Dynamic CSP inline script hashing | Template enforces strict `script-src 'self'` without inline scripts | Not needed under current zero-inline-script policy |
 | Offline service workers | Aggressive caching complicates rollback of broken deployments | When offline availability is an explicit user requirement |
 
@@ -112,7 +113,15 @@ A path filter skips work a pull request cannot affect. It never applies to pushe
 
 - **Required checks:** a workflow that a ruleset requires takes no workflow-level `paths:`. A pull request it skips never reports the check, so the merge waits for it ([Protecting main](setup.md#protecting-main), "Requires pull requests").
 - **Optional single-purpose workflows** filter their `pull_request` trigger by path: `benchmarks.yml`, `cold-install.yml`, and `docker.yml` when the image builds from a subdirectory.
-- **Repos with independent parts** (a web app beside a Python pipeline, each with jobs that take minutes) add one `changes` job that lists the PR's files and sets an output per part. Each part's jobs run with `if: ${{ !cancelled() && needs.changes.outputs.<part> != 'false' }}`, so a skipped or failed `changes` job runs everything, and a skipped required job counts as passed. A matrix job is the exception: skipped by its `if`, it reports no check under its legs' names, so the ruleset requires a small non-matrix job that needs it and passes when it succeeded or was skipped. Files outside every part, such as workflows and root config, select all parts. A job further down the chain checks `needs.<job>.result` explicitly: by default a failed `changes` job would skip it, though the jobs between them run.
+- **Repos with independent parts** (such as a web app beside a Python pipeline): add a
+  `changes` job that lists the PR's changed files and sets an output per part. Files outside
+  every part (workflows, root config) select all parts.
+  - Gate each part's jobs with `if: ${{ !cancelled() && needs.changes.outputs.<part> != 'false' }}`
+    so a failed `changes` job runs everything, and a skipped required job counts as passed.
+  - For a matrix job, add a small non-matrix gate job that needs it and passes when the
+    matrix succeeded or was skipped (skipped matrix legs report no check names).
+  - Downstream jobs must check `needs.<job>.result` explicitly, or a failed `changes` job
+    will skip them.
 - **Single-stack repos** use no filter: the jobs run in parallel and a skip saves little.
 
 ## Caveats
