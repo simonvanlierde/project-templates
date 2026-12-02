@@ -754,7 +754,9 @@ for r in x y d; do grep -qx '### Site' "$r/DEVELOPMENT.md"; done
 grep -qx '### Pull request previews' x/DEVELOPMENT.md
 test "$(grep -cx '### Pull request previews' d/DEVELOPMENT.md)" = 1
 grep -qF 'cli-me-site-pr-<number>' x/DEVELOPMENT.md
-grep -qF 'just site-sync' y/DEVELOPMENT.md
+sed -n '/^## Set up$/,/^## Check$/p' y/DEVELOPMENT.md | has -qx 'just site-sync'
+sed -n '/^## Set up$/,/^## Check$/p' sp/DEVELOPMENT.md | has -qx 'just docs-sync docs-hashes'
+sed -n '/^## Set up$/,/^## Check$/p' m/DEVELOPMENT.md | has -qx 'just docs-sync'
 grep -q 'You need .*\[pnpm\]' y/DEVELOPMENT.md
 (lacks -q '\[pnpm\]' x/DEVELOPMENT.md)
 (lacks -qx '### Site' a/DEVELOPMENT.md)

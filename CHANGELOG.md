@@ -10,12 +10,20 @@ changes are marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-02
+
+Upgrade steps:
+
+- **Breaking:** Unpublished projects lose `cold-install.yml` on update. If you still need it, save a copy under a different workflow filename before running `copier update`.
+- If you already have development, deploy or site notes in `README.md`, move them into the new `DEVELOPMENT.md`. Copier leaves your README alone.
+- If you publish a package, check that the shell blocks under `## Usage` run outside the checkout. The cold-install workflow now runs those blocks.
+
 ### Changed
 
-- The root `README.md` is now for users: what the project does, install, usage, links, a `## Contributing` line, citation and license. A new template-managed `DEVELOPMENT.md` at the repository root (three-way merged on `copier update`) holds `## Set up`, `## Check` (`just check`, `just fmt`, `just hooks` and the other recipes) and `## Maintainer tasks` (repo settings, release, deploy, site, documentation, previews, pipeline upkeep). New renders also include a starter `sh` install fence under `## Usage` for published packages, and no `## Development` block in `README.md`. `CONTRIBUTING.md`, `AGENTS.md` and the `just repo-settings` message point to `DEVELOPMENT.md`. **Upgrade step:** updates never overwrite `README.md`; copy any repo-specific notes from its dev/deploy/site sections into `DEVELOPMENT.md`, delete the duplicated sections from `README.md`, and link to `DEVELOPMENT.md` under `## Contributing`.
-- `cold-install.yml` renders only for a project that sets `publish_to_pypi`, `publish_to_npm` or `publish_to_crates`. It runs the `sh` blocks under the README's `## Usage` from a clean container, rewriting bare `<cmd> <pkg>` install lines to install from the checkout (extras or version pins still hit the registry), and prints a notice without failing when `## Usage` has no `sh` block. Unpublished projects lose the workflow on `copier update`; their build is already tested in CI. **Upgrade step (published packages):** check that `sh` blocks under `## Usage` run outside the repo checkout.
-- With the `mutation` extra, the weekly Python and Rust mutation jobs and the Python diff job each run as four jobs, one shard each, so a run takes about a quarter of the time. Python splits its functions into groups balanced by mutant count with `just/mutation_patterns.py` (was `mutation_diff.py`) and the new `just py-mutation-shard K/N`; Rust uses `cargo mutants --shard` through the new `just rs-mutation-shard K/N`. A `just py-mutation` run given patterns now also fails on a listed mutant those patterns match that no longer survives. The first shard also fails on a baseline line that matches no function, such as one for a renamed function. Run `copier update`; nothing else to do.
-- The `typos` hook reports misspellings and fails without writing a fix. Its fixes had changed valid words: place names, URLs, data files and bundled short flags in scripts. Fix the word, or list it in `_typos.toml`. Run `copier update`; nothing else to do.
+- The generated README covers installation and use. The new `DEVELOPMENT.md` holds setup, checks and maintainer tasks, and Copier merges it on update.
+- Published packages get a starter shell install block under `## Usage`. The [cold-install workflow](docs/ci-baseline.md) runs those blocks from a clean directory and installs from the checkout for unpinned, single-package install commands.
+- With the `mutation` extra, weekly Python and Rust runs and the Python diff run split into four jobs. Python balances the shards by mutant count. If mutmut uses test coverage to select lines, the first job runs the full check instead.
+- The `typos` hook reports misspellings without editing files. Fix them or add accepted spellings to `_typos.toml`.
 
 ### Fixed
 
@@ -1149,7 +1157,8 @@ Upgrade steps:
 - Dependabot with a one-week cooldown.
 - Coverage recipes for Python and TypeScript.
 
-[Unreleased]: https://github.com/simonvanlierde/project-templates/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/simonvanlierde/project-templates/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/simonvanlierde/project-templates/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/simonvanlierde/project-templates/compare/v0.17.1...v0.18.0
 [0.17.1]: https://github.com/simonvanlierde/project-templates/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/simonvanlierde/project-templates/compare/v0.16.1...v0.17.0

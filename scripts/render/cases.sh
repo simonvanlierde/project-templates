@@ -162,7 +162,7 @@ bg "${copier[@]}" --vcs-ref=HEAD --data project_name=crates-bin --data 'stacks=[
 bg "${copier[@]}" --vcs-ref=HEAD --data project_name=crates-lib --data 'stacks=[rust]' --data rust_kind=library \
   --data rust_dir=crates/lib --data project_description='A library crate' --data license=MIT --data publish_to_crates=true . "$out/cl"
 # cn: crates.io beside npm. rust-release.yml makes the GitHub release; ts-release.yml makes none.
-bg "${copier[@]}" --vcs-ref=HEAD --data project_name=crates-npm --data 'stacks=[ts,rust]' --data ts_kind=library --data rust_kind=library \
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=crates.npm --data 'stacks=[ts,rust]' --data ts_kind=library --data rust_kind=library \
   --data publish_to_npm=true --data project_description='A library on npm and crates.io' --data license=MIT --data publish_to_crates=true . "$out/cn"
 bg_wait
 for f in GOVERNANCE.md docs/roadmap.md docs/assurance-case.md .github/allowed_signers; do

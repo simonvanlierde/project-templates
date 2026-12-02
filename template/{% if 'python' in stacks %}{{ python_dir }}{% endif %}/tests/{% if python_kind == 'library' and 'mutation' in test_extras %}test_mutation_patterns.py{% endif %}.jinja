@@ -131,6 +131,17 @@ def test_the_shards_cover_every_function_once(repo: Path) -> None:
     assert all(shards)  # balanced: neither group is empty
 
 
+def test_a_single_file_source_is_sharded(repo: Path) -> None:
+    (repo / "pyproject.toml").write_text('[tool.mutmut]\nsource_paths = ["src/pkg/mod.py"]\n', encoding="utf-8")
+    assert "pkg.mod.x_plain__mutmut_*" in _run(repo, "--shard", "1/1")
+
+
+def test_coverage_filtering_runs_once_without_sharding(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, "mutate_only_covered_lines = true\n")
+    assert _run(repo, "--shard", "1/2") == ["*"]
+    assert _run(repo, "--shard", "2/2") == []
+
+
 @pytest.mark.parametrize("shard", ["0/2", "3/2", "1", "a/b"])
 def test_a_bad_shard_is_a_usage_error(repo: Path, shard: str) -> None:
     run = subprocess.run(  # noqa: S603  # fixed arguments

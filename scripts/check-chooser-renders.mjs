@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { execFile, spawnSync } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { profiles } from "../docs/assets/chooser.mjs";
+import { copierCommand, profiles } from "../docs/assets/chooser.mjs";
 
 const repo = fileURLToPath(new URL("../", import.meta.url));
 const workflow = readFileSync(join(repo, ".github/workflows/ci.yml"), "utf8");
@@ -70,7 +70,47 @@ async function check(ref, profile, index) {
   }
 }
 
+async function checkQuickStarts() {
+  const readme = readFileSync(join(repo, "README.md"), "utf8");
+  const start = readme.indexOf("## Quick start");
+  const command = readme.slice(start).match(/^copier copy .+$/m)?.[0];
+  const source = "gh:simonvanlierde/project-templates";
+  for (const [name, line] of [
+    ["README quick start", command],
+    ["chooser quick start", copierCommand(profiles[0])],
+  ]) {
+    assert.ok(line?.includes(source), `${name} must use the published template`);
+    const destination = join(temporary, name);
+    mkdirSync(destination);
+    // Keep the published flags and destination exactly as a reader uses them.
+    await run("bash", ["-ec", `
+      copier() {
+        local operation=$1
+        shift
+        uvx --exclude-newer '1 week' "copier@$SMOKE_VERSION" "$operation" \
+          --defaults --quiet --vcs-ref "$SMOKE_REF" \
+          --data github_user=example-org --data 'author_name=Example Author' \
+          --data author_email=author@example.org --data user_data=nothing "$@"
+      }
+      git init -q
+      ${line.replace(source, '"$SMOKE_SOURCE"')}
+    `], {
+      cwd: destination,
+      env: {
+        ...process.env,
+        COPIER_SETTINGS_PATH: join(temporary, "settings.yml"),
+        SMOKE_VERSION: version,
+        SMOKE_REF: releasedRef,
+        SMOKE_SOURCE: repo,
+      },
+    });
+    const answers = readFileSync(join(destination, ".copier-answers.yml"), "utf8");
+    assert.ok(answers.includes(`\nproject_name: ${name}\n`), `${name} did not use the destination name`);
+  }
+}
+
 try {
+  await checkQuickStarts();
   const refs = [releasedRef, "HEAD"];
   const jobs = refs.flatMap((ref, r) => profiles.map((profile, p) => [ref, profile, r * profiles.length + p]));
   const results = new Array(jobs.length);
