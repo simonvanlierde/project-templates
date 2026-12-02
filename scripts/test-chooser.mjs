@@ -14,10 +14,10 @@ test("every recommendation uses only Copier questions", () => {
     for (const key of Object.keys(profile.answers)) assert.ok(questions.has(key), `${profile.id}: ${key} is not a question in copier.yml`);
     const command = copierCommand(profile);
     assert.ok(command.startsWith("copier copy --data "));
-    assert.ok(command.endsWith(" gh:simonvanlierde/project-templates ."));
+    assert.ok(command.endsWith(' gh:simonvanlierde/project-templates "$PWD"'));
     assert.ok(!command.includes("--defaults"));
     assert.ok(!command.includes("user_data"));
-    assert.ok(profile.files.length && profile.checks.length && profile.reason);
+    assert.ok(profile.files.length && profile.reason);
   }
 });
 

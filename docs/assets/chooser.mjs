@@ -1,20 +1,20 @@
-const profile = (id, title, reason, answers, files, checks) =>
-  Object.freeze({ id, title, reason, answers, files, checks });
+const profile = (id, title, reason, answers, files) =>
+  Object.freeze({ id, title, reason, answers, files });
 
 export const profiles = Object.freeze([
-  profile("python-library", "Python library", "Use this for a package that other Python code imports. It starts with a src/ layout and tests for the public API.", { stacks: ["python"], python_kind: "library" }, ["pyproject.toml", "src/", "tests/"], ["just py-sync", "just check"]),
-  profile("python-app", "Python application", "Use this for a packaged Python tool that you run yourself, without publishing it as a library.", { stacks: ["python"], python_kind: "app" }, ["pyproject.toml", "src/", "tests/"], ["just py-sync", "just check"]),
-  profile("python-research", "Python research project", "Use this for analysis and experiments. The package sits alongside notebooks/ and data/ so reusable code has a home outside notebooks.", { stacks: ["python"], python_kind: "research" }, ["pyproject.toml", "notebooks/", "data/"], ["just py-sync", "just check"]),
-  profile("python-data-pipeline", "Python data pipeline", "Use this when fetching, building and validating data are repeatable steps. The starter tracks sources and separates those operations.", { stacks: ["python"], python_kind: "data-pipeline" }, ["sources.toml", "src/", "data/"], ["just py-sync", "just check"]),
-  profile("python-web-service", "Python web service with Docker", "Use this for an HTTP API. The FastAPI starter includes /health and OpenTelemetry, and ships as a container.", { stacks: ["python", "docker"], python_kind: "web-service", docker_image: true }, ["Dockerfile", "compose.yaml", "src/"], ["just py-sync", "just check"]),
-  profile("ts-library", "TypeScript library", "Use this for a Node package that other code imports. It builds JavaScript and type declarations into dist/.", { stacks: ["ts"], ts_kind: "library" }, ["package.json", "tsconfig.json", "src/"], ["just ts-sync", "just check"]),
-  profile("ts-app", "TypeScript application", "Use this for a Node application that builds into dist/ without publishing a package.", { stacks: ["ts"], ts_kind: "app" }, ["package.json", "tsconfig.json", "src/"], ["just ts-sync", "just check"]),
-  profile("ts-web-app", "TypeScript web app", "Use this for an interactive browser app. It starts with Vite, React, Preact or Svelte, Playwright tests and deployment to Cloudflare Workers.", { stacks: ["ts"], ts_kind: "web-app" }, ["vite.config.ts", "src/App.tsx", "wrangler.jsonc"], ["just ts-sync", "just check"]),
-  profile("rust-library", "Rust library", "Use this for a crate that other Rust code imports. It starts with a documented public API and doctests.", { stacks: ["rust"], rust_kind: "library" }, ["Cargo.toml", "src/lib.rs"], ["just rs-sync", "just check"]),
-  profile("rust-binary", "Rust binary", "Use this for a standalone Rust program. It starts with src/main.rs and the checks for a binary crate.", { stacks: ["rust"], rust_kind: "binary" }, ["Cargo.toml", "src/main.rs"], ["just rs-sync", "just check"]),
-  profile("go-library", "Go library", "Use this for a package that other Go code imports. It starts at the module root with an Example test.", { stacks: ["go"], go_kind: "library" }, ["go.mod", "example_test.go"], ["just go-sync", "just check"]),
-  profile("go-binary", "Go binary", "Use this for a standalone Go program. It starts with package main at the module root.", { stacks: ["go"], go_kind: "binary" }, ["go.mod", "main.go"], ["just go-sync", "just check"]),
-  profile("docker-compose", "Docker Compose project", "Use this to run existing container images together. It adds Compose configuration without creating a language package or building your own image.", { stacks: ["docker"] }, ["compose.yaml", ".env.example"], ["just check"]),
+  profile("python-library", "Python library", "Use this for a package that other Python code imports. It starts with a src/ layout and tests for the public API.", { stacks: ["python"], python_kind: "library" }, ["pyproject.toml", "src/", "tests/"]),
+  profile("python-app", "Python application", "Use this for a packaged Python tool that you run yourself, without publishing it as a library.", { stacks: ["python"], python_kind: "app" }, ["pyproject.toml", "src/", "tests/"]),
+  profile("python-research", "Python research project", "Use this for analysis and experiments. The package sits alongside notebooks/ and data/ so reusable code has a home outside notebooks.", { stacks: ["python"], python_kind: "research" }, ["pyproject.toml", "notebooks/", "data/"]),
+  profile("python-data-pipeline", "Python data pipeline", "Use this when fetching, building and validating data are repeatable steps. The starter tracks sources and separates those operations.", { stacks: ["python"], python_kind: "data-pipeline" }, ["sources.toml", "src/", "data/"]),
+  profile("python-web-service", "Python web service with Docker", "Use this for an HTTP API. The FastAPI starter includes /health and OpenTelemetry, and ships as a container.", { stacks: ["python", "docker"], python_kind: "web-service", docker_image: true }, ["Dockerfile", "compose.yaml", "src/"]),
+  profile("ts-library", "TypeScript library", "Use this for a Node package that other code imports. It builds JavaScript and type declarations into dist/.", { stacks: ["ts"], ts_kind: "library" }, ["package.json", "tsconfig.json", "src/"]),
+  profile("ts-app", "TypeScript application", "Use this for a Node application that builds into dist/ without publishing a package.", { stacks: ["ts"], ts_kind: "app" }, ["package.json", "tsconfig.json", "src/"]),
+  profile("ts-web-app", "TypeScript web app", "Use this for an interactive browser app. It starts with Vite, React, Preact or Svelte, Playwright tests and deployment to Cloudflare Workers.", { stacks: ["ts"], ts_kind: "web-app" }, ["vite.config.ts", "src/App.tsx", "wrangler.jsonc"]),
+  profile("rust-library", "Rust library", "Use this for a crate that other Rust code imports. It starts with a documented public API and doctests.", { stacks: ["rust"], rust_kind: "library" }, ["Cargo.toml", "src/lib.rs"]),
+  profile("rust-binary", "Rust binary", "Use this for a standalone Rust program. It starts with src/main.rs and the checks for a binary crate.", { stacks: ["rust"], rust_kind: "binary" }, ["Cargo.toml", "src/main.rs"]),
+  profile("go-library", "Go library", "Use this for a package that other Go code imports. It starts at the module root with an Example test.", { stacks: ["go"], go_kind: "library" }, ["go.mod", "example_test.go"]),
+  profile("go-binary", "Go binary", "Use this for a standalone Go program. It starts with package main at the module root.", { stacks: ["go"], go_kind: "binary" }, ["go.mod", "main.go"]),
+  profile("docker-compose", "Docker Compose project", "Use this to run existing container images together. It adds Compose configuration without creating a language package or building your own image.", { stacks: ["docker"] }, ["compose.yaml", ".env.example"]),
 ]);
 
 export function recommend({ task, language, tool, research, website } = {}) {
@@ -39,7 +39,7 @@ export function copierCommand(selected) {
     const answer = Array.isArray(value) ? `[${value.join(",")}]` : String(value);
     return `--data '${key}=${answer}'`;
   });
-  return `copier copy ${flags.join(" ")} gh:simonvanlierde/project-templates .`;
+  return `copier copy ${flags.join(" ")} gh:simonvanlierde/project-templates "$PWD"`;
 }
 
 const form = globalThis.document?.querySelector("[data-chooser]");
@@ -76,16 +76,14 @@ if (form) {
     }
     root.querySelector("[data-chooser-title]").textContent = selected.title;
     root.querySelector("[data-chooser-reason]").textContent = selected.reason;
-    for (const [attribute, values] of [["files", selected.files], ["checks", selected.checks]]) {
-      const list = root.querySelector(`[data-chooser-${attribute}]`);
-      list.replaceChildren(...values.map((value) => {
-        const item = document.createElement("li");
-        const code = document.createElement("code");
-        code.textContent = value;
-        item.append(code);
-        return item;
-      }));
-    }
+    const list = root.querySelector("[data-chooser-files]");
+    list.replaceChildren(...selected.files.map((value) => {
+      const item = document.createElement("li");
+      const code = document.createElement("code");
+      code.textContent = value;
+      item.append(code);
+      return item;
+    }));
     command.textContent = currentCommand;
     announce.textContent = `Recommendation: ${selected.title}`;
   }

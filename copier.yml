@@ -178,7 +178,7 @@ has_previous_answers:
 project_name:
   type: str
   help: Project name, used for the repo and directory; package, crate and image names are made from it
-  default: "{{ _copier_conf.dst_path.name }}"
+  default: "{{ _folder_name }}"
   validator: >-
     {% if not (project_name|lower|replace(' ', '-')|regex_replace('[^a-z0-9._-]', '')|regex_search('^[a-z0-9]')) %}
     The name needs a leading ASCII letter or digit: npm, PyPI and image tags are built from it.
