@@ -422,10 +422,10 @@ PATCH
   )
 )
 
-# rumdl's MD012 rewrites a README with two blank lines in a row on its first commit.
-for r in a c; do
-  if ! awk '/^$/ { if (++n == 2) exit 1; next } { n = 0 }' "$out/$r/README.md"; then
-    echo "check-render: $r/README.md has two blank lines in a row" >&2
+# rumdl's MD012 rewrites Markdown with two blank lines in a row on its first commit.
+for f in a/README.md c/README.md x/DEVELOPMENT.md y/DEVELOPMENT.md; do
+  if ! awk '/^$/ { if (++n == 2) exit 1; next } { n = 0 }' "$out/$f"; then
+    echo "check-render: $f has two blank lines in a row" >&2
     exit 1
   fi
 done

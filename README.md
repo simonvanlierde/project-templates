@@ -43,7 +43,7 @@ To skip the interactive picks, get a pre-filled command from
 
 After Copier finishes:
 
-1. Follow `## Set up` in the generated `DEVELOPMENT.md` to install dependencies, git hooks, and any stack tools.
+1. Follow `## Set up` in the generated `DEVELOPMENT.md` to install dependencies, git hooks, and any stack tools. On older renders without that file, see Development in the generated README.
 2. Run `just check` to verify the scaffold.
 3. Commit the files and lockfiles. CI needs lockfiles to install dependencies.
 4. Push to GitHub, then run `just repo-settings` to protect `main`

@@ -27,6 +27,9 @@ You need {{ tools[:-1] | join(', ') }} and {{ tools[-1] }}.
 {% endif %}{% if 'rust' in stacks %}cargo install --locked cargo-nextest cargo-deny{% if rust_kind == 'library' %} cargo-semver-checks{% endif %}{% if rust_kind == 'library' and 'mutation' in test_extras %} cargo-mutants{% endif %}   # once per machine
 {% endif %}{% if 'go' in stacks %}go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@{{ golangci_lint_version }}   # once per machine, checked against sum.golang.org
 just go-sync     # writes go.sum, which govulncheck needs: commit it
+{% endif %}{% if site == 'astro' %}just site-sync
+{% endif %}{% if docs_starlight %}just docs-sync docs-hashes
+{% elif docs_zensical %}just docs-sync
 {% endif %}{% if 'ts' in stacks and 'python' not in stacks %}pnpm{% if ts_dir != '.' %} -C {{ ts_dir }}{% endif %} exec prek install     # git hooks
 {% else %}uv tool install prek=={{ prek_version }}   # once per machine, the version CI uses
 prek install     # git hooks
@@ -127,15 +130,15 @@ CI fails when a page's first visit, gzipped, weighs over its budget: 200 kB unle
 {% endif %}{% if docs_site %}
 ### Documentation
 
-The documentation is the Markdown in [`docs/`]({{ tree }}docs), published at `https://{{ github_user | lower }}.github.io/{{ slug }}/`{% if docs_api %} with an API reference from the docstrings{% endif %}. {% if docs_zensical %}Run `just docs-sync` and commit `docs-site/uv.lock` before the first build. {% endif %}`just docs` builds it into `_docs/` and fails on a broken link, and `just docs-serve` previews it.
+The documentation is the Markdown in [`docs/`]({{ tree }}docs), published at `https://{{ github_user | lower }}.github.io/{{ slug }}/`{% if docs_api %} with an API reference from the docstrings{% endif %}. `just docs` builds it into `_docs/` and fails on a broken link, and `just docs-serve` previews it.
 
 Every push to `main` deploys it to GitHub Pages once `just repo-settings` has turned Pages on. A Pages site is public, even when the repo is private. CI fails when a page's first visit, gzipped, weighs over its budget: 200 kB unless [`.github/scripts/page-weight.mjs`]({{ blob }}.github/scripts/page-weight.mjs) sets another. `just docs-page-weight` runs the same check after `just docs`.
 {% endif %}{% if web_app or site != 'none' %}
 ### Pull request previews
 
 {% if web_app %}Each open, ready, non-bot pull request (excluding `chore/copier-update`) gets its own Cloudflare Worker, `{{ worker_slug }}-pr-<number>`, deployed from `wrangler.jsonc` and deleted when the pull request closes or turns draft ([how it works](https://github.com/simonvanlierde/project-templates/blob/main/docs/hosting.md#pull-request-previews)). Its link appears as a comment on the pull request, updated on each push.
-{% endif %}{% if site != 'none' %}
-Each open, ready, non-bot pull request (excluding `chore/copier-update`) gets a preview of the site on its own Cloudflare Worker, `{{ worker_slug }}-site-pr-<number>`, deleted when the pull request closes or turns draft ([how it works](https://github.com/simonvanlierde/project-templates/blob/main/docs/hosting.md#pull-request-previews)). Its link appears as a comment on the pull request, updated on each push. Previews are public: anyone with the address can open one.
+{% endif %}{% if site != 'none' %}{% if web_app %}
+{% endif %}Each open, ready, non-bot pull request (excluding `chore/copier-update`) gets a preview of the site on its own Cloudflare Worker, `{{ worker_slug }}-site-pr-<number>`, deleted when the pull request closes or turns draft ([how it works](https://github.com/simonvanlierde/project-templates/blob/main/docs/hosting.md#pull-request-previews)). Its link appears as a comment on the pull request, updated on each push. Previews are public: anyone with the address can open one.
 {% if web_app %}
 Site previews reuse the Cloudflare `preview` environment from [Deploy](#deploy).
 {% elif site_on_workers %}

@@ -30,8 +30,8 @@ cold "$out/usage-c" >"$out/c-usage.sh"
   grep -qxF '  pnpm add "$tgz"' "$out/c-usage.sh"
   grep -qxF 'mono-me --version' "$out/c-usage.sh"
   grep -qxF 'pip install other-package' "$out/c-usage.sh"
-  grep -qxF 'uv venv "$RUNNER_TEMP/venv"' "$out/c-usage.sh"
-  grep -qF 'cd "$src/apps/web" && pnpm install --frozen-lockfile && pnpm pack' "$out/c-usage.sh"
+  grep -qxF 'uv --directory "$src/api" venv "$RUNNER_TEMP/venv"' "$out/c-usage.sh"
+  grep -qF 'cd "$src/apps/web" && pnpm install --frozen-lockfile && pnpm run build && pnpm pack' "$out/c-usage.sh"
   (lacks -q -e 'print("not run")' -e from-license -e 'cargo' "$out/c-usage.sh")
 }
 # m publishes to npm only: no uv, no cargo.
@@ -50,13 +50,23 @@ printf '%s\n' 'cargo add crates-lib' | usage_fixture cl
 cold "$out/usage-cl" >"$out/cl-usage.sh"
 # shellcheck disable=SC2016 # literal $src
 grep -qxF 'cargo add --path "$src/crates/lib"' "$out/cl-usage.sh"
-grep -q '^cargo init --lib' "$out/cl-usage.sh"
+grep -q '^cargo init --lib .* --name readme-consumer ' "$out/cl-usage.sh"
+printf '%s\n' 'pnpm add crates.npm' 'pnpm add crates-npm' 'pnpm add crates.npm another-package' | usage_fixture cn
+cold "$out/usage-cn" >"$out/cn-usage.sh"
+# shellcheck disable=SC2016 # literal $tgz
+grep -qxF 'pnpm add "$tgz"' "$out/cn-usage.sh"
+grep -qxF 'pnpm add crates-npm' "$out/cn-usage.sh"
+grep -qxF 'pnpm add crates.npm another-package' "$out/cn-usage.sh"
 # A standard published render's README ships a starter sh install fence under ## Usage, so
-# cold-install runs it out of the box; a minimal render has no ## Usage and prints a notice.
+# cold-install runs it out of the box, even for the minimal publishable render c.
 cold m >"$out/m-default.sh"
 # shellcheck disable=SC2016 # literal $tgz
 grep -qxF 'pnpm add "$tgz"' "$out/m-default.sh"
-cold c >"$out/c-notice.log"
+cold c >"$out/c-default.sh"
+# shellcheck disable=SC2016 # literal $src
+grep -qxF 'uv pip install "$src/api"' "$out/c-default.sh"
+printf '# Project without a usage fence\n' >"$out/usage-c/README.md"
+cold "$out/usage-c" >"$out/c-notice.log"
 grep -qF '::notice::README.md has no sh block under ## Usage' "$out/c-notice.log"
 # Only a project that publishes gets the workflow, with its default extras or an explicit cold_install:
 # the web app and pipeline d, the Python app w and the unpublished a render none.
@@ -65,7 +75,7 @@ for r in c m cb cl cn; do test -f "$r/.github/workflows/cold-install.yml"; done
 # A project that publishes to npm and crates.io installs both.
 grep -qF 'cargo init' cn/.github/workflows/cold-install.yml
 grep -qF 'pnpm pack' cn/.github/workflows/cold-install.yml
-(lacks -q 'uv venv' cn/.github/workflows/cold-install.yml)
+(lacks -q 'uv .*venv' cn/.github/workflows/cold-install.yml)
 # cold_install defaults on from the standard level (a), off at minimal (x) and in a private repo (b).
 # The workflow itself renders only for a project that publishes (h and a do not).
 grep -qx 'extras:' a/.copier-answers.yml
@@ -159,14 +169,15 @@ test ! -e b/.github/workflows/scorecard.yml
 (lacks -q -i scorecard b/README.md)
 # A badge render's README says how to get the software and leaves a TODO for what it does
 # and its basic use (OpenSSF interact, description_good, documentation_basics; Baseline
-# DO-01.01). m publishes to npm only. c is at level minimal, and b is private.
+# DO-01.01). Published projects also get Usage at the minimal level (c).
 grep -qx '## Usage' m/README.md
 grep -qF '<!-- TODO: say what this software does and the problem it solves, then show its basic use, with the install and the first command in ```sh fences.' m/README.md
 # shellcheck disable=SC2016 # literal backticks
 grep -qF 'Get it from the [releases](https://github.com/example-org/mutate-me/releases), from [npm](https://www.npmjs.com/package/mutate-me) (`pnpm add mutate-me`), or clone the repository.' m/README.md
 grep -qx '## Usage' h/README.md
 grep -qx '## Usage' a/README.md
-for r in b c; do (lacks -qx '## Usage' "$r/README.md"); done
+grep -qx '## Usage' c/README.md
+(lacks -qx '## Usage' b/README.md)
 # fair-software.eu: the weekly howfairis workflow and its badge need a citable kind (a, research)
 # and public. b is private; h, a public Go library, gets both.
 grep -qx "          uvx --exclude-newer \"1 week\" --from git+https://github.com/fair-software/howfairis@$howfairis_pin howfairis $(grep -o 'https://github.com/[^/]*/render-me' a/CITATION.cff | head -1) | tee out.txt || true" a/.github/workflows/fair.yml

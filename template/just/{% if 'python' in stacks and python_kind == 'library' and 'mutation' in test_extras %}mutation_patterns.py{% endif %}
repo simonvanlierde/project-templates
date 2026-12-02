@@ -11,7 +11,8 @@ changes; without it, all of them. --shard K/N prints the K-th of N groups, balan
 count, so N CI jobs can share one run. --orphans prints the baseline's mutants that no function's
 pattern matches, which no shard would check. A function that mutmut makes no mutant for (a decorated
 one, a `pass` body) prints nothing: given only such patterns, `mutmut run` stops with "Filtered
-for specific mutants, but nothing matches".
+for specific mutants, but nothing matches". With mutmut coverage filtering enabled, a lone
+`*` tells the recipe to run mutmut without a pattern filter on shard one.
 """
 
 import argparse
@@ -20,10 +21,12 @@ import fnmatch
 import re
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
+from mutmut.configuration import config
 from mutmut.mutation.file_mutation import mutate_file_contents
+from mutmut.utils.file_utils import walk_mutatable_files
+from mutmut.utils.format_utils import get_mutant_name
 
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
 
@@ -96,43 +99,30 @@ def _git_paths(*args: str) -> list[str]:
 
 def selected(since: str | None) -> list[tuple[str, int]]:
     """Each selected function's pattern and its number of mutants."""
-    config = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8")).get("tool", {}).get("mutmut", {})
-    roots = config.get("source_paths") or ["src", "lib"]
-    only = config.get("only_mutate")
-    skip = config.get("do_not_mutate", [])
+    paths = {path.as_posix(): path for path in walk_mutatable_files()}
     if since:
         names = _git_paths("diff", "--relative", "--name-only", since)
         untracked = _git_paths("ls-files", "--others", "--exclude-standard")
     else:
-        names = sorted(path.as_posix() for root in roots for path in Path(root).rglob("*.py"))
+        names = sorted(paths)
         untracked = []
     found: list[tuple[str, int]] = []
     for name in [*names, *untracked]:
-        path = Path(name)
-        if not path.exists() or not any(path.is_relative_to(r) for r in roots):
+        if (path := paths.get(name)) is None:
             continue
-        # mutmut matches both lists as globs on the path.
-        if only and not any(fnmatch.fnmatch(name, p) for p in only):
-            continue
-        if any(fnmatch.fnmatch(name, p) for p in skip):
-            continue
-        # src/pkg/mod.py is module pkg.mod; so is pkg/mod.py with source_paths = ["pkg"].
-        # mutmut strips only a leading "src".
-        parts = path.with_suffix("").parts
-        module = ".".join(parts[1:] if parts[:1] == ("src",) else parts).removesuffix(".__init__")
         code = path.read_text(encoding="utf-8")
         counts: dict[str, int] = {}
         for mutant in mutate_file_contents(name, code).mutant_names:
             func = mutant.rsplit("__mutmut_", 1)[0]
             counts[func] = counts.get(func, 0) + 1
         if not since:  # every mutant mutmut makes, nested functions included
-            found += [(f"{module}.{func}__mutmut_*", count) for func, count in counts.items()]
+            found += [(get_mutant_name(path, f"{func}__mutmut_*"), count) for func, count in counts.items()]
             continue
         for func in changed_functions(name, code, since, untracked=name in untracked):
             if func in counts:
-                found.append((f"{module}.{func}__mutmut_*", counts[func]))
+                found.append((get_mutant_name(path, f"{func}__mutmut_*"), counts[func]))
             else:
-                print(f"no mutants: {module}.{func}", file=sys.stderr)
+                print(f"no mutants: {get_mutant_name(path, func)}", file=sys.stderr)
     return found
 
 
@@ -163,12 +153,19 @@ def main() -> None:
     parser.add_argument("--orphans", type=Path, metavar="BASELINE", help="print listed mutants no pattern matches")
     args = parser.parse_args()
     if args.orphans:
-        for name in orphans(args.orphans):
-            print(name)
+        if not config().mutate_only_covered_lines:
+            for name in orphans(args.orphans):
+                print(name)
         return
     k, _, n = args.shard.partition("/")
     if not (k.isdigit() and n.isdigit() and 1 <= int(k) <= int(n)):
         parser.error(f"--shard must be K/N with 1 <= K <= N, got {args.shard!r}")
+    # Without the test coverage run, an entire function's predicted mutants may be absent.
+    # Run all mutants on shard one and leave the other shards empty in that configuration.
+    if config().mutate_only_covered_lines:
+        if int(k) == 1:
+            print("*")
+        return
     for pattern in shard(selected(args.since), int(k), int(n)):
         print(pattern)
 

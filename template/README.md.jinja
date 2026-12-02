@@ -19,10 +19,10 @@
 Status: experimental. It may change{{ ' in ways that break your code,' if is_library else '' }} without notice.
 {% if project_description %}
 {{ project_description }}
-{% endif %}{% if public and license != 'none' and level | default('minimal') != 'minimal' %}
+{% endif %}{% set usage_required = public and license != 'none' and level | default('minimal') != 'minimal' %}{% if usage_required or publish_to_pypi or publish_to_npm or publish_to_crates %}
 ## Usage
 
-<!-- TODO: {% if not project_description %}say what this software does and the problem it solves, then {% endif %}show its basic use, with the install and the first command in ```sh fences. The OpenSSF Best Practices badge asks for {{ 'both' if not project_description else 'it' }}.{% if cold_install %} cold-install.yml runs those fences.{% endif %} -->
+<!-- TODO: {% if not project_description %}say what this software does and the problem it solves, then {% endif %}show its basic use, with the install and the first command in ```sh fences.{% if usage_required %} The OpenSSF Best Practices badge asks for {{ 'both' if not project_description else 'it' }}.{% endif %}{% if cold_install %} cold-install.yml runs those fences.{% endif %} -->
 
 Get it from the [releases](https://github.com/{{ github_user }}/{{ slug }}/releases){% if publish_to_pypi %}, from [PyPI](https://pypi.org/project/{{ slug }}/) (`uv add {{ slug }}`){% endif %}{% if publish_to_npm %}, from [npm](https://www.npmjs.com/package/{{ slug }}) (`pnpm add {{ slug }}`){% endif %}{% if publish_to_crates %}, from [crates.io](https://crates.io/crates/{{ crate_name }}) (`cargo {{ 'binstall' if rust_kind == 'binary' else 'add' }} {{ crate_name }}`){% endif %}, or clone the repository.
 {% if publish_to_pypi or publish_to_npm or publish_to_crates %}

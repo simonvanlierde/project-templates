@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   readme:
-    name: README usage, fresh container
+    name: README commands, fresh container
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Debian with git, curl and a C compiler, like a new user's machine. Pinned
@@ -69,38 +69,34 @@ jobs:
 {%- endif %}
 
       - name: Run the README's usage blocks
-        # shortcut: a line is rewritten only when it is `uv add`, `uv tool install`,
+        # A line is rewritten only when it is `uv add`, `uv tool install`,
         # `uv pip install`, `pip install`, `pnpm add`, `npm install`, `cargo install`,
         # `cargo binstall` or `cargo add` of this package with nothing after the name, so
         # a pinned version or an extra is not rewritten; any other registry install
         # still reaches the registry. The install is into a scratch environment, and the
         # blocks run from a scratch directory, so a command that needs the checkout as
         # its working directory fails here: write the README for a user, not a contributor.
-{%- if publish_to_npm %}
-        # The package is built by `pnpm pack`, so it needs a prepack or prepare script
-        # that builds it.
-{%- endif %}
         # The parser reads only ``` fences, not ~~~ ones or nested fences, and a `## `
         # line inside a block ends the section.
         run: |-
           awk '/^## /{u = ($0 == "## Usage")}
                u && /^```/{code = !code && /^```(sh|bash|shell)[[:space:]]*$/; next}
-               u && code' README.md >"$RUNNER_TEMP/usage.sh" || true
+               u && code' README.md >"$RUNNER_TEMP/usage.sh"
           if ! test -s "$RUNNER_TEMP/usage.sh"; then
             echo '::notice::README.md has no sh block under ## Usage, so nothing ran. Add the install and the first command as ```sh fences there: this job runs them against the checkout.'
             exit 0
           fi
 {%- if publish_to_pypi %}
           # shellcheck disable=SC2016 # $src and $tgz go into usage.sh literally and expand when it runs
-          sed -i -E 's#^([[:space:]]*)(uv add|uv tool install|uv pip install|pip install) +{{ slug }}( |$)#\1uv pip install "$src/{{ python_dir }}"\3#' "$RUNNER_TEMP/usage.sh"
+          sed -i -E 's#^([[:space:]]*)(uv add|uv tool install|uv pip install|pip install) +{{ slug | replace('.', '[.]') }}([[:space:]]*)$#\1uv pip install "$src/{{ python_dir }}"\3#' "$RUNNER_TEMP/usage.sh"
 {%- endif %}
 {%- if publish_to_npm %}
           # shellcheck disable=SC2016 # $src and $tgz go into usage.sh literally and expand when it runs
-          sed -i -E 's#^([[:space:]]*)(pnpm add|npm install|npm i) +{{ slug }}( |$)#\1pnpm add "$tgz"\3#' "$RUNNER_TEMP/usage.sh"
+          sed -i -E 's#^([[:space:]]*)(pnpm add|npm install|npm i) +{{ slug | replace('.', '[.]') }}([[:space:]]*)$#\1pnpm add "$tgz"\3#' "$RUNNER_TEMP/usage.sh"
 {%- endif %}
 {%- if publish_to_crates %}
           # shellcheck disable=SC2016 # $src and $tgz go into usage.sh literally and expand when it runs
-          sed -i -E 's#^([[:space:]]*)cargo (install|binstall) +{{ crate_name }}( |$)#\1cargo install --locked --path "$src/{{ rust_dir }}"\3#{% if rust_kind == 'library' %}; s#^([[:space:]]*)cargo add +{{ crate_name }}( |$)#\1cargo add --path "$src/{{ rust_dir }}"\2#{% endif %}' "$RUNNER_TEMP/usage.sh"
+          sed -i -E 's#^([[:space:]]*)cargo (install|binstall) +{{ crate_name }}([[:space:]]*)$#\1cargo install --locked --path "$src/{{ rust_dir }}"\3#{% if rust_kind == 'library' %}; s#^([[:space:]]*)cargo add +{{ crate_name }}([[:space:]]*)$#\1cargo add --path "$src/{{ rust_dir }}"\2#{% endif %}' "$RUNNER_TEMP/usage.sh"
 {%- endif %}
           # Not a README step: the runner's user owns the checkout and this container
           # runs as root, so git refuses the repository as "dubious ownership".
@@ -110,16 +106,16 @@ jobs:
           src=$PWD
           mkdir "$RUNNER_TEMP/consumer"
 {%- if publish_to_pypi %}
-          uv venv "$RUNNER_TEMP/venv"
+          uv --directory "$src/{{ python_dir }}" venv "$RUNNER_TEMP/venv"
           export VIRTUAL_ENV="$RUNNER_TEMP/venv" PATH="$RUNNER_TEMP/venv/bin:$PATH"
 {%- endif %}
 {%- if publish_to_npm %}
-          (cd "$src/{{ ts_dir }}" && pnpm install --frozen-lockfile && pnpm pack --pack-destination "$RUNNER_TEMP")
+          (cd "$src/{{ ts_dir }}" && pnpm install --frozen-lockfile && pnpm run build && pnpm pack --pack-destination "$RUNNER_TEMP")
           tgz=$(ls "$RUNNER_TEMP"/*.tgz)
           echo '{}' >"$RUNNER_TEMP/consumer/package.json"
 {%- endif %}
 {%- if publish_to_crates and rust_kind == 'library' %}
-          cargo init --lib --vcs none -q "$RUNNER_TEMP/consumer"
+          cargo init --lib --vcs none -q --name {{ 'consumer' if crate_name == 'readme-consumer' else 'readme-consumer' }} "$RUNNER_TEMP/consumer"
 {%- endif %}
           cd "$RUNNER_TEMP/consumer"
           PRELUDE

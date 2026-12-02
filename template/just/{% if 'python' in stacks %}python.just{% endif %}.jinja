@@ -83,9 +83,12 @@ py-mutation *names:
 py-mutation-diff base='origin/main' shard='1/1':
     #!/usr/bin/env bash
     set -euo pipefail
-    {{ cd }}patterns=$(uv run python {% raw %}{{ quote(justfile_directory() / "just" / "mutation_patterns.py") }}{% endraw %} --since "$(git merge-base {% raw %}{{ quote(base) }}{% endraw %} HEAD)" --shard {% raw %}{{ quote(shard) }}{% endraw %})
+    {{ cd }}merge_base=$(git merge-base {% raw %}{{ quote(base) }}{% endraw %} HEAD)
+    patterns=$(uv run python {% raw %}{{ quote(justfile_directory() / "just" / "mutation_patterns.py") }}{% endraw %} --since "$merge_base" --shard {% raw %}{{ quote(shard) }}{% endraw %})
     if [ -z "$patterns" ]; then echo "no changed function in a mutated module"; exit 0; fi
     set -f
+    # A lone * requests an unfiltered run when mutmut selects lines from test coverage.
+    if [ "$patterns" = '*' ]; then patterns=; fi
     {% raw %}{{ quote(just_executable()) }} --justfile {{ quote(justfile()) }}{% endraw %} py-mutation $patterns
 
 # mutmut already uses every core, so CI splits the weekly run into jobs to make it shorter.
@@ -104,6 +107,8 @@ py-mutation-shard shard:
     # No patterns would make py-mutation run everything.
     if [ -z "$patterns" ]; then echo "no function in this shard"; exit 0; fi
     set -f
+    # A lone * requests an unfiltered run when mutmut selects lines from test coverage.
+    if [ "$patterns" = '*' ]; then patterns=; fi
     {% raw %}{{ quote(just_executable()) }} --justfile {{ quote(justfile()) }}{% endraw %} py-mutation $patterns
 {%- endif %}
 {%- if profiling %}

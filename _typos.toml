@@ -1,6 +1,8 @@
 [default.extend-identifiers]
 # Preserve the format plural before typos splits its acronym.
 PNGs = "PNGs"
+# This is the spelling of the mutmut function.
+walk_mutatable_files = "walk_mutatable_files"
 
 # Words typos must leave alone. Add your own below.
 [default.extend-words]
