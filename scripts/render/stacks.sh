@@ -175,21 +175,46 @@ grep -q 'name: "python: API breaks since the last tag"' c/.github/workflows/pyth
 test -f x/.github/workflows/python.yml
 (lacks -q 'griffe' x/.github/workflows/python.yml)
 test -f x/.github/workflows/python-release.yml
-# python_windows: one job on windows-latest that runs the tests without ty, a required
-# check like the Linux ones. Off by default.
-sed -n '/^  windows:/,/^  [a-z]/p' x/.github/workflows/python.yml >windows-job.yml
-grep -qx '    name: "python: tests (windows)"' windows-job.yml
-grep -qx '    runs-on: windows-latest' windows-job.yml
-grep -qx "          python-version: \"$(cat x/.python-version)\"" windows-job.yml
-grep -qx '      - run: uv run pytest' windows-job.yml
-(lacks -q 'ty check' windows-job.yml)
-jq -e '.rules[0].parameters.required_status_checks | any(.context == "python: tests (windows)")' x/.github/rulesets/main-checks.json >/dev/null
+# platforms: a weekly platforms.yml with one job per stack on macOS and Windows that runs
+# the tests without lint or types, never a required check. Off unless selected or defaulted.
+uv run --no-project --with pyyaml python - <<'PY'
+import yaml
+for render, py_dir, stacks in (("x", ".", ["python"]), ("d", "pipe", ["python", "ts"]), ("m", "py", ["python", "ts", "rust", "go"])):
+    wf = yaml.safe_load(open(f"{render}/.github/workflows/platforms.yml"))
+    assert set(wf[True]) == {"pull_request", "schedule", "workflow_dispatch"}, wf[True]
+    assert wf[True]["pull_request"]["paths"] == [".github/workflows/platforms.yml"], wf[True]
+    assert wf["permissions"] == {"contents": "read"}, wf["permissions"]
+    assert list(wf["jobs"]) == [*stacks, "notify"], wf["jobs"].keys()
+    assert wf["jobs"]["notify"]["needs"] == stacks, wf["jobs"]["notify"]
+    assert wf["jobs"]["notify"]["uses"] == "$/.github/workflows/report-failure.yml"
+    for stack in stacks:
+        job = wf["jobs"][stack]
+        assert job["strategy"]["matrix"]["os"] == ["macos-latest", "windows-latest"], job
+        runs = [s["run"] for s in job["steps"] if "run" in s]
+        assert runs[0] == "git config --global core.autocrlf false", runs
+        assert not any("ruff" in r or "ty check" in r or "typecheck" in r for r in runs), runs
+    py = [s["run"] for s in wf["jobs"]["python"]["steps"] if "run" in s]
+    assert py[-2:] == ["uv sync --locked", "uv run pytest"], py
+    setup = next(s for s in wf["jobs"]["python"]["steps"] if "setup-uv" in s.get("uses", ""))
+    assert setup["with"]["python-version"] == open(f"{render}/{py_dir}/.python-version").read().strip(), setup
+m = yaml.safe_load(open("m/.github/workflows/platforms.yml"))["jobs"]
+assert m["rust"]["steps"][-1]["run"] == "cargo test --locked --all-features", m["rust"]
+assert m["go"]["steps"][-1]["run"] == "go test ./...", m["go"]
+assert m["ts"]["steps"][-1]["run"] == "pnpm run test", m["ts"]
 # Nested: the git config step runs before checkout creates the folder.
-sed -n '/^  windows:/,/^  [a-z]/p' d/.github/workflows/python.yml | grep -A2 'core.autocrlf false' | has -qx '        working-directory: \.'
+for job, d in (("python", "py"), ("ts", "web"), ("rust", "crates/lib"), ("go", "svc")):
+    assert m[job]["defaults"]["run"]["working-directory"] == d, m[job]
+    assert m[job]["steps"][0]["working-directory"] == ".", m[job]
+PY
+for r in x d; do (lacks -q windows "$r/.github/workflows/python.yml" "$r/.github/rulesets/main-checks.json"); done
+# On by default for a public, licensed library at standard (e). Explicit extras without it
+# (a), and a public app that ships no program or package (w), render none.
+grep -qx -- '- platforms' e/.copier-answers.yml
+test -f e/.github/workflows/platforms.yml
+test ! -e a/.github/workflows/platforms.yml
+test ! -e w/.github/workflows/platforms.yml
 # A nested stack's jobs are path-filtered, so none is required: a skipped required check blocks the merge.
 (lacks -q 'python: ' d/.github/rulesets/main-checks.json)
-(lacks -q 'windows' e/.github/workflows/python.yml a/.github/workflows/python.yml)
-(lacks -q 'windows' e/.github/rulesets/main-checks.json)
 # Not in py-check: a deliberate break would keep local checks red until the next tag.
 (lacks -q griffe c/just/python.just)
 grep -qx '      - run: pnpm run api' c/.github/workflows/ts.yml

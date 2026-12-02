@@ -48,6 +48,7 @@ Levels version 0.17.1:
 | `codemeta` | standard | package, pipeline, numerics | `codemeta.json` describes the software for archives and registries. | automated | CodeMeta 3.0 | 2026-11-11 |
 | `readme` | standard | all | `README.md` says what the project is, its status, and how to run or develop it. Material only maintainers act on, such as deploy and release steps, lives in `docs/` or `CONTRIBUTING.md`. | review | OpenSSF Best Practices passing (description_good, interact) | 2026-11-11 |
 | `cold-install` | standard | all | A CI workflow runs the README's setup steps in a clean container. | automated | project-templates | 2026-11-11 |
+| `platforms-ci` | standard | cli, package | A CI workflow runs the tests on macOS and Windows at least once a week. | automated | project-templates | 2026-12-02 |
 | `docs-structure` | standard | package, cli | `docs/` holds Markdown split into tutorials, how-to guides, reference and explanation, and the reference is generated or tested against the code. | review | Diátaxis | 2026-11-11 |
 | `docs-site` | standard | package, cli | When outside users need search or versioned docs, `docs/` builds a search-indexed site from the same Markdown. | review | project-templates | 2026-11-11 |
 | `architecture-doc` | standard | all | A repo with 40 or more code files has an architecture page with a diagram, and each path it names exists. | automated | project-templates | 2026-11-11 |

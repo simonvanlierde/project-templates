@@ -1175,7 +1175,7 @@ jobs:
           key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
   python-windows:
-    # python_windows=true renders a windows-latest test job; run what it runs. Case x of
+    # The platforms extra runs the tests on windows-latest each week; run what it runs. Case x of
     # check-render, and a data pipeline, whose tests build file:// URLs from Windows paths.
     # Bash, so the scaffold step runs as on Linux.
     name: python (windows)
@@ -1195,13 +1195,13 @@ jobs:
               python_kind: library
               publish_to_pypi: true
               python_api: false
-              extras: [cold_install, python_windows, property, mutation]
+              extras: [cold_install, platforms, property, mutation]
           - name: data-pipeline
             answers:
               project_name: ci-win-pipe
               stacks: [python]
               python_kind: data-pipeline
-              extras: [cold_install, python_windows]
+              extras: [cold_install, platforms]
     steps:
       - *checkout
 

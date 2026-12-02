@@ -157,6 +157,15 @@ source = "project-templates"
 verify = "automated"
 since = 2026-11-11
 
+[requirement.platforms-ci]
+area = "testing-and-ci"
+level = "standard"
+traits = ["cli", "package"]
+text = "A CI workflow runs the tests on macOS and Windows at least once a week."
+source = "project-templates"
+verify = "automated"
+since = 2026-12-02
+
 [requirement.docs-structure]
 area = "documentation"
 level = "standard"

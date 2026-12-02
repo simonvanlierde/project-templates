@@ -153,6 +153,14 @@ def test_no_answers_is_off_the_ladder_unless_level_is_given(tmp_path: Path):
     assert res["citation-file"][0] == "met"
 
 
+def test_platforms_ci_needs_tests_on_macos_and_windows(tmp_path: Path):
+    linux_only = run(write(tmp_path, GOOD), traits=("cli",))
+    assert linux_only["platforms-ci"] == ("missing", "no workflow runs the tests on macOS and Windows")
+    weekly = CI.replace("runs-on: ubuntu-latest", "runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [macos-latest, windows-latest]")
+    res = run(write(tmp_path, {".github/workflows/platforms.yml": weekly}), traits=("cli",))
+    assert res["platforms-ci"] == ("met", ".github/workflows/platforms.yml")
+
+
 def test_workflow_hardening_names_each_problem(tmp_path: Path):
     bad = "on: [pull_request_target]\njobs:\n  x:\n    runs-on: ubuntu-latest\n    steps:\n"
     bad += "      - uses: actions/checkout@v6\n"

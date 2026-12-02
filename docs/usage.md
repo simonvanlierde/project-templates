@@ -234,11 +234,11 @@ record are the project's after the first render.
 ## Optional features
 
 `extras` is one multiselect under `customise`. Its values are `codecov`, `codspeed`,
-`profiling`, `cold_install`, `python_windows`, `docs_site`, `property` and `mutation`.
+`profiling`, `cold_install`, `platforms`, `docs_site`, `property` and `mutation`.
 Stack-specific values need their stack, and `property` and `mutation` need a library kind.
 Publishing and hosting keep their own questions.
 
-New public, licensed projects at `standard` or `community` start with `cold_install`.
+New public, licensed projects at `standard` or `community` start with `cold_install`, and with `platforms` when they ship a command-line program or a library.
 
 To change the selection on an existing project:
 
@@ -254,13 +254,13 @@ keeps disabled features disabled, including `cold_install: false` at `standard`.
 answers file then stores only `extras`. Replace old `--data codecov=true` and
 `--data 'test_extras=[...]'` arguments with the full `extras` list.
 
-### Tests on Windows
+### Tests on macOS and Windows
 
-`python_windows` adds a `windows` job to `python.yml`. It runs `uv run pytest` on `windows-latest` with `python_version`. A text file opened without `encoding="utf-8"`, a path built with `/`, or a POSIX-only module such as `fcntl` then fails CI, not a Windows user.
+`platforms` adds `platforms.yml`, which runs each stack's tests on `macos-latest` and `windows-latest` every Monday: `uv run pytest` on `python_version`, `pnpm run test`, `cargo test --locked --all-features` and `go test ./...`. A text file opened without `encoding="utf-8"`, a path built with `/`, a POSIX-only module such as `fcntl` or a file name that differs only in case then fails a weekly run, not a user.
 
-The job skips ruff and ty, which read the same code on every OS. It checks out the committed bytes, with no CRLF conversion, so a test that hashes a committed file passes. It costs one more job on every push and pull request, and Windows runners start slowly. With the Python package at the repo root, its check `python: tests (windows)` is required like the Linux ones.
+The jobs skip lint and type checks, which read the same code on every OS, and Go's `-race`, which needs a C compiler on Windows. They check out the committed bytes, with no CRLF conversion, so a test that hashes a committed file passes. The workflow also runs on a pull request that changes it, and from the Actions tab. It is not a required check, so a slow macOS or Windows runner never holds up a merge. A failed weekly run opens one issue, or comments on the open one.
 
-Select `python_windows` in `extras` ([how](#optional-features)). Then run `just repo-settings`, so a public repo requires the new check.
+Select `platforms` in `extras` ([how](#optional-features)). A project that selected `python_windows` before 0.18.0 gets `platforms` on its next `copier update`.
 
 ### Coverage on Codecov
 

@@ -391,6 +391,10 @@ CHECKS: dict[str, Callable[[Repo], Result]] = {
     "cold-install": lambda r: met_if(
         next((p for p in r.workflows if "cold-install" in p), None), "no cold-install workflow"
     ),
+    "platforms-ci": lambda r: met_if(
+        r.workflow(lambda t: "macos-" in t and "windows-" in t and bool(TEST_CMD.search(t))),
+        "no workflow runs the tests on macOS and Windows",
+    ),
     "architecture-doc": architecture_doc,
     "accessibility-statement": accessibility_statement,
     "ci-tests": lambda r: met_if(

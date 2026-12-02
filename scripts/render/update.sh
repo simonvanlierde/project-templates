@@ -599,24 +599,27 @@ test -z "$unpinned" || {
 from pathlib import Path
 import sys, yaml
 root = Path(sys.argv[1])
-features = {'codecov', 'codspeed', 'profiling', 'cold_install', 'python_windows', 'docs_site'}
+old_features = {'codecov', 'codspeed', 'profiling', 'cold_install', 'python_windows', 'docs_site'}
+# python_windows became platforms after v0.17.1.
+features = old_features - {'python_windows'} | {'platforms'}
 for selection, expected in [('all', features | {'property', 'mutation'}),
-                            ('some', {'python_windows'}), ('none', set())]:
+                            ('some', {'platforms'}), ('none', set())]:
     project = root / f'extras-{selection}'
     answers = yaml.safe_load((project / '.copier-answers.yml').read_text())
     assert set(answers['extras']) == expected, (selection, answers)
-    assert not (features | {'test_extras'}) & answers.keys(), answers
+    assert not (old_features | features | {'test_extras'}) & answers.keys(), answers
     assert answers['python_kind'] == ('research' if selection == 'some' else 'library'), answers
     assert 'kind' not in answers, answers
     assert (project / 'notebooks').is_dir() == (selection == 'some'), selection
     for path, feature in [('codecov.yml', 'codecov'), ('zensical.toml', 'docs_site'),
                           ('.github/workflows/cold-install.yml', 'cold_install'),
+                          ('.github/workflows/platforms.yml', 'platforms'),
                           ('.github/workflows/benchmarks.yml', 'codspeed'),
                           ('.github/workflows/property.yml', 'property'),
                           ('.github/workflows/mutation.yml', 'mutation')]:
         assert (project / path).exists() == (feature in expected), (selection, path)
     workflow = (project / '.github/workflows/python.yml').read_text()
-    assert ('windows-latest' in workflow) == ('python_windows' in expected), selection
+    assert 'windows-latest' not in workflow, selection
     assert not list(project.rglob('*.rej')), selection
     # The kept zensical.toml does not list the new tokens file, so docs.css falls back to its values.
     if 'docs_site' in expected:
@@ -649,6 +652,42 @@ PYTEST
 # from any branch. Renovate projects have no App key.
 grep -qF 'cannot limit branches either' "$out/a/justfile"
 (lacks -F 'cannot limit branches either' "$out/d/justfile")
+
+# A v0.17.1 extras list that names python_windows fails validation on update, so copier
+# falls back to the extras default, which keeps the rest and maps python_windows to platforms.
+# The per-push Windows job and its required check go with it.
+# shellcheck disable=SC2030,SC2031 # each test subshell sets its own environment
+(
+  while IFS= read -r git_var; do unset "$git_var"; done < <(git rev-parse --local-env-vars)
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  win_tpl=$out/windows-tpl
+  p=$out/windows-update
+  mkdir -p "$win_tpl"
+  git -C "$repo" archive v0.17.1 copier.yml includes template | tar -x -C "$win_tpl"
+  git_win=(git -C "$win_tpl" -c core.hooksPath=/dev/null -c user.name=t -c user.email=t@example.org)
+  "${git_win[@]}" init -q
+  "${git_win[@]}" add copier.yml includes template
+  "${git_win[@]}" commit -qm old
+  "${copier[@]}" --vcs-ref=HEAD --quiet --data project_name=windows-check --data 'stacks=[python]' \
+    --data 'extras=[cold_install,python_windows]' "$win_tpl" "$p"
+  grep -q 'python: tests (windows)' "$p/.github/rulesets/main-checks.json"
+  git -C "$p" -c core.hooksPath=/dev/null init -q
+  git -C "$p" add .
+  git -C "$p" -c core.hooksPath=/dev/null -c user.name=t -c user.email=t@example.org commit -qm old
+  rm -rf "$win_tpl/includes" "$win_tpl/template"
+  cp "$repo/copier.yml" "$win_tpl/copier.yml"
+  cp -R "$repo/includes" "$repo/template" "$win_tpl/"
+  "${git_win[@]}" add -A copier.yml includes template
+  "${git_win[@]}" commit -qm platforms
+  (cd "$p" && uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --vcs-ref=HEAD --defaults --quiet)
+  sed -n '/^extras:/,/^[a-z_]*:/p' "$p/.copier-answers.yml" | has -qx -- '- cold_install'
+  sed -n '/^extras:/,/^[a-z_]*:/p' "$p/.copier-answers.yml" | has -qx -- '- platforms'
+  (lacks -q python_windows "$p/.copier-answers.yml")
+  test -f "$p/.github/workflows/platforms.yml"
+  test -f "$p/.github/workflows/cold-install.yml"
+  (lacks -q windows "$p/.github/workflows/python.yml" "$p/.github/rulesets/main-checks.json")
+  test -z "$(find "$p" -name '*.rej')"
+)
 
 # A v0.15.0 docs site in a Rust or TypeScript repo stored no docs_engine. The new default would
 # be Starlight; the update keeps it on Zensical and stores that answer.
