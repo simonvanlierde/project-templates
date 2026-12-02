@@ -1,7 +1,8 @@
 # Updates
 
-How a project keeps up with the template and its dependencies, and how an existing repo
-adopts the template.
+Already using the template? Check the [upgrade notes](https://github.com/simonvanlierde/project-templates/blob/main/CHANGELOG.md)
+before you merge an update PR. To bring an existing repo onto the template, start with the
+[adoption guides](#adopting-the-template-in-an-existing-repo).
 
 ## Keeping your project up to date
 
@@ -33,11 +34,28 @@ PNGs = "PNGs"
 
 ### When an update does not merge
 
-A file you changed on the lines a template release also changed cannot merge. The weekly pull request leaves such a file as it was and writes the merge, with Copier's `<<<<<<< before updating` markers around your lines and `>>>>>>> after updating` after the template's, to `<file>.rej` beside it (`<file>.<layer>.rej` for a [layered template](usage.md#layering-another-template)). The body lists those files, and the pull request stays a draft: Copier has already recorded the new template version, so merging without the template's lines would drop them for good. Copy what you need into the file, delete the `.rej` file, and mark the pull request ready. The `copier-update-rej` and `copier-update-conflict` hooks fail while a `.rej` file or a marker is left. While you work on the branch, the weekly run leaves it alone.
+When you and the template edit the same lines, the weekly update opens a draft PR. It
+keeps your file and writes the proposed merge to `<file>.rej` (`<file>.<layer>.rej` for a
+[layered template](usage.md#layering-another-template)). The PR lists those files. The
+weekly run leaves your branch alone while you resolve them.
 
-A hunk whose lines differ only in a pinned 40-character SHA and the comment after it is not a conflict: your pin stays, since your dependency bot owns pins. That has two costs. A template pin bump on a line next to one of yours is dropped with it, until your bot catches up, and a template that moves an action to a new major version while it changes that action's inputs elsewhere can fail CI on the pull request.
+**Do not merge before resolving the rejects.** Copier has already recorded the new version.
+Another update will not bring back the template's dropped changes.
 
-A project whose `copier-update.yml` is from before this change commits the markers instead, which stops a workflow or a `pyproject.toml` with one from parsing. Close its pull request, run `copier update --conflict rej` yourself once, resolve the `.rej` files and merge: the project then has the new workflow. A hand-run update puts the sides the other way round from the weekly pull request: the template's version goes into the file, and your conflicting lines go into the `.rej` file as a diff hunk.
+1. Open each `.rej` file. Your lines follow `<<<<<<< before updating`. The template's
+   lines end at `>>>>>>> after updating`.
+2. Copy the lines you need into the project file. Delete the `.rej` file and commit.
+3. Run `just check`, then mark the PR ready. The `copier-update-rej` and
+   `copier-update-conflict` hooks reject leftover files and markers.
+
+If a hunk differs only in the pinned 40-character SHA and its comment, the weekly update
+keeps your pin. Your dependency bot will update it. Check the hunk if CI fails after an
+action changes major version or inputs. Nearby pin bumps can wait for the bot too.
+
+An older `copier-update.yml` commits conflict markers into the project files. If that
+happens, close its PR and run `copier update --conflict rej` locally. Resolve the rejects
+and merge to get the new workflow. A local update puts the template's version in the
+project file and your conflicting lines in the `.rej` file as a diff hunk.
 
 ### Hearing about new releases
 
@@ -73,7 +91,9 @@ Enable the App only for templates whose maintainers and releases you trust. Its 
 
 Delete the `.pem` file afterwards, or keep it in your password manager to set up the next repo.
 
-A private repo on GitHub Free has no environment secrets. There, leave `--env copier-update` out of both commands: the job reads repo-level ones too, but then a workflow on any branch can read the key. There the key is readable from any branch, so use one App per repo, or skip the App and use the `GITHUB_TOKEN` path above.
+Private repos on GitHub Free cannot use environment secrets. Prefer `GITHUB_TOKEN` or use
+one App per repo and omit `--env copier-update` from both commands. Any branch's workflow
+can read a repository-level key.
 
 ## Dependency updates
 

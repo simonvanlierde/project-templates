@@ -1,8 +1,8 @@
 # The CML golden path
 
-CML is the Institute of Environmental Sciences at Leiden University, whose software repos live in the `CMLPlatform` GitHub organisation. This page is the one route a CML repo takes with this template, from the first render to a running, monitored service. It is the second audience of [decision 0008](decisions/0008-three-audiences-in-order.md): the template becomes the golden path for CML repos once three of them render from it and update through their weekly PR.
-
-Each step names where the detail lives. This page adds no settings of its own.
+Set up a repo in `CMLPlatform`, the GitHub organisation for Leiden University's
+Institute of Environmental Sciences (CML). Render the shared template first, then add
+the CML settings. Stop after the checks unless you need to publish or deploy.
 
 ## The route
 
@@ -17,4 +17,7 @@ Each step names where the detail lives. This page adds no settings of its own.
 
 ## Adoption count
 
-[Issue #221](https://github.com/simonvanlierde/project-templates/issues/221) measures adoption against the inventory of the `CMLPlatform` organisation taken on 2026-09-27: CI in 5 of 19 repos and a `CITATION.cff` in 1. The count is repeated every quarter, and the next one is due in 2027-01. The recount is a queue task, not template code, so it lives with the agent task queue rather than in this repo.
+[Issue #221](https://github.com/simonvanlierde/project-templates/issues/221) tracks the
+quarterly count. On 2026-09-27, 5 of 19 repos had CI and one had `CITATION.cff`.
+[Decision 0008](decisions/0008-three-audiences-in-order.md) sets the adoption target:
+three CML repos render from the template and update through their weekly PR.
