@@ -14,11 +14,13 @@ to commit SHAs, and weekly template update PRs.
 
 [Choose a project type](https://simonvanlierde.com/project-templates/choose/) or jump to the
 [quick start](#quick-start). Already using the template? See [what changed](CHANGELOG.md)
-and [how to update](docs/updates.md#keeping-your-project-up-to-date).
+and [how to update](https://simonvanlierde.com/project-templates/updates/#keeping-your-project-up-to-date).
 
 Research and data-pipeline repos start with `CITATION.cff` and a
-[first-release checklist](docs/setup.md#first-release) for Zenodo and Software Heritage.
-[Publishing](docs/setup.md#publishing) covers optional registry releases without stored tokens.
+[first-release checklist](https://simonvanlierde.com/project-templates/setup/#first-release)
+for Zenodo and Software Heritage.
+[Publishing](https://simonvanlierde.com/project-templates/setup/#publishing) covers optional
+registry releases without stored tokens.
 
 ## Quick start
 
@@ -34,8 +36,9 @@ mkdir myproject && cd myproject && git init
 copier copy gh:simonvanlierde/project-templates .
 ```
 
-Copier [asks what to generate](docs/usage.md#the-questions). To skip the interactive picks,
-get a pre-filled command from [Help me choose](https://simonvanlierde.com/project-templates/choose/).
+Copier [asks what to generate](https://simonvanlierde.com/project-templates/usage/#the-questions).
+To skip the interactive picks, get a pre-filled command from
+[Help me choose](https://simonvanlierde.com/project-templates/choose/).
 
 After Copier finishes:
 
@@ -43,12 +46,13 @@ After Copier finishes:
 2. Run `just check` to verify the scaffold.
 3. Commit the files and lockfiles. CI needs lockfiles to install dependencies.
 4. Push to GitHub, then run `just repo-settings` to protect `main`
-   ([what it sets](docs/setup.md#protecting-main)).
+   ([what it sets](https://simonvanlierde.com/project-templates/setup/#protecting-main)).
 
 ### Updating
 
 `copier update` merges a new template release into your project. A weekly workflow opens
-that PR for you ([how updates work](docs/updates.md#keeping-your-project-up-to-date)).
+that PR for you
+([how updates work](https://simonvanlierde.com/project-templates/updates/#keeping-your-project-up-to-date)).
 Check [CHANGELOG.md](CHANGELOG.md) for what changed and any breaking upgrade steps.
 
 ### Your details
@@ -82,8 +86,8 @@ lists the steps needed to earn a badge.
 ## About this project
 
 - [CONTRIBUTING.md](CONTRIBUTING.md): test and submit template changes.
-- [docs/design.md](docs/design.md): actors, publishing workflows, and security assurance case.
-- [docs/decisions/](docs/decisions/README.md): architecture decisions.
+- [Architecture and security](https://simonvanlierde.com/project-templates/design/): actors, publishing workflows, and security assurance case.
+- [Architecture decisions](https://simonvanlierde.com/project-templates/decisions/): the choices behind the template's shape.
 - [SECURITY.md](SECURITY.md): report a vulnerability and verify a release.
 - [GOVERNANCE.md](GOVERNANCE.md): who maintains the repo and how releases work.
 - [Roadmap](https://simonvanlierde.com/project-templates/roadmap/): planned and out-of-scope work.
