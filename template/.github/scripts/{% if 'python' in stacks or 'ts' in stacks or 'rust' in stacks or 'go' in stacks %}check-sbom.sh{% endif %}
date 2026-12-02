@@ -15,7 +15,7 @@ if ! count=$(jq -ers --arg spec "$spec" '
   if length == 1 and (.[0] |
     .bomFormat == "CycloneDX" and .specVersion == $spec and
     (.metadata.component.name | type == "string" and length > 0) and
-    (.components // [] | type == "array" and all(.[]; (.name | type == "string" and length > 0))))
+    ((if has("components") then .components else [] end) | type == "array" and all(.[]; (.name | type == "string" and length > 0))))
   then .[0].components // [] | length
   else error("invalid CycloneDX SBOM")
   end

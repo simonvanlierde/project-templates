@@ -299,21 +299,23 @@ for remote, expected_calls, ok in [("", ["publish"], True), ("same", [], True), 
         result = run_step(npm, work, {"REMOTE": value}, {"npm": fake_npm})
         calls = [c for c in (work / "calls").read_text().splitlines() if c != "view"] if (work / "calls").exists() else []
         assert (result.returncode == 0) == ok and calls == expected_calls, (remote, calls, result)
-crates = step("cb/.github/workflows/rust-release.yml", "publish", "publish to crates.io")
-name = tomllib.loads((out / "cb/Cargo.toml").read_text())["package"]["name"]
 crate_bytes = b"crate bytes"
 crate_sha = hashlib.sha256(crate_bytes).hexdigest()
-for code, remote_sha, expected_calls, ok in [("404", "", ["publish"], True), ("200", crate_sha, [], True),
-                                              ("200", "0" * 64, [], False), ("500", "", [], False)]:
-    with tempfile.TemporaryDirectory() as tmp:
-        work = pathlib.Path(tmp)
-        body = json.dumps({"version": {"checksum": remote_sha}})
-        fake_cargo = ('echo "$1" >>"$(dirname "$0")/../calls"\n'
-                      f'if [ "$1" = package ]; then mkdir -p "$RUNNER_TEMP/target/package"; printf %s "$CRATE" >"$RUNNER_TEMP/target/package/{name}-1.0.0.crate"; fi\n')
-        result = run_step(crates, work, {"GITHUB_REF_NAME": "v1.0.0", "CODE": code, "BODY": body,
-                                         "CRATE": crate_bytes.decode()}, {"curl": curl, "cargo": fake_cargo})
-        calls = [c for c in (work / "calls").read_text().splitlines() if c != "package"] if (work / "calls").exists() else []
-        assert (result.returncode == 0) == ok and calls == expected_calls, (code, remote_sha, calls, result)
+# A public-configured crate still takes the legacy publishing path if its GitHub repo is private at the tag.
+for render, manifest in (("cb", "Cargo.toml"), ("cl", "crates/lib/Cargo.toml")):
+    crates = step(f"{render}/.github/workflows/rust-release.yml", "publish", "publish to crates.io")
+    name = tomllib.loads((out / render / manifest).read_text())["package"]["name"]
+    for code, remote_sha, expected_calls, ok in [("404", "", ["publish"], True), ("200", crate_sha, [], True),
+                                                  ("200", "0" * 64, [], False), ("500", "", [], False)]:
+        with tempfile.TemporaryDirectory() as tmp:
+            work = pathlib.Path(tmp)
+            body = json.dumps({"version": {"checksum": remote_sha}})
+            fake_cargo = ('echo "$1" >>"$(dirname "$0")/../calls"\n'
+                          f'if [ "$1" = package ]; then mkdir -p "$RUNNER_TEMP/target/package"; printf %s "$CRATE" >"$RUNNER_TEMP/target/package/{name}-1.0.0.crate"; fi\n')
+            result = run_step(crates, work, {"GITHUB_REF_NAME": "v1.0.0", "CODE": code, "BODY": body,
+                                             "CRATE": crate_bytes.decode(), "ATTACH_ASSETS": "false"}, {"curl": curl, "cargo": fake_cargo})
+            calls = [c for c in (work / "calls").read_text().splitlines() if c != "package"] if (work / "calls").exists() else []
+            assert (result.returncode == 0) == ok and calls == expected_calls, (code, remote_sha, calls, result)
 # A library compares crates.io's checksum with the attested .crate, after a first publish too.
 crates = step("cl/.github/workflows/rust-release.yml", "publish", "publish to crates.io")
 for code, remote_sha, sums, expected_calls, ok in [
@@ -325,7 +327,7 @@ for code, remote_sha, sums, expected_calls, ok in [
         if sums:
             (work / "SHA256SUMS").write_text(f"{sums}  crates-lib-1.0.0.crate\n{'1' * 64}  crates-lib-1.0.0.cdx.json\n")
         body = json.dumps({"version": {"checksum": remote_sha}})
-        result = run_step(crates, work, {"GITHUB_REF_NAME": "v1.0.0", "CODE": code, "BODY": body},
+        result = run_step(crates, work, {"GITHUB_REF_NAME": "v1.0.0", "CODE": code, "BODY": body, "ATTACH_ASSETS": "true"},
                           {"curl": curl, "cargo": 'echo "$1" >>"$(dirname "$0")/../calls"\n'})
         calls = (work / "calls").read_text().splitlines() if (work / "calls").exists() else []
         assert (result.returncode == 0) == ok and calls == expected_calls, (code, remote_sha, sums, calls, result)

@@ -16,7 +16,7 @@
 # be checked mechanically from the repo or its settings; review: a person has to judge it),
 # since (a date).
 
-version = "0.17.1"
+version = "0.18.0"
 
 # --- minimal: any public repo ---------------------------------------------------------
 

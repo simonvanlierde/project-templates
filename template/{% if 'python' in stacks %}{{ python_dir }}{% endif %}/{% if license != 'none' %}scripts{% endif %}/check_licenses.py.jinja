@@ -163,8 +163,8 @@ def own() -> set[str]:
     return {canonical(name) for name in names}
 
 
-def shipped() -> dict[str, str]:
-    """The license of each dependency that ships, by `name==version`, on every platform.
+def shipped() -> set[tuple[str, str]]:
+    """The distinct license expressions for each `name==version` across platforms.
 
     This environment gives the platform it runs on. uv installs the same locked selection for
     each other platform into a throwaway environment, with this interpreter so that
@@ -174,7 +174,7 @@ def shipped() -> dict[str, str]:
     # shortcut: resolves only this interpreter's Python version, run the check per version when
     # a dependency that only another supported Python installs matters.
     skip = own()
-    licenses: dict[str, str] = {}
+    licenses: set[tuple[str, str]] = set()
     with tempfile.TemporaryDirectory() as tmp:
         paths = [sys.path]
         for platform in sorted(set(PLATFORMS.values()) - {PLATFORMS.get(sys.platform)}):
@@ -187,8 +187,9 @@ def shipped() -> dict[str, str]:
             # uv lays the environment out for this interpreter, whatever the target platform.
             paths.append([sysconfig.get_path("purelib", "venv", vars={"base": env, "platbase": env})])
         for path in paths:
+            # Wheels for the same version can declare different licenses.
             licenses |= {
-                f"{d.name}=={d.version}": license_of(d)
+                (f"{d.name}=={d.version}", license_of(d))
                 for d in metadata.distributions(path=path)
                 if canonical(d.name) not in skip
             }
@@ -196,10 +197,10 @@ def shipped() -> dict[str, str]:
 
 
 def main() -> int:
-    """Print one line per dependency, and return 1 when a license is not allowed."""
-    licenses = {expression: expression for expression in sys.argv[1:]} or shipped()
+    """Print one line per distinct license and return 1 when one is not allowed."""
+    licenses = {(expression, expression) for expression in sys.argv[1:]} or shipped()
     refused = 0
-    for name, expression in sorted(licenses.items()):
+    for name, expression in sorted(licenses):
         ok = allowed(expression)
         refused += not ok
         print(f"{'ok' if ok else 'NOT ALLOWED'}  {name}: {expression}", flush=True)

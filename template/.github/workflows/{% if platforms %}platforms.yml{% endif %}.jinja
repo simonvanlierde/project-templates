@@ -18,7 +18,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: {% raw %}${{ github.workflow }}-${{ github.ref }}{% endraw %}
+  # A manual run can replace a pending run in the same group, even without cancellation.
+  group: {% raw %}${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}{% endraw %}
   cancel-in-progress: {% raw %}${{ github.event_name == 'pull_request' }}{% endraw %}
 
 jobs:

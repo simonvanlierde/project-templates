@@ -1,5 +1,7 @@
 {% from 'includes/create-release.jinja' import attach_and_verify, create_release -%}
-{% set sbom_stacks = stacks | select('in', ['python', 'ts', 'rust', 'go']) | list -%}
+{% set release_stacks = stacks | select('in', ['python', 'ts', 'rust', 'go']) | list -%}
+{% set sbom_stacks = release_stacks if public else [] -%}
+{% set notes_job = 'sbom' if sbom_stacks else 'notes' -%}
 name: release
 
 # A pushed version tag becomes a GitHub release whose notes are that version's
@@ -31,8 +33,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-{%- if sbom_stacks %}
-  sbom:
+{%- if release_stacks %}
+  {{ notes_job }}:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -72,17 +74,23 @@ jobs:
           name: release-notes
           path: {% raw %}${{ runner.temp }}{% endraw %}/notes.md
 
+{%- endif %}
+{%- if sbom_stacks %}
+
       # Every SBOM lists locked runtime dependencies only, so the versions we tested with,
       # not what a user will resolve. No cache in this workflow: an entry written from any
       # branch is restorable here.
       - run: mkdir "$RUNNER_TEMP/sbom"
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
 {%- if 'python' in stacks %}
 
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           enable-cache: false
           version: "{{ uv_version }}"
       - name: export and check the Python SBOM
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         working-directory: {{ python_dir }}
         env:
           UV_PREVIEW_FEATURES: sbom-export
@@ -96,12 +104,14 @@ jobs:
 {%- if 'ts' in stacks %}
 
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
 {%- if ts_dir != '.' %}
         with:
           package_json_file: {{ ts_dir }}/package.json
 {%- endif %}
       # From the lockfile alone: nothing is installed, so no dependency script runs.
       - name: export and check the TypeScript SBOM
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         working-directory: {{ ts_dir }}
         run: |
           set -euo pipefail
@@ -113,31 +123,41 @@ jobs:
 {%- if 'rust' in stacks %}
 
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           toolchain: stable
       - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           tool: cargo-cyclonedx@{{ cargo_cyclonedx_version }}
           fallback: none
       # Normal dependencies of every feature on every target; dev- and build-dependencies stay out.
       - name: export and check the Rust SBOM
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         working-directory: {{ rust_dir }}
         run: |
           set -euo pipefail
           name={{ slug }}-rust-${GITHUB_REF_NAME#v}.cdx
+          # The exporter calls unlocked metadata internally. Refuse an uncommitted lock first.
+          metadata=$(cargo metadata --locked --all-features --format-version 1)
+          lock=$(jq -er '.workspace_root' <<<"$metadata")/Cargo.lock
+          git ls-files --error-unmatch -- "$lock" >/dev/null
+          git diff --exit-code HEAD -- "$lock"
           cargo cyclonedx --format json --spec-version 1.5 --all-features --target all --no-build-deps --override-filename "$name" -q
+          git diff --exit-code HEAD -- "$lock"
           mv "$name.json" "$RUNNER_TEMP/sbom/"
-          cargo metadata --locked --format-version 1 |
-            jq -r '.packages[] | select(.name == "{{ crate_name }}") | .dependencies[] | select(.kind == null) | .name' |
+          jq -r '.resolve.root as $root | if $root == null then error("Cargo metadata has no root package") else .packages[] | select(.id == $root) | .dependencies[] | select(.kind == null) | .name end' <<<"$metadata" |
             "$GITHUB_WORKSPACE/.github/scripts/check-sbom.sh" "$RUNNER_TEMP/sbom/$name.json" 1.5
 {%- endif %}
 {%- if 'go' in stacks %}
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           go-version-file: {{ go_prefix }}go.mod
           cache: false
       - name: export and check the Go SBOM
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         working-directory: {{ go_dir }}
         env:
           CYCLONEDX_GOMOD: github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@{{ cyclonedx_gomod_version }}
@@ -163,11 +183,12 @@ jobs:
             go run "$CYCLONEDX_GOMOD" mod -type library -json -output-version 1.5 -output "$sbom"
           )
 {%- endif %}
-          go list -deps -f '{% raw %}{{with .Module}}{{if not .Main}}{{.Path}}{{end}}{{end}}{% endraw %}' ./... |
+          go list -deps -f '{% raw %}{{with .Module}}{{if not .Main}}{{.Path}}{{end}}{{end}}{% endraw %}' {{ '.' if go_kind == 'binary' else './...' }} |
             "$GITHUB_WORKSPACE/.github/scripts/check-sbom.sh" "$sbom" 1.5
 {%- endif %}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           name: sbom
           path: {% raw %}${{ runner.temp }}{% endraw %}/sbom/
@@ -178,6 +199,7 @@ jobs:
   # runs no project code.
   attest:
     needs: sbom
+    if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -204,13 +226,17 @@ jobs:
   release:
 {%- if sbom_stacks %}
     needs: [sbom, attest]
+    # The repository may still be private even when Copier was told it would be public.
+    if: {% raw %}${{ !cancelled() && needs.sbom.result == 'success' && (github.event.repository.private || needs.attest.result == 'success') }}{% endraw %}
+{%- elif release_stacks %}
+    needs: notes
 {%- endif %}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write # create the release
     steps:
-{%- if not sbom_stacks %}
+{%- if not release_stacks %}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -229,31 +255,46 @@ jobs:
         with:
           name: release-notes
           path: {% raw %}${{ runner.temp }}{% endraw %}/release/notes/
+{%- if sbom_stacks %}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           name: sbom
           path: {% raw %}${{ runner.temp }}{% endraw %}/release/assets/
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           name: provenance
           path: {% raw %}${{ runner.temp }}{% endraw %}/release/provenance/
+{%- endif %}
 {%- endif %}
 
       - name: create the release
         env:
           TAG: {% raw %}${{ github.ref_name }}{% endraw %}
           GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
-{%- if sbom_stacks %}
+{%- if release_stacks %}
           GH_REPO: {% raw %}${{ github.repository }}{% endraw %}
-          NOTES_SHA256: {% raw %}${{ needs.sbom.outputs.notes }}{% endraw %}
+          NOTES_SHA256: {% raw %}${{ needs.{% endraw %}{{ notes_job }}{% raw %}.outputs.notes }}{% endraw %}
+{%- endif %}
+{%- if sbom_stacks %}
+          ATTACH_ASSETS: {% raw %}${{ !github.event.repository.private }}{% endraw %}
 {%- endif %}
         run: |-
           set -euo pipefail
 {%- if sbom_stacks %}
-          cd "$RUNNER_TEMP/release/assets"
-          {{ attach_and_verify('release.yml') | indent(10) }}
-          printf '\nThe SBOMs list the locked dependency versions, not what an install will resolve.\n' >>../notes/notes.md
-          {{ create_release('../notes/notes.md', ' ./*') | indent(10) }}
+          if [ "$ATTACH_ASSETS" = true ]; then
+            cd "$RUNNER_TEMP/release/assets"
+            {{ attach_and_verify('release.yml') | indent(12) }}
+            printf '\nThe SBOMs list the locked dependency versions, not what an install will resolve.\n' >>../notes/notes.md
+            {{ create_release('../notes/notes.md', ' ./*') | indent(12) }}
+            exit 0
+          fi
+{%- endif %}
+{%- if release_stacks %}
+          notes="$RUNNER_TEMP/release/notes/notes.md"
+          test "$(sha256sum <"$notes" | cut -d' ' -f1)" = "$NOTES_SHA256" || { echo "::error::release notes changed after the build"; exit 1; }
+          {{ create_release('"$notes"') | indent(10) }}
 {%- else %}
           .github/scripts/release-notes.sh "$TAG" >"$RUNNER_TEMP/notes.md"
           {{ create_release('"$RUNNER_TEMP/notes.md"') | indent(10) }}

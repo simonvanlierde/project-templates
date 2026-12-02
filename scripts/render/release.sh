@@ -454,7 +454,6 @@ grep -q 'x86_64-pc-windows-msvc' cb/.github/workflows/rust-release.yml
 (lacks -q 'binstall' cl/crates/lib/Cargo.toml)
 (lacks -q '^publish = false' cl/crates/lib/Cargo.toml)
 grep -q 'actions/attest@' cl/.github/workflows/rust-release.yml
-grep -qF 'path: crates/lib/target/package/crates-lib-*.crate' cl/.github/workflows/rust-release.yml
 grep -q 'working-directory: crates/lib' cl/.github/workflows/rust-release.yml
 grep -q 'cargo publish --locked --no-verify --manifest-path crates/lib/Cargo.toml' cl/.github/workflows/rust-release.yml
 # One shared release step in every release workflow: a leftover draft is replaced, a published release stays.
@@ -472,15 +471,26 @@ test ! -e cr/.github/scripts/check-sbom.sh
 # A nested Go library, for the version its SBOM reads from git. Outside */ so no other area sees it.
 "${copier[@]}" --vcs-ref=HEAD --data project_name=nest-go --data 'stacks=[go]' --data go_dir=pkg/lib \
   "$repo" "$out/sbom-go/n" >/dev/null 2>&1
+# Private language projects still publish notes. Only the npm/crates publish jobs keep OIDC.
+# The existing private web app render also checks the notes job's package version check.
+"${copier[@]}" --vcs-ref=HEAD --data project_name=private-npm --data public=false --data 'stacks=[ts]' \
+  --data ts_kind=library --data publish_to_npm=true "$repo" "$out/sbom-private/npm" >/dev/null 2>&1
+"${copier[@]}" --vcs-ref=HEAD --data project_name=private-rust --data public=false --data 'stacks=[rust]' \
+  --data rust_kind=library --data publish_to_crates=true --data license=MIT --data 'project_description=A package for a test' \
+  "$repo" "$out/sbom-private/crates" >/dev/null 2>&1
 OUT=$out uv run --no-project --with pyyaml python - <<'PYTEST'
-import json, os, pathlib, subprocess, tempfile, yaml
+import hashlib, json, os, pathlib, shutil, subprocess, tempfile, yaml
 out = pathlib.Path(os.environ["OUT"])
 check = out / "a/.github/scripts/check-sbom.sh"
 def document(count, spec="1.5"):
     return json.dumps({"bomFormat": "CycloneDX", "specVersion": spec, "metadata": {"component": {"name": "p"}},
                        "components": [{"name": f"dep{i}"} for i in range(count)]})
 # The guard alone. Red first: an empty SBOM from a lockfile with runtime dependencies fails.
+empty = json.loads(document(0))
+del empty["components"]
 for text, dependencies, ok in [(document(0), "dep\n", False), (document(0), "", True), (document(2), "dep\n", True),
+                               (json.dumps(empty), "", True), (json.dumps(dict(empty, components=None)), "", False),
+                               (json.dumps(dict(empty, components=False)), "", False),
                                (document(1, "1.6"), "", False), ("{}", "", False)]:
     with tempfile.TemporaryDirectory() as tmp:
         sbom = pathlib.Path(tmp) / "x.cdx.json"
@@ -499,12 +509,23 @@ after() { local want=$1; shift; while [ $# -gt 1 ]; do [ "$1" = "$want" ] && { e
 case "$(basename "$0") $1" in
   "uv export") case " $* " in *" --format cyclonedx1.5 "*) write "$(after -o "$@")" ;; *) printf '%s' "$DEPS" ;; esac ;;
   "pnpm sbom") write "$(after --out "$@")" ;;
-  "cargo cyclonedx") write "$(after --override-filename "$@").json" ;;
-  "cargo metadata") python3 -c 'import json, os; print(json.dumps({"packages": [{"name": os.environ["CRATE"], "dependencies": [{"name": d, "kind": None} for d in os.environ["DEPS"].split()]}]}))' ;;
+  "cargo cyclonedx")
+    [ -z "${REWRITE_LOCK:-}" ] || echo rewritten >Cargo.lock
+    write "$(after --override-filename "$@").json" ;;
+  "cargo metadata")
+    if [[ " $* " == *" --locked "* ]] && { [ ! -f Cargo.lock ] || [ -n "${STALE_LOCK:-}" ]; }; then
+      echo 'the lock file needs to be updated but --locked was passed' >&2
+      exit 1
+    fi
+    # A same-name dependency elsewhere in the workspace is not the package being released.
+    python3 -c 'import json, os; name = os.environ["CRATE"]; print(json.dumps({"workspace_root": os.getcwd(), "resolve": {"root": "main"}, "packages": [{"id": "main", "name": name, "dependencies": [{"name": d, "kind": None} for d in os.environ["DEPS"].split()]}, {"id": "other", "name": name, "dependencies": [{"name": "sibling-only", "kind": None}]}]}))' ;;
   # Like cyclonedx-gomod, the module version comes from the tag in the enclosing git work tree.
   "go run") V=$(git describe --tags 2>/dev/null) write "$(after -output "$@")" ;;
   "go mod") [ "$2 $3" != "edit -json" ] || { [ -z "${FAIL_EDIT:-}" ] || exit 1; echo '{"Tool": [{"Path": "golang.org/x/vuln/cmd/govulncheck"}]}'; } ;;
-  "go list") printf '%s' "$DEPS" ;;
+  "go list")
+    if [ -n "${REAL_GO:-}" ]; then exec "$REAL_GO" "$@"; fi
+    if [ -n "${SIBLING_DEP:-}" ] && [ "${!#}" = "./..." ]; then printf '%s' "$SIBLING_DEP"; fi
+    printf '%s' "$DEPS" ;;
   *) echo "unexpected: $0 $*" >&2; exit 2 ;;
 esac
 '''
@@ -523,6 +544,14 @@ def run(path, step, work, **extra):
            "RUNNER_TEMP": str(runner), "GITHUB_WORKSPACE": str(work), **step.get("env", {}), **extra}
     return subprocess.run(["bash", "-c", step["run"]], cwd=work / step.get("working-directory", "."), env=env,
                           capture_output=True, text=True), runner
+def tracked_lock(work, content="locked"):
+    (work / "Cargo.lock").write_text(content)
+    git = ["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
+           "-c", "user.name=CI", "-c", "user.email=ci@example.org"]
+    env = {"PATH": os.environ["PATH"], "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+    for args in (["init", "-q"], ["add", "Cargo.lock"], ["commit", "-qm", "lock"]):
+        subprocess.run(git + args, cwd=work, env=env, check=True)
+
 def steps(path, job, name):
     jobs = yaml.safe_load((out / path).read_text())["jobs"]
     return next(s for s in jobs[job]["steps"] if s.get("name") == name)
@@ -541,6 +570,8 @@ for path, job, name, stem, crate, flags in cases:
         with tempfile.TemporaryDirectory() as tmp:
             work = pathlib.Path(tmp) / "checkout"
             work.mkdir()
+            if crate:
+                tracked_lock(work)
             (work / "package.json").write_text(json.dumps({"dependencies": {d: "1" for d in dependencies.split()}}))
             (work / "dist-pack").mkdir()
             (work / "dist-pack/lib-me-1.2.3.tgz").touch()
@@ -552,6 +583,52 @@ for path, job, name, stem, crate, flags in cases:
             if ok:
                 written = list(runner.glob("sbom/*.cdx.json")) + list(work.glob("sbom/*.cdx.json"))
                 assert [p.name for p in written] == [pathlib.Path(stem).name + ".cdx.json"], (path, name, written)
+
+# Both Rust exports validate the tagged lock before the exporter could update it. Refuse an
+# absent, stale, untracked or rewritten lock. A tracked valid lock is covered by cases above.
+for path, job, name, _, crate, _ in cases:
+    if not crate:
+        continue
+    export = {**steps(path, job, name), "working-directory": "."}
+    for fault in ("missing", "stale", "untracked", "rewritten"):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = pathlib.Path(tmp) / "checkout"
+            work.mkdir()
+            if fault in ("stale", "rewritten"):
+                tracked_lock(work)
+            elif fault == "untracked":
+                subprocess.run(["git", "init", "-q", str(work)], check=True)
+                (work / "Cargo.lock").write_text("untracked")
+            env = {"STALE_LOCK": "1"} if fault == "stale" else {"REWRITE_LOCK": "1"} if fault == "rewritten" else {}
+            result, _ = run(path, export, work, N="1", DEPS="dep", CRATE=crate, **env)
+            calls = (work / "calls").read_text().splitlines()
+            assert result.returncode and calls[0] == "cargo metadata --locked --all-features --format-version 1", (fault, result, calls)
+            assert any(line.startswith("cargo cyclonedx") for line in calls) == (fault == "rewritten"), (fault, calls)
+
+# The binary export checks only the main package. Use real go list when available, with
+# a locally replaced dependency that only a sibling package imports (no module downloads).
+go_bin = "i/.github/workflows/release.yml"
+go_export = steps(go_bin, "sbom", "export and check the Go SBOM")
+with tempfile.TemporaryDirectory() as tmp:
+    work = pathlib.Path(tmp) / "checkout"
+    (work / "other").mkdir(parents=True)
+    (work / "dep").mkdir()
+    (work / "go.mod").write_text("module example.org/app\n\ngo 1.24\n\nrequire example.org/dep v0.0.0\nreplace example.org/dep => ./dep\n")
+    (work / "dep/go.mod").write_text("module example.org/dep\n\ngo 1.24\n")
+    (work / "main.go").write_text("package main\nfunc main() {}\n")
+    (work / "dep/dep.go").write_text("package dep\n")
+    (work / "other/other.go").write_text('package other\nimport _ "example.org/dep"\n')
+    env = {"GOTOOLCHAIN": "local", "GOENV": "off", "GOPROXY": "off", "GOSUMDB": "off",
+           "GOFLAGS": "-buildvcs=false", "GOCACHE": str(work / "cache")}
+    if real_go := shutil.which("go"):
+        env["REAL_GO"] = real_go
+    result, _ = run(go_bin, go_export, work, N="0", DEPS="", SIBLING_DEP="example.org/dep", **env)
+    assert result.returncode == 0, result
+    assert (work / "calls").read_text().splitlines()[-1].endswith(" .")
+    # Negative control: scanning the entire module would find the sibling's dependency.
+    red = {**go_export, "run": go_export["run"].replace("' . |", "' ./... |")}
+    result, _ = run(go_bin, red, work, N="0", DEPS="", SIBLING_DEP="example.org/dep", **env)
+    assert result.returncode and "lists no components" in result.stdout, result
 
 # The Go library export stops when `go mod edit -json` fails, and reads the module version from
 # git also when the module is nested below the checkout root.
@@ -601,6 +678,99 @@ for render in ("a", "i", "s"):
     assert "$NOTES_SHA256" in publish and jobs["release"]["steps"][-1]["env"]["NOTES_SHA256"] == "${{ needs.sbom.outputs.notes }}"
 cr = yaml.safe_load((out / "cr/.github/workflows/release.yml").read_text())["jobs"]
 assert list(cr) == ["release"], cr.keys()
+# Cargo normally writes the crate under the workspace root's target directory.
+# Exercise the exact rendered package step in a nested workspace when Cargo is available.
+crate_build = yaml.safe_load((out / "cl/.github/workflows/rust-release.yml").read_text())["jobs"]["build"]
+package = next(s["run"] for s in crate_build["steps"] if s.get("run", "").startswith("cargo package"))
+assert package == 'cargo package --locked --target-dir "$RUNNER_TEMP/package-target"', package
+crate_path = next(s["with"]["path"] for s in crate_build["steps"] if s.get("with", {}).get("name") == "crate")
+assert crate_path == "${{ runner.temp }}/package-target/package/crates-lib-*.crate", crate_path
+if shutil.which("cargo"):
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        crate = root / crate_build["defaults"]["run"]["working-directory"]
+        (crate / "src").mkdir(parents=True)
+        (root / "Cargo.toml").write_text('[workspace]\nmembers = ["crates/lib"]\nresolver = "2"\n')
+        (crate / "Cargo.toml").write_text('[package]\nname = "crates-lib"\nversion = "0.1.0"\ndescription = "Fixture"\nedition = "2021"\nlicense = "MIT"\n')
+        (crate / "src/lib.rs").write_text("pub fn value() -> u32 { 1 }\n")
+        runner = root / "runner"
+        env = dict(os.environ, CARGO_NET_OFFLINE="true", RUNNER_TEMP=str(runner))
+        subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=crate, env=env, check=True, capture_output=True)
+        subprocess.run(["bash", "-c", package], cwd=crate, env=env, check=True, capture_output=True)
+        artifact_glob = crate_path.removeprefix("${{ runner.temp }}/")
+        assert [p.name for p in runner.glob(artifact_glob)] == ["crates-lib-0.1.0.crate"], crate_path
+
+private = (
+    ("j/.github/workflows/release.yml", None, ["notes", "release"]),
+    ("sbom-private/npm/.github/workflows/ts-release.yml", "publish to npm", ["build", "publish", "release"]),
+    ("sbom-private/crates/.github/workflows/rust-release.yml", "publish to crates.io", ["build", "publish", "release"]),
+)
+for path, publish_step, names in private:
+    jobs = yaml.safe_load((out / path).read_text())["jobs"]
+    assert list(jobs) == names, (path, jobs.keys())
+    assert not any("attestations" in job.get("permissions", {}) for job in jobs.values()), path
+    assert not any("actions/attest@" in step.get("uses", "") or step.get("with", {}).get("name") in {"sbom", "provenance"}
+                   for job in jobs.values() for step in job["steps"]), path
+    if publish_step:
+        assert jobs["publish"]["permissions"]["id-token"] == "write", path
+        assert any(step.get("name") == publish_step for step in jobs["publish"]["steps"]), path
+    else:
+        assert "verify-tag.sh" in jobs["notes"]["steps"][1]["run"], path
+        assert any(step.get("name") == "refuse a tag that differs from package.json" for step in jobs["notes"]["steps"]), path
+    release = jobs["release"]
+    assert release["permissions"] == {"contents": "write"}, path
+    assert not any("checkout" in step.get("uses", "") for step in release["steps"]), path
+    command = release["steps"][-1]
+    assert command["env"]["GH_REPO"] == "${{ github.repository }}", path
+    assert 'test "$(sha256sum ' in command["run"] and 'gh release create "$TAG" --draft' in command["run"], path
+    assert " ./*" not in command["run"], path
+# A public-configured project can still be private at tag time. Skip only the attestation
+# path then, while verifying the original notes and publishing a notes-only release.
+can_attest = "${{ !github.event.repository.private }}"
+for path in ("a/.github/workflows/release.yml", "t/.github/workflows/ts-release.yml", "cl/.github/workflows/rust-release.yml"):
+    jobs = yaml.safe_load((out / path).read_text())["jobs"]
+    if "attest" in jobs:
+        assert jobs["attest"]["if"] == can_attest, path
+        assert "github.event.repository.private || needs.attest.result == 'success'" in jobs["release"]["if"], path
+    else:
+        assert all(step["if"] == can_attest for step in jobs["publish"]["steps"]
+                   if "actions/attest@" in step.get("uses", "")), path
+    for job, spec in jobs.items():
+        if job == "attest":
+            continue
+        for step in spec["steps"]:
+            artifact = step.get("with", {}).get("name")
+            if artifact in {"sbom", "provenance", "checksums", "crate"} or step.get("with", {}).get("path") == "assets/":
+                assert step["if"] == can_attest, (path, job, step)
+    command = jobs["release"]["steps"][-1]
+    assert command["env"]["ATTACH_ASSETS"] == can_attest, path
+    with tempfile.TemporaryDirectory() as tmp:
+        work = pathlib.Path(tmp)
+        notes = work / ("release/notes" if "attest" in jobs else "notes")
+        notes.mkdir(parents=True)
+        text = b"Release notes\n"
+        (notes / "notes.md").write_bytes(text)
+        gh = work / "gh"
+        gh.write_text("""#!/bin/bash
+set -eu
+[ "$GH_REPO" = example.org/test ]
+case "$1 $2" in
+  'release view') echo 'release not found' >&2; exit 1 ;;
+  'release create') [ "$#" -eq 9 ] && [ -f "${9}" ] && echo 'drafted' ;;
+  'release edit') echo 'published' ;;
+  *) exit 2 ;;
+esac
+""")
+        gh.chmod(0o755)
+        env = dict(PATH=f"{work}:/usr/bin:/bin", RUNNER_TEMP=tmp, GH_REPO="example.org/test",
+                   ATTACH_ASSETS="false", TAG="v1.2.3", NOTES_SHA256=hashlib.sha256(text).hexdigest())
+        command = ["bash", "-c", command["run"]]
+        result = subprocess.run(command, cwd=work, env=env, text=True, capture_output=True)
+        assert result.returncode == 0 and result.stdout == "drafted\npublished\n", (path, result)
+        (notes / "notes.md").write_bytes(b"Changed notes\n")
+        result = subprocess.run(command, cwd=work, env=env, text=True, capture_output=True)
+        assert result.returncode and "release notes changed" in result.stdout, (path, result)
+
 # ts-release attaches the tarball and SBOM only where it makes the release; beside crates.io it makes none.
 for path, attaches in (("t/.github/workflows/ts-release.yml", True), ("cn/.github/workflows/ts-release.yml", False)):
     text = (out / path).read_text()

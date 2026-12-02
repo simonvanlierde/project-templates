@@ -125,14 +125,6 @@ if grep -nE '(^|[^|])\| *grep -[a-zA-Z]*q' "$render"/*.sh >&2; then
   exit 1
 fi
 
-# A throwaway local tag on HEAD stands in for a release, for render e. Worktrees share
-# tags, so each worktree gets its own name and runs in two worktrees don't collide. The
-# trap uses -C because the checks cd out of the repo. The -f on `git tag` covers a killed
-# run that left the tag behind.
-render_tag=check-render-$(printf %s "$repo" | cksum | cut -d' ' -f1)
-trap 'git -C "$repo" tag -d "$render_tag" >/dev/null 2>&1 || true' EXIT
-git tag -f "$render_tag" >/dev/null
-
 # The tree of the files the cases renders come from, uncommitted and untracked
 # edits included. A cases run records it; a later area run refuses renders it would not
 # make. A tree hash, not file times: CI unpacks the renders beside a fresh checkout.
@@ -149,6 +141,7 @@ inputs_tree() {
   rm -rf "$index"
 }
 # A run that starts after cases reads the cases variables that later areas use.
+render_tag=check-render-$(printf %s "$repo" | cksum | cut -d' ' -f1)
 if [[ $requested != *" cases "* ]] && [ -e "$out/.cases-vars" ]; then
   # shellcheck source=/dev/null # the cases run writes it, below
   source "$out/.cases-vars"
@@ -160,6 +153,13 @@ if [[ $requested != *" cases "* ]] && [ -e "$out/.cases-vars" ]; then
 else
   cases_tree=$(inputs_tree)
 fi
+# Only cases renders from a throwaway tag. Other areas must not replace or delete
+# the tag of a cases run in this worktree.
+if [[ $requested == *" cases "* ]]; then
+  trap 'git -C "$repo" tag -d "$render_tag" >/dev/null 2>&1 || true' EXIT
+  git tag -f "$render_tag" >/dev/null
+fi
+
 # NOTE: a bare `! cmd` never trips set -e; the negated subshells in the areas do.
 for area in "${all_areas[@]}"; do
   [[ $requested == *" $area "* ]] || continue
@@ -170,7 +170,7 @@ for area in "${all_areas[@]}"; do
   # shellcheck source=/dev/null # the area files lint on their own
   source "$render/$area.sh"
   # shellcheck disable=SC2154 # cases.sh sets d_args
-  [ "$area" != cases ] || declare -p d_args cases_tree >"$out/.cases-vars"
+  [ "$area" != cases ] || declare -p d_args cases_tree render_tag >"$out/.cases-vars"
   echo "check-render: $area done at ${SECONDS}s"
 done
 
