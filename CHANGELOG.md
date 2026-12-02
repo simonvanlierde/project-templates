@@ -12,6 +12,7 @@ changes are marked **Breaking**.
 
 ### Changed
 
+- With the `mutation` extra, the weekly Python and Rust mutation jobs and the Python diff job each run as four jobs, one shard each, so a run takes about a quarter of the time. Python splits its functions into groups balanced by mutant count with `just/mutation_patterns.py` (was `mutation_diff.py`) and the new `just py-mutation-shard K/N`; Rust uses `cargo mutants --shard`. A `just py-mutation` run given patterns now also fails on a listed mutant those patterns match that no longer survives. Run `copier update`; nothing else to do.
 - The `typos` hook reports misspellings and fails without writing a fix. Its fixes had changed valid words: place names, URLs, data files and bundled short flags in scripts. Fix the word, or list it in `_typos.toml`. Run `copier update`; nothing else to do.
 
 ## [0.18.0] - 2026-12-02

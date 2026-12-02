@@ -316,7 +316,7 @@ assert set(wf["jobs"]) == {*full, *diff, "notify"}, wf["jobs"].keys()
 assert set(wf[True]) == {"pull_request", "schedule", "workflow_dispatch"}, wf[True]
 assert wf[True]["pull_request"]["types"] == ["opened", "synchronize", "reopened", "ready_for_review"], wf[True]
 # m: python src layout, nested ts, rust and go.
-assert set(wf[True]["pull_request"]["paths"]) == {"py/src/**", "py/tests/mutation-baseline.txt", "just/mutation_diff.py", "just/python.just", "web/src/**", "crates/lib/src/**", "svc/**/*.go"}, wf[True]["pull_request"]["paths"]
+assert set(wf[True]["pull_request"]["paths"]) == {"py/src/**", "py/tests/mutation-baseline.txt", "just/mutation_patterns.py", "just/python.just", "web/src/**", "crates/lib/src/**", "svc/**/*.go"}, wf[True]["pull_request"]["paths"]
 assert wf["permissions"] == {"contents": "read"}, wf["permissions"]
 assert all("timeout-minutes" in j for k, j in wf["jobs"].items() if k != "notify")
 # A pull request never starts a full run; a draft never starts a diff run.
@@ -335,13 +335,22 @@ assert set(n["needs"]) == {"python", "ts", "rust", "go"}, n["needs"]
 assert n["if"] == "always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))", n["if"]
 assert n["permissions"] == {"issues": "write"}, n["permissions"]
 for stack, job in (("py", "python"), ("ts", "ts"), ("rs", "rust"), ("go", "go")):
-    assert any(s.get("run", "").strip() == f"just {stack}-mutation" or f"just {stack}-mutation " in s.get("run", "") for s in wf["jobs"][job]["steps"]), stack
+    full_recipe = "py-mutation-shard" if stack == "py" else f"{stack}-mutation"
+    assert any(s.get("run", "").strip() == f"just {full_recipe}" or f"just {full_recipe} " in s.get("run", "") for s in wf["jobs"][job]["steps"]), stack
     assert any(f"just {stack}-mutation-diff " in s.get("run", "") for s in wf["jobs"][f"{job}-diff"]["steps"]), stack
+# The python jobs and the weekly rust job run four shards each; cargo mutants counts from 0.
+shards = {"python": ["1/4", "2/4", "3/4", "4/4"], "python-diff": ["1/4", "2/4", "3/4", "4/4"], "rust": ["0/4", "1/4", "2/4", "3/4"]}
+for job, want in shards.items():
+    assert wf["jobs"][job]["strategy"] == {"fail-fast": False, "matrix": {"shard": want}}, job
+    assert any("$SHARD" in s.get("run", "") and s.get("env", {}).get("SHARD") == "${{ matrix.shard }}" for s in wf["jobs"][job]["steps"]), job
+assert not any("strategy" in wf["jobs"][k] for k in ("ts", "ts-diff", "rust-diff", "go", "go-diff"))
 # cargo mutants --dir writes mutants.out inside rust_dir: the check and the upload follow it.
 for job in ("rust", "rust-diff"):
     steps = wf["jobs"][job]["steps"]
     assert any("test ! -s crates/lib/mutants.out/missed.txt" in s.get("run", "") for s in steps), steps
     assert any(s.get("with", {}).get("path") == "crates/lib/mutants.out/" for s in steps), steps
+    # Each shard uploads its own artifact; two with one name would clash.
+    assert any(s.get("with", {}).get("name") == ("mutants.out-${{ strategy.job-index }}" if job == "rust" else "mutants.out") for s in steps), steps
 PY
 # The python gate: a baseline file, a clean start, byte-order sorting, a failure both ways.
 test -f m/py/tests/mutation-baseline.txt
@@ -361,9 +370,11 @@ grep -qxF '    uv run mutmut run "$@"' m/just/python.just
 (lacks -qF '{{ names }}' m/just/python.just)
 # The per-change recipes: python maps the diff to functions with a script, rust and go use
 # the tool's own diff mode, ts hands Stryker the changed source files (it has no diff mode).
-test -f m/just/mutation_diff.py
-test ! -e a/just/mutation_diff.py
+test -f m/just/mutation_patterns.py
+test ! -e a/just/mutation_patterns.py
 grep -q '^py-mutation-diff base=' m/just/python.just
+grep -q '^py-mutation-shard shard:' m/just/python.just
+grep -q -e '--shard' m/just/rust.just
 grep -q 'cd py$' m/just/python.just
 grep -q -e '--in-diff' m/just/rust.just
 grep -q -e '--relative=crates/lib' m/just/rust.just
@@ -375,14 +386,14 @@ grep -q '^ts-mutation-diff base=' m/just/ts.just
 grep -q 'cd web$' m/just/ts.just
 grep -q '^just py-mutation-diff ' m/README.md
 grep -q '^just ts-mutation-diff ' m/README.md
-# mutation_diff.py names only the changed methods, matches only_mutate and do_not_mutate as
+# mutation_patterns.py names only the changed methods, matches only_mutate and do_not_mutate as
 # globs the way mutmut does, and skips a function mutmut makes no mutant for (a decorator).
 mutdiff="$out/mutdiff"
 # Use the nested render's locked environment for both its generated tests and the probe.
 uv --directory "$out/m/py" lock
-uv --directory "$out/m/py" run --locked pytest tests/test_mutation_diff.py
+uv --directory "$out/m/py" run --locked pytest tests/test_mutation_patterns.py
 mutpy=$(uv --directory "$out/m/py" run --locked --no-sync python -c 'import sys; print(sys.executable)')
-mkdir -p "$mutdiff/src/pkg" && cp m/just/mutation_diff.py "$mutdiff/"
+mkdir -p "$mutdiff/src/pkg" && cp m/just/mutation_patterns.py "$mutdiff/"
 (
   cd "$mutdiff"
   printf '[tool.mutmut]\nsource_paths = ["src/pkg"]\nonly_mutate = ["src/pkg/*"]\ndo_not_mutate = ["*/b.py"]\n' >pyproject.toml
@@ -391,13 +402,13 @@ mkdir -p "$mutdiff/src/pkg" && cp m/just/mutation_diff.py "$mutdiff/"
   git init -q && git add -A && git commit -qm base --no-verify
   sed -i 's/return 1/return 2/' src/pkg/b.py
   sed -i -e '7s/1/2/' -e '14s/1/2/' -e '19s/1/2/' src/pkg/a.py
-  test "$("$mutpy" -I mutation_diff.py HEAD 2>stderr.txt)" = "$(printf 'pkg.a.xǁCǁm__mutmut_*\npkg.a.xǁCǁs__mutmut_*')"
+  test "$("$mutpy" -I mutation_patterns.py --since HEAD 2>stderr.txt)" = "$(printf 'pkg.a.xǁCǁm__mutmut_*\npkg.a.xǁCǁs__mutmut_*')"
   test "$(cat stderr.txt)" = 'no mutants: pkg.a.x_g'
   # A new file git does not track yet counts whole. mutmut strips only a leading src from
   # module names, so lib/pkg/d.py is module lib.pkg.d.
   printf '[tool.mutmut]\nsource_paths = ["lib"]\n' >pyproject.toml
   mkdir -p lib/pkg && printf 'def h():\n    return 1\n' >lib/pkg/d.py
-  test "$("$mutpy" -I mutation_diff.py HEAD)" = 'lib.pkg.d.x_h__mutmut_*'
+  test "$("$mutpy" -I mutation_patterns.py --since HEAD)" = 'lib.pkg.d.x_h__mutmut_*'
 )
 # just --list shows only the comment line directly above a recipe: a block of two or more
 # lines there would show its last line alone, so the detail sits behind a blank line.
