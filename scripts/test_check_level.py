@@ -186,8 +186,26 @@ jobs:
             PLATFORM_MATRIX.replace("    runs-on:", "    if: github.event_name == 'pull_request'\n    runs-on:"),
             "missing",
         ),
+        (PLATFORM_MATRIX.replace("macos-latest, windows-latest", "macOS-latest, Windows-2025"), "met"),
+        (
+            PLATFORM_MATRIX.replace('  schedule:\n    - cron: "29 4 * * 1"', "  push:\n    tags: [v*]").replace(
+                "uv run pytest", "cargo test --locked"
+            ),
+            "missing",
+        ),
     ],
-    ids=["weekly", "weekdays", "no-schedule", "monthly", "one-os", "comment", "linux-tests", "pr-only-tests"],
+    ids=[
+        "weekly",
+        "weekdays",
+        "no-schedule",
+        "monthly",
+        "one-os",
+        "comment",
+        "linux-tests",
+        "pr-only-tests",
+        "mixed-case-runners",
+        "release-matrix",
+    ],
 )
 def test_platforms_ci_needs_weekly_tests_on_both_platforms(tmp_path: Path, workflow: str, status: str):
     path = ".github/workflows/platforms.yml"

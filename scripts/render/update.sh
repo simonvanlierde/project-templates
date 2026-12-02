@@ -586,6 +586,13 @@ test -z "$unpinned" || {
     git -C "$out/level-$badge" add .
     git -C "$out/level-$badge" -c core.hooksPath=/dev/null commit -qm old
   done
+  # v0.14.0 asked python_windows only for a python stack: a public Rust CLI that never
+  # answered it does not gain platforms on update.
+  "${copier[@]}" --vcs-ref=HEAD --quiet --data project_name=rust-check --data 'stacks=[rust]' \
+    --data rust_kind=binary --data openssf_badge=passing "$extras_tpl" "$out/extras-rust"
+  git -C "$out/extras-rust" -c core.hooksPath=/dev/null init -q
+  git -C "$out/extras-rust" add .
+  git -C "$out/extras-rust" -c core.hooksPath=/dev/null commit -qm old
   cp "$repo/copier.yml" "$extras_tpl/copier.yml"
   cp -R "$repo/includes/." "$extras_tpl/includes/"
   cp -R "$repo/template/." "$extras_tpl/template/"
@@ -593,7 +600,7 @@ test -z "$unpinned" || {
   "${git_extras[@]}" commit -qm extras
   # shellcheck disable=SC2329 # bg runs it.
   update_in() { cd "$1" && uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --vcs-ref=HEAD --defaults --quiet; }
-  for selection in extras-all extras-some extras-none level-silver level-none; do bg update_in "$out/$selection"; done
+  for selection in extras-all extras-some extras-none extras-rust level-silver level-none; do bg update_in "$out/$selection"; done
   bg_wait
   uv run --no-project --with pyyaml python - "$out" <<'PYTEST'
 from pathlib import Path
@@ -631,6 +638,9 @@ for selection, expected in [('all', features | {'property', 'mutation'}),
     assert 'publish = false' in (project / 'Cargo.toml').read_text(), selection
     assert not (project / '.github/workflows/rust-release.yml').exists(), selection
 PYTEST
+  grep -qx 'level: standard' "$out/extras-rust/.copier-answers.yml"
+  (lacks -q platforms "$out/extras-rust/.copier-answers.yml")
+  test ! -e "$out/extras-rust/.github/workflows/platforms.yml"
   grep -qx 'level: community' "$out/level-silver/.copier-answers.yml"
   grep -qx 'level: minimal' "$out/level-none/.copier-answers.yml"
   for f in GOVERNANCE.md docs/roadmap.md docs/assurance-case.md; do test -f "$out/level-silver/$f"; done
