@@ -231,7 +231,7 @@ recipe_has a/justfile check '    @just ts-check'
 # Whitespace control around the fmt recipe's last line must not glue the next comment onto it.
 for r in a h t; do
   test "$(grep -B1 -x '# The checks workflow skips the hooks in its SKIP list, which the stack workflows run' "$r/justfile" | head -1)" = ''
-  grep -qx '# Run every git hook over the whole repo, not just staged files.' "$r/justfile"
+  grep -qx '# Run every commit-stage git hook over the whole repo, not just staged files.' "$r/justfile"
 done
 
 # AGENTS.md names the check and test recipes, so each must be one the justfile has.

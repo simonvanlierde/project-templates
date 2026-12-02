@@ -44,6 +44,7 @@ test ! -e "$out/x/.github/workflows/cold-install.yml"
 test -f "$out/h/.github/workflows/cold-install.yml"
 test ! -e "$out/b/.github/workflows/cold-install.yml"
 test -f "$out/d/.github/workflows/cold-install.yml"
+grep -qx '  schedule:' "$out/d/.github/workflows/cold-install.yml"
 # A change to the interpreter pin can break the first setup. A lockfile change doesn't
 # trigger a pull request run; the weekly run covers dependency drift.
 grep -qxF '    paths: [README.md, .github/workflows/cold-install.yml, justfile, "just/**", "**/.python-version"]' "$out/d/.github/workflows/cold-install.yml"

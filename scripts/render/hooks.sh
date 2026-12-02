@@ -9,6 +9,8 @@ grep -qx 'default_stages: \[pre-commit\]' a/.pre-commit-config.yaml
 for hook in cargo-clippy golangci-lint; do
   grep -A6 -x "      - id: $hook" a/.pre-commit-config.yaml | grep -qx '        stages: \[pre-push\]'
 done
+# The web app's test runner compiles and runs the project, so it waits for the push too.
+grep -A6 -x '      - id: vitest' d/.pre-commit-config.yaml | grep -qx '        stages: \[pre-push\]'
 for r in a b c d; do
   grep -qx 'style = "conventional"' "$r/committed.toml"
   grep -qx '      - id: committed' "$r/.pre-commit-config.yaml"

@@ -419,6 +419,14 @@ for render in renders:
                     checked[uses] += 1
                 if check and check(step.get("with") or {}, str(step.get("if", ""))):
                     raise AssertionError(f"{render}/{wf.name}:{job_id}: {step['uses']} saves a cache on pull requests")
+# A restore with no save keyed on its primary key leaves the cache cold while every check passes.
+for wf in [w for r in renders for w in (r / ".github/workflows").glob("*.yml")] + [pathlib.Path(".github/workflows/ci.yml")]:
+    for job_id, job in yaml.safe_load(wf.read_text())["jobs"].items():
+        steps = job.get("steps", [])
+        keys = {(s.get("with") or {}).get("key") for s in steps if s.get("uses", "").startswith("actions/cache/save@")}
+        for s in steps:
+            if s.get("uses", "").startswith("actions/cache/restore@"):
+                assert f"${{{{ steps.{s['id']}.outputs.cache-primary-key }}}}" in keys, f"{wf}:{job_id}: {s['id']} restores a cache no step saves"
 # The steps the table matched, so a renamed action or a moved job can't empty the check.
 assert checked["docker/build-push-action"] >= 1, checked
 assert sum(checked.values()) >= 70, checked  # 75 when this was written
