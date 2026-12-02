@@ -7,11 +7,13 @@ Ideas and bugs are tracked as GitHub issues.
 [GOVERNANCE.md](https://github.com/simonvanlierde/project-templates/blob/main/GOVERNANCE.md)
 says who decides what goes here.
 
-Last reviewed: 2026-11-16
+Last reviewed: 2026-12-02
 
 ## Planned
 
-Nothing is queued right now.
+- Fix the first run from the README and the site chooser. Give readers one setup
+  sequence and test both published commands through `just check`.
+  Tracked in [#374](https://github.com/simonvanlierde/project-templates/issues/374).
 
 ## Not planned
 

@@ -126,7 +126,7 @@ module-root = ""
 {%- if python_kind == 'library' and 'mutation' in test_extras and (python_layout == 'flat' or python_dir == '.') %}
 
 # mutmut otherwise guesses lib/, src/ or the directory name, and fails on a flat package.
-# also_copy puts just/ in mutmut's copy, so tests/test_mutation_diff.py runs the script there.
+# also_copy puts just/ in mutmut's copy, so tests/test_mutation_patterns.py runs the script there.
 # A package below the repository root cannot reach it, and that test skips.
 [tool.mutmut]
 {%- if python_layout == 'flat' %}

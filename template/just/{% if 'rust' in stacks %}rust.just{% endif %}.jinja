@@ -46,6 +46,12 @@ rs-api:
 rs-mutation:
     cargo mutants{{ '' if rust_dir == '.' else ' --dir ' ~ rust_dir }}
 
+# The full run in N parts, as the weekly CI jobs run it; cargo mutants counts shards from 0.
+
+# Run shard K/N of rs-mutation, e.g. `just rs-mutation-shard 0/4`.
+rs-mutation-shard shard:
+    cargo mutants{{ '' if rust_dir == '.' else ' --dir ' ~ rust_dir }} --shard {% raw %}{{ quote(shard) }}{% endraw %}
+
 # The ref is origin/main unless you give one: fast enough to run on each change. Fails on
 # a missed mutant, as CI does.
 
