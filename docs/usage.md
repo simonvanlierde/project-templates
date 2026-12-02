@@ -35,8 +35,8 @@ A single-stack project asks at most 10 questions (11 for a web app). Answer `yes
 Identity answers have no defaults. Skip prompts with `--data` or `--data-file`:
 
 ```sh
-copier copy --data 'stacks=[python]' --data python_kind=research gh:simonvanlierde/project-templates .
-copier copy --data-file answers.yml gh:simonvanlierde/project-templates .
+copier copy --data 'stacks=[python]' --data python_kind=research gh:simonvanlierde/project-templates "$PWD"
+copier copy --data-file answers.yml gh:simonvanlierde/project-templates "$PWD"
 ```
 
 ### Advanced questions (`customise=yes`)

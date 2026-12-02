@@ -19,6 +19,7 @@ changes are marked **Breaking**.
 
 ### Fixed
 
+- Copier uses the current directory name when you render a new project with `copier copy … .`.
 - Scorecard and FAIR checks fail if GitHub cannot report the repository's visibility. A failed lookup no longer skips the checks. The generated workflows also use setup-uv 10.4.0 and uv 0.13.9.
 
 ## [0.18.0] - 2026-12-02

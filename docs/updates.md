@@ -152,7 +152,7 @@ you to review `git diff` and restore your own files.
 1. On a clean branch, render the template:
 
    ```sh
-   copier copy --vcs-ref=<tag> --overwrite gh:simonvanlierde/project-templates .
+   copier copy --vcs-ref=<tag> --overwrite gh:simonvanlierde/project-templates "$PWD"
    ```
 
    Enable `customise`, set `module_name`, and pick `python_layout=flat` if code lives at the
@@ -174,7 +174,7 @@ you to review `git diff` and restore your own files.
 1. On a clean branch, render over the repo:
 
    ```sh
-   copier copy --vcs-ref=<tag> --overwrite gh:simonvanlierde/project-templates .
+   copier copy --vcs-ref=<tag> --overwrite gh:simonvanlierde/project-templates "$PWD"
    ```
 
    Choose `ts_kind=web-app`, your framework, and your `user_data` setting.
@@ -203,7 +203,7 @@ you to review `git diff` and restore your own files.
 1. On a clean branch, render over the repo:
 
    ```sh
-   copier copy --vcs-ref=<tag> --overwrite --data 'stacks=[docker]' gh:simonvanlierde/project-templates .
+   copier copy --vcs-ref=<tag> --overwrite --data 'stacks=[docker]' gh:simonvanlierde/project-templates "$PWD"
    ```
 
 2. The render keeps your existing `compose.yaml` and `.env.example`, and replaces the

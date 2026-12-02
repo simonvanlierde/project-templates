@@ -65,15 +65,14 @@ Choose what you want to make to get a Copier command. Copier asks for the other 
 <pre><code>mkdir my-project
 cd my-project
 git init</code></pre>
-<p>Run this command inside that directory, in bash or zsh. In PowerShell, join it into one line first:</p>
+<p>Run this command inside that directory, in bash or zsh. In PowerShell, remove the backslashes and put the command on one line:</p>
 <pre class="chooser-command"><code data-chooser-command></code></pre>
 <button type="button" data-chooser-copy>Copy Copier command</button>
 <p data-chooser-status role="status"></p>
 <p>The command uses the latest released template. Copier asks for the remaining details, including the project owner and author. A web app also asks what user data it keeps. Choose advanced settings in Copier if you need different defaults.</p>
 <h3>Run the first checks</h3>
-<p>Complete Set up in the generated DEVELOPMENT.md. Then run these commands in order:</p>
-<ol data-chooser-checks></ol>
-<p>To deploy a web app, follow the Cloudflare setup in the Maintainer tasks in the generated DEVELOPMENT.md.</p>
+<p>Follow Set up in the generated DEVELOPMENT.md to install dependencies, extra tools, and git hooks, then run <code>just check</code>.</p>
+<p>To deploy a web app, follow the Cloudflare setup under Maintainer tasks in the generated DEVELOPMENT.md.</p>
 </section>
 </div>
 

@@ -26,11 +26,11 @@ async function check(ref, profile, index) {
   const label = `${ref}: ${profile.id}`;
   const dir = join(temporary, String(index));
   mkdirSync(dir);
-  const destination = join(dir, "out");
+  const destination = join(dir, "chooser-example");
+  mkdirSync(destination);
   const data = join(dir, "answers.json");
   writeFileSync(data, JSON.stringify({
     ...profile.answers,
-    project_name: "chooser-example",
     github_user: "example-org",
     author_name: "Example Author",
     author_email: "author@example.org",
@@ -41,17 +41,18 @@ async function check(ref, profile, index) {
   const args = [
     "--exclude-newer", "1 week", `copier@${version}`, "copy",
     "--defaults", "--quiet", "--vcs-ref", ref,
-    "--data-file", data, repo, destination,
+    "--data-file", data, repo, ref === "HEAD" ? "." : destination,
   ];
   try {
     await run("uvx", args, {
-      cwd: repo,
+      cwd: destination,
       env: { ...process.env, COPIER_SETTINGS_PATH: join(temporary, "settings.yml") },
     });
   } catch (error) {
     throw new Error(`${label} failed\nuvx ${args.map((arg) => JSON.stringify(arg)).join(" ")}\n${error.code === undefined || typeof error.code === "string" ? error.message : ""}\n${error.stdout ?? ""}${error.stderr ?? ""}`);
   }
   const answers = readFileSync(join(destination, ".copier-answers.yml"), "utf8");
+  assert.ok(answers.includes("\nproject_name: chooser-example\n"), `${label} did not use the destination name`);
   for (const [key, value] of Object.entries(profile.answers)) {
     // These profile values are plain scalars or lists of stack names.
     const expected = Array.isArray(value)
