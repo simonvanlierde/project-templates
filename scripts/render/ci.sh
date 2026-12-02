@@ -122,6 +122,35 @@ grep -q 'scorecard.dev/viewer/?uri=github.com/' a/README.md
 # Both skip while the repo is still private, where they can't read it and would fail.
 grep -qx "    if: needs.visibility.outputs.private == 'false'" a/.github/workflows/scorecard.yml
 test "$(grep -c "if: steps.repo.outputs.private == 'false'" a/.github/workflows/fair.yml)" -eq 2
+# Run both rendered visibility probes with a failed API call and with either valid result.
+uv run --no-project --with pyyaml python - <<'PYTEST'
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+import yaml
+
+with TemporaryDirectory() as tmp:
+    out = Path(tmp, "output")
+    for name in ("fair", "scorecard"):
+        workflow = yaml.safe_load(Path(f"a/.github/workflows/{name}.yml").read_text())
+        (probe,) = (
+            step["run"]
+            for job in workflow["jobs"].values()
+            for step in job.get("steps", [])
+            if step.get("id") == "repo"
+        )
+        env = {"PATH": os.defpath, "REPO": "example-org/render-me", "GITHUB_OUTPUT": str(out)}
+        for fake, status, expected in (
+            ("return 7", 7, ""),
+            ("echo false", 0, "private=false\n"),
+            ("echo true", 0, "private=true\n"),
+        ):
+            out.write_text("")
+            run = subprocess.run(["bash", "-e", "-c", f"gh() {{ {fake}; }}\n{probe}"], env=env)
+            assert run.returncode == status and out.read_text() == expected, (name, fake)
+PYTEST
 test ! -e b/.github/workflows/scorecard.yml
 (lacks -q -i scorecard b/README.md)
 # A badge render's README says how to get the software and leaves a TODO for what it does
