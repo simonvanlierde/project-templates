@@ -1,0 +1,24 @@
+nav:
+  - Get started:
+      - Overview: index.md
+      - Help me choose: choose.md
+      - Use the template: usage.md
+  - Guides:
+      - Set up the repo: setup.md
+      - Hosting: hosting.md
+      - Updates: updates.md
+      - Repo levels: levels.md
+      - CML golden path: cml-golden-path.md
+  - Reference:
+      - Python project kinds: python-kinds.md
+      - Tools: tooling.md
+      - CI checks: ci-baseline.md
+      - Architecture and security: design.md
+      - Web legal pages: web-legal.md
+  - Project:
+      - Roadmap: roadmap.md
+      - Decisions: decisions
+      - Changelog and upgrade steps (GitHub): https://github.com/simonvanlierde/project-templates/blob/main/CHANGELOG.md
+      - Contributing (GitHub): https://github.com/simonvanlierde/project-templates/blob/main/CONTRIBUTING.md
+      - Security (GitHub): https://github.com/simonvanlierde/project-templates/blob/main/SECURITY.md
+      - Governance (GitHub): https://github.com/simonvanlierde/project-templates/blob/main/GOVERNANCE.md

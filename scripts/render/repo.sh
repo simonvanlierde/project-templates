@@ -443,13 +443,16 @@ grep -qx "release = \"$newest\"" "$repo/zensical.toml" || {
   echo "zensical.toml: set release = \"$newest\", the newest CHANGELOG release" >&2
   exit 1
 }
-# The docs site's nav lists every decision record.
-for record in "$repo"/docs/decisions/[0-9]*.md; do
-  grep -qF "\"decisions/${record##*/}\"" "$repo/zensical.toml" || {
-    echo "zensical.toml: add decisions/${record##*/} to the nav" >&2
-    exit 1
-  }
-done
+# A new decision appears in the built sidebar without a nav edit.
+nav_test=$out/decision-nav
+mkdir -p "$nav_test"
+cp -R "$repo"/{docs,docs-overrides,zensical.toml,copier.yml,justfile} "$nav_test/"
+printf '# Navigation test decision\n' >"$nav_test/docs/decisions/9999-nav-test.md"
+(cd "$nav_test" && just docs)
+grep -qF 'href="./decisions/9999-nav-test/"' "$nav_test/_docs/index.html" || {
+  echo "The docs sidebar did not pick up a new decision record" >&2
+  exit 1
+}
 # Its jq filter, run on a commits API fixture, lists the unsigned commit and the sign-off
 # without an email, and skips the merge. Trailing whitespace and CRLF still count as signed.
 dco_filter=$(uv run --no-project --with pyyaml python -c '
