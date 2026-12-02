@@ -10,6 +10,8 @@ export default defineConfig({
   testDir: "tests/e2e",
   forbidOnly: ci,
   retries: ci ? 2 : 0,
+  // The hosted runner has 4 vCPUs; the default uses half of them.
+  workers: ci ? 4 : undefined,
   reporter: ci ? [["github"], ["html", { open: "never" }]] : [["list"], ["html", { open: "never" }]],
   use: { baseURL: url, trace: "on-first-retry" },
   projects: [
