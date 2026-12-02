@@ -33,7 +33,7 @@ Create an empty repo and run Copier:
 
 ```sh
 mkdir myproject && cd myproject && git init
-copier copy gh:simonvanlierde/project-templates .
+copier copy gh:simonvanlierde/project-templates "$PWD"
 ```
 
 Copier [asks what to generate](https://simonvanlierde.com/project-templates/usage/#the-questions).
@@ -42,10 +42,10 @@ To skip the interactive picks, get a pre-filled command from
 
 After Copier finishes:
 
-1. Run the setup commands Copier prints (and follow the generated README for extra tools).
-2. Run `just check` to verify the scaffold.
-3. Commit the files and lockfiles. CI needs lockfiles to install dependencies.
-4. Push to GitHub, then run `just repo-settings` to protect `main`
+1. Use the generated README to install any extra tools and set up Git hooks.
+   Follow the setup commands Copier prints, through `just check`.
+2. Commit the files and lockfiles. CI needs lockfiles to install dependencies.
+3. Push to GitHub, then run `just repo-settings` to protect `main`
    ([what it sets](https://simonvanlierde.com/project-templates/setup/#protecting-main)).
 
 ### Updating
