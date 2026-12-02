@@ -18,8 +18,8 @@ Notes for coding agents working on this Copier template. `just` lists the comman
 - A render from an untagged commit records your local path as `_src_path`. Render a
   real project from a pushed tag.
 - Every change that projects should receive goes in `CHANGELOG.md` under `[Unreleased]`,
-  and breaking ones are marked **Breaking**. `CONTRIBUTING.md` has the release steps.
-- Commits are Conventional Commits and carry a DCO sign-off (`git commit -s`). The
+  and breaking ones are marked **Breaking**. `DEVELOPMENT.md` has the setup, checks and release steps.
+- Commits are Conventional Commits and have a DCO sign-off (`git commit -s`). The
   commit-msg hooks refuse the rest. Main is protected: open a pull request.
 - Read `docs/decisions/README.md` before you change the template's structure. A choice
   that is costly to reverse gets a record there.

@@ -115,7 +115,7 @@ _message_before_copy: |
   and email can come from Copier's settings file instead: see "Your details" in
   https://github.com/simonvanlierde/project-templates#your-details
 _message_after_copy: |
-  Next, in the new project:
+  Next, in the new project (see DEVELOPMENT.md ## Set up for once-per-machine tools and git hooks):
   {%- for stack in stacks if stack != 'docker' %}
     just {{ {'python': 'py', 'ts': 'ts', 'rust': 'rs', 'go': 'go'}[stack] }}-sync
   {%- endfor %}
@@ -1089,7 +1089,7 @@ mkdocstrings_python_version:
   when: false
   default: 2.0.10
 
-# Computed, never asked: the golangci-lint release that the README and go.yml pin,
+# Computed, never asked: the golangci-lint release that DEVELOPMENT.md and go.yml pin,
 # kept in one place. `just go-check` runs whichever golangci-lint is on PATH. Renovate bumps it from its `# renovate:` line.
 # renovate: datasource=github-releases depName=golangci/golangci-lint
 golangci_lint_version:
@@ -1097,7 +1097,7 @@ golangci_lint_version:
   when: false
   default: v2.15.0
 
-# Computed, never asked: the prek the README installs. Keep it equal to PREK_VERSION in
+# Computed, never asked: the prek that DEVELOPMENT.md installs. Keep it equal to PREK_VERSION in
 # checks.yml and advisories.yml and to package.json's @j178/prek (scripts/check-render.sh asserts that). Renovate bumps it from its `# renovate:` line.
 # renovate: datasource=github-releases depName=j178/prek
 prek_version:

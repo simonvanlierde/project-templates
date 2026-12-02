@@ -16,6 +16,6 @@ local checks, CI and a weekly template update PR.
 
 - **Updating?** [Review a template update](updates.md#keeping-your-project-up-to-date) or
   [adopt the template in an existing repo](updates.md#adopting-the-template-in-an-existing-repo).
-- **Working at CML?** Follow the [CML setup guide](cml-golden-path.md) from render to monitoring.
 - **Setting up GitHub?** See [branch protection and publishing](setup.md),
   [hosting](hosting.md) or [repo levels and the OpenSSF badge](levels.md).
+- **Working at Leiden University's CML?** Follow the [CML setup guide](cml-golden-path.md) from render to monitoring.

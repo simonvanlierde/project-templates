@@ -51,9 +51,13 @@ cold "$out/usage-cl" >"$out/cl-usage.sh"
 # shellcheck disable=SC2016 # literal $src
 grep -qxF 'cargo add --path "$src/crates/lib"' "$out/cl-usage.sh"
 grep -q '^cargo init --lib' "$out/cl-usage.sh"
-# The README a new render ships has no sh block under Usage: the job prints a notice and passes.
-cold m >"$out/m-notice.log"
-grep -qF '::notice::README.md has no sh block under ## Usage' "$out/m-notice.log"
+# A standard published render's README ships a starter sh install fence under ## Usage, so
+# cold-install runs it out of the box; a minimal render has no ## Usage and prints a notice.
+cold m >"$out/m-default.sh"
+# shellcheck disable=SC2016 # literal $tgz
+grep -qxF 'pnpm add "$tgz"' "$out/m-default.sh"
+cold c >"$out/c-notice.log"
+grep -qF '::notice::README.md has no sh block under ## Usage' "$out/c-notice.log"
 # Only a project that publishes gets the workflow, with its default extras or an explicit cold_install:
 # the web app and pipeline d, the Python app w and the unpublished a render none.
 for r in d a w; do test ! -e "$r/.github/workflows/cold-install.yml"; done

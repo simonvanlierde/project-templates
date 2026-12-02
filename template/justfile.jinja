@@ -384,7 +384,7 @@ repo-settings:
 {%- endif %}
 {%- if web_app %}
     # On a pull request, this label lets ts.yml's bundle check accept growth over its limit.
-    gh label create bundle-growth --force --color fbca04 --description "Grows the bundle on purpose" >/dev/null 2>"$err" || fail
+    gh label create bundle-growth --force --color fbca04 --description "Intentional bundle size increase" >/dev/null 2>"$err" || fail
     echo "Created label 'bundle-growth'."
 {%- endif %}
 {%- if web_app or site_on_workers or dependency_bot == 'dependabot' %}

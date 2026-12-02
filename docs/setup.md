@@ -46,8 +46,9 @@ change. It requires admin permissions and applies `.github/rulesets/main.json` v
 - In public repos, requires one approving review after the latest push. Required checks
   live in `.github/rulesets/main-checks.json`: the same three checks, `DCO sign-off`, each
   root-level stack check (`ts: lint, types, tests`, etc.), `compose` in a Compose-only
-  repo, and `site: build` when the project has a site. Nested stack workflows run only when
-  their folder changes, so they are not required.
+  repo, `site: build` when the project has a site, and `docs: build` when `docs_site` is
+  enabled. Nested stack workflows run only when their folder changes, so they are not
+  required.
 - With `dependency_bot=renovate`, lets the Renovate app bypass review for minor and patch
   updates once required checks pass.
 - Applies `.github/rulesets/tags.json` so only admins can push `v*` tags.
@@ -61,8 +62,10 @@ change. It requires admin permissions and applies `.github/rulesets/main.json` v
 
 One setting stays manual: requiring every GitHub Action to pin a full commit SHA. The
 template's workflows already pin SHAs, but this setting also blocks unpinned actions added
-later. Check your current `allowed_actions` first (`gh api repos/OWNER/REPO/actions/permissions`),
-because this call sets `allowed_actions=all`:
+later.
+
+Check your current `allowed_actions` first (`gh api repos/OWNER/REPO/actions/permissions`),
+because the call below sets `allowed_actions=all`:
 
 ```sh
 gh api -X PUT repos/OWNER/REPO/actions/permissions -F enabled=true -f allowed_actions=all -F sha_pinning_required=true
@@ -175,8 +178,8 @@ dependencies ([decision 0013](decisions/0013-native-package-manager-sboms.md)).
 Every tag-triggered release workflow (`release.yml`, `python-release.yml`,
 `rust-release.yml`, `ts-release.yml`, and `docker.yml`) runs `.github/scripts/verify-tag.sh`
 first. It accepts only an annotated tag with an SSH signature from a key in
-`.github/allowed_signers` on the default branch. Reading from the default branch stops a tag
-from bringing its own key. GitHub's "Verified" badge is not enough because it accepts any
+`.github/allowed_signers` on the default branch. Reading `.github/allowed_signers` from
+`main` stops an attacker from adding their own key on the tagged commit. GitHub's "Verified" badge is not enough because it accepts any
 GitHub user's key. `tag-release.sh` runs the same check before pushing.
 
 `.github/allowed_signers` renders with no keys, so the first release fails until you add

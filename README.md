@@ -25,9 +25,10 @@ registry releases without stored tokens.
 ## Quick start
 
 Install [Copier](https://copier.readthedocs.io/en/stable/#installation) 9.19+,
-[just](https://just.systems), and the toolchain for your stack (`uv` for Python, `pnpm`
-for TypeScript, `cargo` for Rust, or `go` for Go). If you have [uv](https://docs.astral.sh/uv/)
-but not Copier, use `uvx copier` instead of `copier`.
+[just](https://just.systems), [GitHub CLI (`gh`)](https://cli.github.com/) (for `just repo-settings`),
+and the toolchain for your stack (`uv` for Python, `pnpm` for TypeScript, `cargo` for Rust,
+or `go` for Go). Non-TypeScript stacks also use [uv](https://docs.astral.sh/uv/) to install
+git hooks (`prek`). If you have `uv` but not Copier, use `uvx copier` instead of `copier`.
 
 Create an empty repo and run Copier:
 
@@ -42,7 +43,7 @@ To skip the interactive picks, get a pre-filled command from
 
 After Copier finishes:
 
-1. Run the setup commands Copier prints (and follow the generated DEVELOPMENT.md for extra tools).
+1. Follow `## Set up` in the generated `DEVELOPMENT.md` (installs dependencies, git hooks, and any stack tools).
 2. Run `just check` to verify the scaffold.
 3. Commit the files and lockfiles. CI needs lockfiles to install dependencies.
 4. Push to GitHub, then run `just repo-settings` to protect `main`
@@ -59,7 +60,7 @@ Check [CHANGELOG.md](CHANGELOG.md) for what changed and any breaking upgrade ste
 
 Copier asks for your GitHub username, name and email. Licensed libraries and Python
 research or data-pipeline projects also ask for your ORCID iD. These fields have no
-defaults, so nobody publishes the template author's details by accident.
+defaults, so nobody publishes the wrong details by accident.
 
 Save them once in Copier's [settings file](https://copier.readthedocs.io/en/stable/settings/)
 so you don't retype them:
@@ -85,7 +86,8 @@ lists the steps needed to earn a badge.
 
 ## About this project
 
-- [CONTRIBUTING.md](CONTRIBUTING.md): test and submit template changes.
+- [CONTRIBUTING.md](CONTRIBUTING.md): report bugs, submit pull requests, and sign off commits.
+- [DEVELOPMENT.md](DEVELOPMENT.md): set up the repo, run checks, and cut releases.
 - [Architecture and security](https://simonvanlierde.com/project-templates/design/): actors, publishing workflows, and security assurance case.
 - [Architecture decisions](https://simonvanlierde.com/project-templates/decisions/): the choices behind the template's shape.
 - [SECURITY.md](SECURITY.md): report a vulnerability and verify a release.

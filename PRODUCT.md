@@ -23,7 +23,7 @@ the template's options.
 ## Operating Context
 
 Readers use the site alongside Copier, their language toolchain and the generated
-project's README. The repository README owns the quick-start commands; the site
+project's README and DEVELOPMENT.md. The repository README owns the quick-start commands; the site
 links to them on GitHub. The usage guide owns the questions and settings; the setup, hosting, updates and levels
 pages own those jobs.
 

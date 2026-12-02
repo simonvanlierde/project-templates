@@ -80,7 +80,7 @@ The page's CSP omits `connect-src`, so the browser blocks network requests and t
 line ("input never leaves the page") stays enforced. If you call an API (such as a `worker`
 route), add its origin to `connect-src` and update the privacy line.
 
-Accessibility built in: skip link, labeled controls, visible focus ring, 44 px minimum
+The starter page includes a skip link, labeled controls, visible focus ring, 44 px minimum
 targets, live-region announcements, dark mode, reduced motion, and forced-colors support.
 
 ## Hosting on a Worker
@@ -220,18 +220,18 @@ with a notice.
 
 ### Cloudflare setup
 
-1. Run `just repo-settings`. For a web app or Worker site, it creates the `preview` and
-   `production` GitHub environments (`production` limited to `main`). For a Pages site, it
-   creates `preview` and sets GitHub Pages to deploy from Actions.
-2. Create a custom Cloudflare API token with **Account > Workers Scripts: Edit**. Add it as
-   `CLOUDFLARE_API_TOKEN` and your account ID as `CLOUDFLARE_ACCOUNT_ID` in each environment.
-
 > **Warning**
 >
 > The `preview` job runs PR code with `preview`'s Cloudflare token. If `preview` and
 > `production` share an account-wide token, anyone who can push a branch can deploy over
 > production. Use a token from a second Cloudflare account for `preview`
 > ([details](design.md#security-assessment)).
+
+1. Run `just repo-settings`. For a web app or Worker site, it creates the `preview` and
+   `production` GitHub environments (`production` limited to `main`). For a Pages site, it
+   creates `preview` and sets GitHub Pages to deploy from Actions.
+2. Create a custom Cloudflare API token with **Account > Workers Scripts: Edit**. Add it as
+   `CLOUDFLARE_API_TOKEN` and your account ID as `CLOUDFLARE_ACCOUNT_ID` in each environment.
 
 The first deploy creates each Worker automatically; the account only needs a `workers.dev`
 subdomain. Web apps pin `wrangler` as an exact `devDependency`

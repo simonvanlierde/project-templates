@@ -84,7 +84,7 @@ Out of scope: maintainer account compromise, deliberate weakening of workflows b
 
 - **Least privilege:** Workflows default to `contents: read` or `permissions: {}`. Jobs request write permissions only where required.
 - **Separation of privilege:** Build and publish steps run in separate jobs. The update workflow isolates Copier rendering from the git push job.
-- **Fail-safe defaults:** `publish_to_*` default to off, and `extras` starts empty except for `cold_install`, which a public licensed project above `minimal` gets. `user_data` has no default, preventing unintentional data collection claims.
+- **Fail-safe defaults:** `publish_to_*` default to off. `extras` starts empty except for `cold_install` on public licensed projects above `minimal` (rendering `cold-install.yml` only when a `publish_to_*` option is enabled), plus `platforms` for CLIs and libraries. `user_data` has no default, preventing unintentional data collection claims.
 - **Complete mediation:** Changes to `main` require PRs and passing checks via branch rulesets (`main.json`, plus `main-checks.json` in a public repo).
 - **Economy of mechanism:** Renders run no executable tasks. Updates apply plain `git apply` patches without executing hooks.
 - **Open design:** Templates, workflows, and assurance cases are public and auditable.

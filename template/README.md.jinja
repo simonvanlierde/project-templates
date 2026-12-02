@@ -15,7 +15,8 @@
 {% endif %}{% if public and citable %}[![Software Heritage](https://archive.softwareheritage.org/badge/origin/https://github.com/{{ github_user }}/{{ slug }}/)](https://archive.softwareheritage.org/browse/origin/?origin_url=https://github.com/{{ github_user }}/{{ slug }})
 {% endif %}{% if license != 'none' %}[![license](https://img.shields.io/badge/license-{{ license | replace('-', '--') }}-blue.svg)]({{ blob }}LICENSE)
 {% endif %}
-Status: experimental. It may change in ways that break your code, without notice.
+{% set is_library = ('python' in stacks and python_kind == 'library') or ('ts' in stacks and ts_kind == 'library') or ('rust' in stacks and rust_kind == 'library') or ('go' in stacks and go_kind == 'library') -%}
+Status: experimental. It may change{{ ' in ways that break your code,' if is_library else '' }} without notice.
 {% if project_description %}
 {{ project_description }}
 {% endif %}{% if public and license != 'none' and level | default('minimal') != 'minimal' %}
@@ -24,17 +25,25 @@ Status: experimental. It may change in ways that break your code, without notice
 <!-- TODO: {% if not project_description %}say what this software does and the problem it solves, then {% endif %}show its basic use, with the install and the first command in ```sh fences. The OpenSSF Best Practices badge asks for {{ 'both' if not project_description else 'it' }}.{% if cold_install %} cold-install.yml runs those fences.{% endif %} -->
 
 Get it from the [releases](https://github.com/{{ github_user }}/{{ slug }}/releases){% if publish_to_pypi %}, from [PyPI](https://pypi.org/project/{{ slug }}/) (`uv add {{ slug }}`){% endif %}{% if publish_to_npm %}, from [npm](https://www.npmjs.com/package/{{ slug }}) (`pnpm add {{ slug }}`){% endif %}{% if publish_to_crates %}, from [crates.io](https://crates.io/crates/{{ crate_name }}) (`cargo {{ 'binstall' if rust_kind == 'binary' else 'add' }} {{ crate_name }}`){% endif %}, or clone the repository.
-{% endif %}{% set pages = 'https://' ~ github_user | lower ~ '.github.io/' ~ slug ~ '/' -%}
+{% if publish_to_pypi or publish_to_npm or publish_to_crates %}
+```sh
+{% if publish_to_pypi %}uv add {{ slug }}
+{% endif %}{% if publish_to_npm %}pnpm add {{ slug }}
+{% endif %}{% if publish_to_crates %}cargo {{ 'binstall' if rust_kind == 'binary' else 'add' }} {{ crate_name }}
+{% endif %}```
+{% endif %}{% endif %}{% set pages = 'https://' ~ github_user | lower ~ '.github.io/' ~ slug ~ '/' -%}
 {% set site_at = site_url if site_on_workers and site_domain else pages if site != 'none' and not site_on_workers else '' -%}
 {% set links = [
   'Use the app at ' ~ site_url ~ '.' if web_app,
   'The project site is' ~ (' at ' ~ site_at if site_at else ' built from [`site/`](' ~ tree ~ 'site)') ~ '.' if site != 'none',
   'The [documentation](' ~ tree ~ 'docs) is at ' ~ pages ~ '.' if docs_site,
   '[`docs/interface.md`](' ~ blob ~ 'docs/interface.md) lists the URL parameters and data files that scripts and agents can rely on.' if web_app or site != 'none',
-] | select | join(' ') -%}
-{% if links %}
-{{ links }}
-{% endif %}{% if 'python' in stacks and python_kind == 'data-pipeline' %}
+] | select | list -%}
+{% if links | length == 1 %}
+{{ links[0] }}
+{% elif links | length > 1 %}
+{% for item in links %}- {{ item }}
+{% endfor %}{% endif %}{% if 'python' in stacks and python_kind == 'data-pipeline' %}
 The pipeline writes one table per source to `{{ python_prefix }}data/processed/`. [ATTRIBUTION.md]({{ blob }}ATTRIBUTION.md) lists what this repository reuses, and on what terms.
 {% endif %}
 ## Contributing

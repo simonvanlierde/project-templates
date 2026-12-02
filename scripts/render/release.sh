@@ -10,11 +10,13 @@ test ! -e a/.github/workflows/ts-release.yml
 # The release body is the CHANGELOG section of the tag. The last version before the
 # link references is the edge case: its section must not swallow them.
 test -f a/.github/workflows/release.yml
-# Release steps are for the maintainer: the README has none, and the public CONTRIBUTING
-# points to the template docs for them.
+# Release steps are for the maintainer: the README and CONTRIBUTING have none, and
+# DEVELOPMENT.md points to the template docs for them.
 for r in a c m; do (lacks -q 'Releasing' "$r/README.md"); done
 # shellcheck disable=SC2016 # literal backticks in the rendered text
-grep -q '`just release X.Y.Z`' c/.github/CONTRIBUTING.md
+grep -q '`just release X.Y.Z`' c/DEVELOPMENT.md
+# shellcheck disable=SC2016 # literal backticks in the rendered text
+(lacks -q '`just release X.Y.Z`' c/.github/CONTRIBUTING.md)
 # PyPI and npm render the README as the package page, so its links must not be relative.
 # A link may start with http, # or {; anything else is a repo path that is dead there.
 for f in c/README.md c/api/README.md k/README.md m/README.md t/README.md; do

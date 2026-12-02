@@ -9,18 +9,23 @@ before merging an update PR. To bring an existing repo onto the template, start 
 `copier update` runs a three-way merge against the latest template release.
 
 **Files updates never overwrite:** `README.md`, `CHANGELOG.md`, `_typos.toml`,
-`docs/assets/docs-tokens.css`, Starlight's `docs-site/astro.config.mjs` and
-`docs-site/public/favicon.svg`, `CITATION.cff`, `codemeta.json`, community-level governance
-docs, web app starter code, `<package>.api.md`, and `go.mod`.
+`.github/allowed_signers`, `zensical.toml`, `docs/index.md`, `docs/reference.md`,
+`docs/assets/docs-tokens.css`, `docs/decisions/*`, Starlight's `docs-site/astro.config.mjs`
+and `docs-site/public/favicon.svg`, `CITATION.cff`, `codemeta.json`, community-level
+governance docs, web app starter code, `<package>.api.md`, and `go.mod`. `DEVELOPMENT.md`
+is template-managed and three-way merged on update.
 
 - **Deleted samples stay deleted:** updates skip sample code and pages (`__init__.py`,
   `tests/test_add.py`, web app components, site pages, Worker scripts). Turning on a feature
   later with `copier update --data` also omits its samples; run `copier copy` into a scratch
   folder to see them. Deleting a project-owned file (`README.md`, `tests/test_benchmarks.py`,
   `docs/og-card.html`) causes the next update to recreate it.
-- **Known Copier 9.19.1 limit:** once you delete any rendered file, Copier reads the skip
-  list before loading answers. A Compose-only repo's `compose.yaml` and `.env.example`, or
-  owned files under `ts_dir` / `go_dir`, can then conflict with the template. Keep your side.
+- **Rust binary `Cargo.toml`:** `copier update` can re-add `serde_json` and `jsonschema`
+  from the starter template even when you replaced `src/main.rs`. Remove them if your binary
+  does not use them.
+- **Known Copier 9.19.1 limit:** if you delete any rendered file, a later update may report
+  conflicts on `compose.yaml`, `.env.example`, or owned files under `ts_dir` / `go_dir`
+  (Copier reads the skip list before loading answers). Keep your side.
 - **Moving a package directory:** run `copier update` with the new path, then delete the old
   directory yourself.
 - **Older projects:** repos from before v0.12.0 move `docs/adr/` to `docs/decisions/`. Docs
@@ -89,9 +94,6 @@ Without [the update App](#the-update-app), `copier-update.yml` uses `GITHUB_TOKE
   and approve pull requests**, then select **Approve workflows to run** on the PR to start
   checks.
 
-The publish job runs `.github/scripts/publish-copier-update.sh` from its original checkout.
-Call that script directly in tests instead of extracting shell code from the workflow YAML.
-
 #### The update App
 
 Your own GitHub App gives `copier-update.yml` a short-lived token (1 hour, scoped to the
@@ -103,9 +105,9 @@ checks automatically. One App serves all your repos.
 > Enable the App only for templates whose maintainers and releases you trust. Its update PRs
 > can modify workflows and run them with access to repository secrets before merge.
 
-1. Create an App at <https://github.com/settings/apps/new>. Give it a name and any homepage
-   URL, untick **Webhook > Active**, and set repository permissions **Contents**, **Pull
-   requests**, and **Workflows** to **Read and write**. Restrict installation to your
+1. Create an App at <https://github.com/settings/apps/new> with a name and any homepage
+   URL. Untick **Webhook > Active**, set repository permissions **Contents**, **Pull
+   requests**, and **Workflows** to **Read and write**, and restrict installation to your
    account.
 2. Note the **Client ID** and generate a private key (downloads a `.pem` file).
 3. Install the App on each repo that uses the template (**Only select repositories**).
