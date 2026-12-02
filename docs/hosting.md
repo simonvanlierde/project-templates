@@ -97,7 +97,8 @@ Both jobs use the `production` GitHub environment (limited to `main` by `just re
 and skip with a notice if `CLOUDFLARE_API_TOKEN` or `CLOUDFLARE_ACCOUNT_ID` is missing.
 Static-asset requests are free and unlimited on the Workers Free plan.
 
-> [!NOTE]
+> **Note**
+>
 > If preview and production share one Cloudflare token, a preview job can deploy over
 > production. See [Cloudflare setup](#cloudflare-setup).
 
@@ -180,10 +181,13 @@ deploy overwrites it). Expect a short gap while moving a custom domain.
 1. Remove any `public/_redirects` rule with status `200!` (Workers rejects it with error
    `100324`). Merge the `copier update`, run `just repo-settings`, and add both Cloudflare
    secrets to the `production` environment.
-2. Push to `main` and check the app at its `workers.dev` URL.
-3. Remove the custom domain from the Pages project. The next production deploy attaches it to
-   the Worker if `site_url` is set.
-4. Delete the old Pages project.
+2. Deploy from `main` and check the app at its `workers.dev` URL. Use that URL as
+   `site_url` for the first deploy if a custom domain is still attached to Pages.
+3. If you have a custom domain, prepare a change that sets `site_url` to that domain.
+   Remove the domain from Pages, then merge the change to `main` to deploy and attach it
+   to the Worker.
+4. Verify the app at its public URL. Delete the old Pages project only after the Worker
+   serves the app there.
 
 Without a custom domain, update `site_url` to the new address:
 `copier update --data site_url=https://<slug>.<subdomain>.workers.dev`.
@@ -222,7 +226,8 @@ with a notice.
 2. Create a custom Cloudflare API token with **Account > Workers Scripts: Edit**. Add it as
    `CLOUDFLARE_API_TOKEN` and your account ID as `CLOUDFLARE_ACCOUNT_ID` in each environment.
 
-> [!WARNING]
+> **Warning**
+>
 > The `preview` job runs PR code with `preview`'s Cloudflare token. If `preview` and
 > `production` share an account-wide token, anyone who can push a branch can deploy over
 > production. Use a token from a second Cloudflare account for `preview`

@@ -87,7 +87,8 @@ The `web-app` kind of the TypeScript stack, or a `site`.
 | Tag-based release publishing | Release workflows | Restricts publishing to version tags (`vX.Y.Z`) signed with a key in `.github/allowed_signers` on the default branch; disables manual workflow dispatch |
 Rendered workflows default to `contents: read` or `{}`. Docker containers execute as non-root users ([Docker images](tooling.md#docker-images)).
 
-> [!NOTE]
+> **Note**
+>
 > GitHub disables scheduled workflows in a public repository after 60 days without activity. Push a commit or re-enable them in the Actions tab.
 
 CI skips hooks that require the local runtime environment (`ruff`, `ty`, `biome`, `tsc`, `cargo fmt`, `golangci-lint fmt`), as stack workflows run them directly. The slow hooks (`cargo clippy`, `golangci-lint run`, `vitest`) run before a push, not on commit, so the commit-stage run in CI never reaches them; the stack workflows run them too. It also skips `betterleaks`, which operates only on staged files.

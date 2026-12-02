@@ -16,7 +16,7 @@ to commit SHAs, and weekly template update PRs.
 [quick start](#quick-start). Already using the template? See [what changed](CHANGELOG.md)
 and [how to update](https://simonvanlierde.com/project-templates/updates/#keeping-your-project-up-to-date).
 
-Research and data-pipeline repos start with `CITATION.cff` and a
+Licensed research and data-pipeline repos start with `CITATION.cff`. Public repos also get a
 [first-release checklist](https://simonvanlierde.com/project-templates/setup/#first-release)
 for Zenodo and Software Heritage.
 [Publishing](https://simonvanlierde.com/project-templates/setup/#publishing) covers optional

@@ -337,11 +337,17 @@ Enable `docs_site` in `extras` to build `docs/` into a search-indexed GitHub Pag
 `https://<user>.github.io/<repo>/` directly from the same Markdown files.
 
 `docs_engine` picks the builder ([decision 0012](decisions/0012-docs-engine-per-toolchain.md))
-and is inferred from your stacks (override with `--data docs_engine=zensical` or `starlight`):
+and isn't asked interactively. New projects use these defaults:
 
 - **Zensical** (default for Python repos, or repos with neither TS nor Rust): runs via `uv`.
 - **Starlight** (default for TS or Rust repos without Python): runs via `pnpm` and Node
   ([Starlight docs engine](#starlight-docs-engine)).
+
+Updates keep the saved engine. An older site without a saved `docs_engine` normally stays
+on Zensical. To choose a different engine when copying or updating, pass
+`--data docs_engine=zensical` or `--data docs_engine=starlight`. To keep Zensical on an
+older site while passing `--data decision_records=...`, set `docs_engine=zensical`
+explicitly in the same update.
 
 Both engines use `docs/assets/docs-tokens.css` (yours to edit to match `DESIGN.md`), system
 fonts, local browser search, and no third-party requests.

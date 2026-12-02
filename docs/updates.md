@@ -48,7 +48,8 @@ your file and writes the proposed merge to `<file>.rej` (`<file>.<layer>.rej` fo
 [layered template](usage.md#layering-another-template)). The weekly run leaves the branch
 alone while you resolve the rejects.
 
-> [!WARNING]
+> **Warning**
+>
 > **Do not merge before resolving the rejects.** Copier has already recorded the new version,
 > so later updates will not bring back dropped template changes.
 
@@ -97,7 +98,8 @@ Your own GitHub App gives `copier-update.yml` a short-lived token (1 hour, scope
 current repo, revoked when the job ends) so it can open PRs that edit workflows and start
 checks automatically. One App serves all your repos.
 
-> [!WARNING]
+> **Warning**
+>
 > Enable the App only for templates whose maintainers and releases you trust. Its update PRs
 > can modify workflows and run them with access to repository secrets before merge.
 

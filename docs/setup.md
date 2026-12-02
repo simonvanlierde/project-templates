@@ -53,7 +53,8 @@ change. It requires admin permissions and applies `.github/rulesets/main.json` v
 - Applies `.github/rulesets/tags.json` so only admins can push `v*` tags.
 - Enables Dependabot security alerts (`gh api -X PUT repos/OWNER/REPO/vulnerability-alerts`).
 
-> [!NOTE]
+> **Note**
+>
 > A required check blocks any PR that skips its workflow, because a skipped check stays
 > pending. If some PRs skip CI, remove `required_status_checks` from the ruleset or make
 > the check always report.
