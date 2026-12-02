@@ -56,9 +56,10 @@ fmt:
 {%- set prek = ('pnpm' if ts_dir == '.' else 'pnpm -C ' ~ ts_dir) ~ ' exec prek' if ('ts' in stacks and 'python' not in stacks) else 'prek' %}
 
 # The checks workflow skips the hooks in its SKIP list, which the stack workflows run
-# instead. Here they all run, so this can fail where the checks workflow passes.
+# instead. Here those run too, so this can fail where the checks workflow passes. The
+# hooks marked `stages: [pre-push]` run before a push instead, and in the stack's check recipe.
 
-# Run every git hook over the whole repo, not just staged files.
+# Run every commit-stage git hook over the whole repo, not just staged files.
 hooks:
     {{ prek }} run -a
 {%- if site != 'none' %}
@@ -128,8 +129,8 @@ site-serve:
 # Render docs/og-card.html to the 1200x630 social card image, in each place the page serves it from.
 og-card:
 {%- if web_app %}
-    {{ shot }} "$PWD/{{ '' if ts_dir == '.' else ts_dir ~ '/' }}public/og.png"
-    {{ stamp((ts_dir ~ '/' if ts_dir != '.' else '') ~ 'public/og.png', (ts_dir ~ '/' if ts_dir != '.' else '') ~ 'index.html') }}
+    {{ shot }} "$PWD/{{ ts_prefix }}public/og.png"
+    {{ stamp(ts_prefix ~ 'public/og.png', ts_prefix ~ 'index.html') }}
 {%- endif %}
 {%- if not web_app %}
     {{ pw }} install chromium
@@ -213,7 +214,7 @@ citation:
     -{{ prek }} run citesync-write --hook-stage manual --all-files
     {{ prek }} run citesync --all-files
 {% endif %}
-{%- set app_pkg = (ts_dir ~ '/' if ts_dir != '.' else '') ~ 'package.json' if web_app else '' %}
+{%- set app_pkg = ts_prefix ~ 'package.json' if web_app else '' %}
 # Release X.Y.Z. First run: {% if app_pkg %}set {{ app_pkg }}'s version, {% endif %}cut CHANGELOG's [Unreleased] into [X.Y.Z] and commit {{ 'both' if app_pkg else 'it' }}; merge that to main. Second run, on up-to-date main: sign and push tag vX.Y.Z.
 release version:
     #!/usr/bin/env bash
@@ -223,14 +224,14 @@ release version:
     tag=v$version
     repo=https://github.com/{{ github_user }}/{{ slug }}
 {%- if 'python' in stacks %}
-    [ "$(uv version --short --no-sync --directory {{ python_dir }})" = "$version" ] || { echo "{{ python_dir ~ '/' if python_dir != '.' else '' }}pyproject.toml is not at $version" >&2; exit 1; }
+    [ "$(uv version --short --no-sync --directory {{ python_dir }})" = "$version" ] || { echo "{{ python_prefix }}pyproject.toml is not at $version" >&2; exit 1; }
 {%- endif %}
 {%- if 'rust' in stacks %}
     [ "$(cargo metadata --no-deps --format-version 1{{ ' --manifest-path ' ~ rust_dir ~ '/Cargo.toml' if rust_dir != '.' }} | jq -r --arg n {{ crate_name }} '.packages[] | select(.name == $n) | .version')" = "$version" ] || { echo "{{ rust_dir ~ '/' if rust_dir != '.' else '' }}Cargo.toml is not at $version" >&2; exit 1; }
 {%- endif %}
 {#- A web app's first run sets its package.json, checked below. #}
 {%- if 'ts' in stacks and (publish_to_npm or not app_pkg) %}
-    [ "$(node -p "require('./{{ ts_dir }}/package.json').version")" = "$version" ] || { echo "{{ ts_dir ~ '/' if ts_dir != '.' else '' }}package.json is not at $version" >&2; exit 1; }
+    [ "$(node -p "require('./{{ ts_dir }}/package.json').version")" = "$version" ] || { echo "{{ ts_prefix }}package.json is not at $version" >&2; exit 1; }
 {%- endif %}
 {%- if citable %}
     # citesync fails while the manifests and citation files disagree. Run it before any file changes.

@@ -26,8 +26,8 @@ The [README](../README.md) says how to install the tools{% if stacks | reject('e
 and the git hooks. `just check` runs the checks CI runs, and `just fmt` fixes and
 formats.
 {% set hatches = [
-  ('`exclude-newer-package` under `[tool.uv]` in `' ~ ('' if python_dir == '.' else python_dir ~ '/') ~ 'pyproject.toml`', 'python' in stacks),
-  ('`minimumReleaseAgeExclude` in `' ~ ('' if ts_dir == '.' else ts_dir ~ '/') ~ 'pnpm-workspace.yaml`', 'ts' in stacks),
+  ('`exclude-newer-package` under `[tool.uv]` in `' ~ python_prefix ~ 'pyproject.toml`', 'python' in stacks),
+  ('`minimumReleaseAgeExclude` in `' ~ ts_prefix ~ 'pnpm-workspace.yaml`', 'ts' in stacks),
 ] | selectattr('1') | map(attribute='0') | list -%}
 {% if hatches %}
 {{ 'uv and pnpm lock' if hatches | length == 2 else 'uv locks' if 'python' in stacks else 'pnpm locks' }} only releases at least a week old. If `just check` fails on

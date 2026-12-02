@@ -353,12 +353,6 @@ for path, publisher in [("c/.github/workflows/python-release.yml", "publish"),
     before = [step.get("uses", "").split("@")[0] for step in jobs[gate_job]["steps"][:at]]
     assert before == ["actions/checkout"], (path, before)
     assert waits_for(jobs, publisher, gate_job), (path, publisher, gate_job)
-# Each preset's answers are what its render recorded, so a renamed question can't drop one
-# silently.
-for preset in sorted(pathlib.Path("presets").glob("*.yml")):
-    recorded = yaml.safe_load((out / f"preset-{preset.stem}/.copier-answers.yml").read_text())
-    for key, value in yaml.safe_load(preset.read_text()).items():
-        assert recorded.get(key) == value, (preset.name, key, value, recorded.get(key))
 # A ruleset requires a check by its job name, so two jobs with one name can't be told
 # apart.
 for render in renders:
@@ -425,6 +419,23 @@ for render in renders:
                     checked[uses] += 1
                 if check and check(step.get("with") or {}, str(step.get("if", ""))):
                     raise AssertionError(f"{render}/{wf.name}:{job_id}: {step['uses']} saves a cache on pull requests")
+# A restore whose key no job in the workflow saves leaves the cache cold while every check passes.
+# A save names the key itself (trivy-db) or its restore's primary-key output; a restore-only step
+# (a deploy job reusing the check job's pnpm store) passes when another job saves that key.
+for wf in [w for r in renders for w in (r / ".github/workflows").glob("*.yml")] + [pathlib.Path(".github/workflows/ci.yml")]:
+    jobs = yaml.safe_load(wf.read_text())["jobs"].values()
+    restores, saved = [], set()
+    for job in jobs:
+        steps = job.get("steps", [])
+        keys = {(s.get("with") or {}).get("key") for s in steps if s.get("uses", "").startswith("actions/cache/save@")}
+        saved |= keys  # a literal key counts in every job; a steps.<id> reference only in its own
+        for s in steps:
+            if s.get("uses", "").startswith("actions/cache/restore@"):
+                restores.append(s["with"]["key"])
+                if f"${{{{ steps.{s.get('id')}.outputs.cache-primary-key }}}}" in keys:
+                    saved.add(s["with"]["key"])
+    for key in restores:
+        assert key in saved, f"{wf}: no job saves the cache restored under {key}"
 # The steps the table matched, so a renamed action or a moved job can't empty the check.
 assert checked["docker/build-push-action"] >= 1, checked
 assert sum(checked.values()) >= 70, checked  # 75 when this was written

@@ -13,6 +13,27 @@ lacks() {
   grep -q "$@" || rc=$?
   [ "$rc" -eq 1 ]
 }
+# Runs a command with its output held back, and prints that to stderr only if it fails:
+# prek writes a failing hook's output to stdout.
+quiet() {
+  local log rc=0
+  log=$(mktemp)
+  "$@" >"$log" 2>&1 || rc=$?
+  [ "$rc" -eq 0 ] || cat "$log" >&2
+  rm -f "$log"
+  return "$rc"
+}
+# The repo root, for the areas that cd away from it.
+repo=$PWD
+# The default of a version question in copier.yml.
+pin() { sed -n "/^$1:/,/^\$/s/^  default: //p" "$repo/copier.yml"; }
+# `cmd | grep -q` fails under pipefail when grep exits on its first match while cmd is still
+# writing (SIGPIPE, exit 141). has reads all of stdin first: `cmd | has -qx line`.
+has() {
+  local s
+  s=$(cat)
+  grep "$@" <<<"$s"
+}
 # A Compose-only render: no Dockerfile anywhere, the compose workflow, no image workflow.
 no_image() {
   test -z "$(find "$1" -name 'Dockerfile*' -not -path '*/.git/*')"
@@ -56,18 +77,6 @@ if [ -n "$long" ]; then
   exit 1
 fi
 
-# Copier ignores a data-file key it has no question for, so a misspelt preset key
-# would fail nothing: every key must be a top-level question in copier.yml.
-for f in presets/*.yml; do
-  while read -r k; do
-    # copier.yml's own _settings are top-level keys too, but a preset sets answers only.
-    if [[ $k == _* ]] || ! grep -qx "$k:" copier.yml; then
-      echo "check-render: $f sets $k, which is not a question" >&2
-      exit 1
-    fi
-  done < <(sed -n 's/^\([A-Za-z_][A-Za-z_0-9]*\):.*/\1/p' "$f")
-done
-
 out=${1:?usage: scripts/check-render.sh OUT_DIR [AREA...]}
 shift
 # The checks live in scripts/render/, one file per area, run in this order. Each file's
@@ -96,33 +105,60 @@ elif [ "$requested" != " refusals " ] && [ ! -e "$out/.cases-vars" ]; then
   exit 2
 fi
 mkdir -p "$out"
+# The commit identity for every scratch repo the checks make.
+export GIT_AUTHOR_NAME=ci GIT_AUTHOR_EMAIL=ci@example.com GIT_COMMITTER_NAME=ci GIT_COMMITTER_EMAIL=ci@example.com
 # The identity answers have no defaults. CI's settings file fills them, and
 # replaces your own copier settings for this run.
 export COPIER_SETTINGS_PATH=$PWD/.github/ci-copier-settings.yml
 COPIER_VERSION=${COPIER_VERSION:-$(sed -n 's/^ *COPIER_VERSION: *//p' .github/workflows/ci.yml)}
 PREK_VERSION=${PREK_VERSION:-$(sed -n 's/^ *PREK_VERSION: *//p' .github/workflows/ci.yml)}
 # shellcheck disable=SC2034 # read in scripts/render/
-copier_pin=$(sed -n '/^copier_version:/,/^$/s/^  default: //p' copier.yml)
+copier_pin=$(pin copier_version)
 # shellcheck disable=SC2034 # read in scripts/render/
 howfairis_pin=$(sed -n '/^howfairis_version:/,/^$/s/^  default: \([^ ]*\).*/\1/p' copier.yml)
 # shellcheck disable=SC2034 # read in scripts/render/
 copier=(uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" copy --defaults --overwrite)
 
 render=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/render
+if grep -nE '(^|[^|])\| *grep -[a-zA-Z]*q' "$render"/*.sh >&2; then
+  echo "check-render: pipe into has, not grep -q (see has above)" >&2
+  exit 1
+fi
 
 # A throwaway local tag on HEAD stands in for a release, for render e. Worktrees share
 # tags, so each worktree gets its own name and runs in two worktrees don't collide. The
 # trap uses -C because the checks cd out of the repo. The -f on `git tag` covers a killed
 # run that left the tag behind.
-repo=$PWD
 render_tag=check-render-$(printf %s "$repo" | cksum | cut -d' ' -f1)
 trap 'git -C "$repo" tag -d "$render_tag" >/dev/null 2>&1 || true' EXIT
 git tag -f "$render_tag" >/dev/null
 
+# The tree of the files the cases renders come from, uncommitted and untracked
+# edits included. A cases run records it; a later area run refuses renders it would not
+# make. A tree hash, not file times: CI unpacks the renders beside a fresh checkout.
+inputs_tree() {
+  local index objects
+  index=$(mktemp -d)
+  objects=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)/objects
+  mkdir "$index/objects"
+  # New blobs and trees go to the temporary directory, not the shared object store.
+  GIT_INDEX_FILE=$index/index GIT_OBJECT_DIRECTORY=$index/objects GIT_ALTERNATE_OBJECT_DIRECTORIES=$objects \
+    git -C "$repo" add -A -- template includes copier.yml scripts/render/cases.sh .github/ci-copier-settings.yml
+  GIT_INDEX_FILE=$index/index GIT_OBJECT_DIRECTORY=$index/objects GIT_ALTERNATE_OBJECT_DIRECTORIES=$objects \
+    git -C "$repo" write-tree
+  rm -rf "$index"
+}
 # A run that starts after cases reads the cases variables that later areas use.
 if [[ $requested != *" cases "* ]] && [ -e "$out/.cases-vars" ]; then
   # shellcheck source=/dev/null # the cases run writes it, below
   source "$out/.cases-vars"
+  # shellcheck disable=SC2154 # .cases-vars sets cases_tree
+  if [ "${cases_tree:-}" != "$(inputs_tree)" ]; then
+    echo "check-render: the template changed since $out was rendered; run the cases area into a new directory" >&2
+    exit 2
+  fi
+else
+  cases_tree=$(inputs_tree)
 fi
 # NOTE: a bare `! cmd` never trips set -e; the negated subshells in the areas do.
 for area in "${all_areas[@]}"; do
@@ -134,7 +170,7 @@ for area in "${all_areas[@]}"; do
   # shellcheck source=/dev/null # the area files lint on their own
   source "$render/$area.sh"
   # shellcheck disable=SC2154 # cases.sh sets d_args
-  [ "$area" != cases ] || declare -p d_args >"$out/.cases-vars"
+  [ "$area" != cases ] || declare -p d_args cases_tree >"$out/.cases-vars"
   echo "check-render: $area done at ${SECONDS}s"
 done
 

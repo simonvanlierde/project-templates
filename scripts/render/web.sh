@@ -20,6 +20,8 @@ grep -qF 'SHOTS=1 pnpm -C web exec playwright test --project shots' d/just/ts.ju
 # The recipe's project and switch exist where it points.
 grep -q "name: 'shots'\|name: \"shots\"" d/web/playwright.config.ts
 grep -qF 'process.env.SHOTS' d/web/playwright.config.ts
+# A test that passes only on a retry fails the CI run.
+grep -qxF '  failOnFlakyTests: ci,' d/web/playwright.config.ts
 grep -qF 'web/shots/' d/README.md
 grep -qF 'ts-(e2e|shots)' d/.github/workflows/cold-install.yml
 grep -qx '/web/shots/' d/.gitignore
@@ -217,7 +219,7 @@ test "$(grep -c 'uses: actions/cache/save@' d/.github/workflows/ts.yml)" = 2
 # Deploys: web-app renders get one Worker config for production and previews, the
 # production and preview jobs and preview-retire.yml, with wrangler at the pinned version
 # and nested paths for d. Production headers never carry noindex.
-wrangler_pin=$(sed -n '/^wrangler_version:/,/^$/s/^  default: //p' "$repo/copier.yml")
+wrangler_pin=$(pin wrangler_version)
 test -n "$wrangler_pin"
 grep -qF '"name": "pipe-me",' d/web/wrangler.jsonc
 grep -qF '"directory": "./dist",' d/web/wrangler.jsonc
@@ -341,7 +343,7 @@ grep -qxF "    \"wrangler\": \"$wrangler_pin\"" d/web/package.json
 test "$(grep -c 'run: pnpm install --frozen-lockfile' d/.github/workflows/ts.yml)" -ge 4
 (lacks -q '"wrangler"' m/web/package.json)
 # pnpm refuses the install unless wrangler's esbuild and workerd builds are allowed.
-grep -A2 -x 'allowBuilds:' d/web/pnpm-workspace.yaml | grep -qx '  workerd: true'
+grep -A2 -x 'allowBuilds:' d/web/pnpm-workspace.yaml | has -qx '  workerd: true'
 (lacks -q 'allowBuilds' m/web/pnpm-workspace.yaml)
 # knip does not read deploy-worker.sh, the only caller of wrangler, so every web app ignores it.
 jq -e '.knip.ignoreDependencies | index("wrangler")' d/web/package.json >/dev/null
@@ -362,7 +364,7 @@ grep -qF "steps.pr.outputs.open == 'true'" d/.github/workflows/ts.yml
 upload_step=$(sed -n '/^        id: upload$/,/^  preview-comment:$/p' d/.github/workflows/ts.yml)
 grep -qF 'CLOUDFLARE_API_TOKEN:' <<<"$upload_step"
 (lacks -q GH_TOKEN <<<"$upload_step")
-sed -n '/^  preview:$/,/^  preview-comment:$/p' d/.github/workflows/ts.yml | grep -qx '      pull-requests: read'
+sed -n '/^  preview:$/,/^  preview-comment:$/p' d/.github/workflows/ts.yml | has -qx '      pull-requests: read'
 # The comment job posts the address with GH_TOKEN alone, on a runner the deploy's code never
 # touched, and is the only job that may write comments.
 comment_job=$(sed -n '/^  preview-comment:$/,/^  production:$/p' d/.github/workflows/ts.yml)

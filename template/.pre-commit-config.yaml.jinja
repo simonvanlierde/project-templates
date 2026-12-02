@@ -15,15 +15,19 @@
 # {{ 'prek comes from the @j178/prek devDependency' if 'ts' in stacks and 'python' not in stacks else 'The README says how to install prek' }}. Revs are commit SHAs, since tags are
 # mutable; the dependency bot moves each SHA and its `# frozen:` tag together.
 
-# `prek install` sets up each of these: the commit message is checked as you commit{% if web_app %},
-# and the unit tests run before each push{% endif %}.
-default_install_hook_types: [pre-commit, commit-msg{% if web_app %}, pre-push{% endif %}]
+# `prek install` sets up each of these: the commit message is checked as you commit, and
+# hooks marked `stages: [pre-push]`, the slow ones, run before each push.
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
+# A hook with no `stages`, here or in its upstream manifest, runs at commit only, not
+# again at the commit-msg and pre-push stages. The whitespace and end-of-file fixers'
+# manifests list pre-push, so they run on a push too.
+default_stages: [pre-commit]
 {%- if 'python' in stacks %}
 
 # data/ and tests/fixtures/ hold inputs and test cases: the whitespace, end-of-file
 # and notebook hooks must not rewrite them. Excluded per hook, so the secret scan
 # and the large-file check still cover them.
-{%- set data_exclude = '^' ~ ('' if python_dir == '.' else python_dir ~ '/') ~ '(data|tests/fixtures)/' %}
+{%- set data_exclude = '^' ~ python_prefix ~ '(data|tests/fixtures)/' %}
 {%- endif %}
 {%- set rewrite_exclude = '^LICENSES/' ~ ('|' ~ data_exclude if 'python' in stacks else '') %}
 # Licence texts are verbatim; keep other checks, including the secret scan, enabled.
@@ -295,7 +299,8 @@ repos:
 {%- endif %}
 {%- endif %}
 {%- if 'rust' in stacks %}
-      # cargo takes no file list: both hooks work on the whole crate.
+      # cargo takes no file list: both hooks work on the whole crate. clippy compiles it,
+      # so it runs before a push, not each commit.
       - id: cargo-fmt
         name: cargo fmt
         entry: cargo fmt{{ mp }}
@@ -309,9 +314,11 @@ repos:
         language: system
         pass_filenames: false
         types: [rust]
+        stages: [pre-push]
 {%- endif %}
 {%- if 'go' in stacks %}
-      # Both work on the whole module, with the policy in .golangci.yml.
+      # Both work on the whole module, with the policy in .golangci.yml. The lint builds
+      # the packages, so it runs before a push, not each commit.
       - id: golangci-lint-fmt
         name: golangci-lint fmt
         entry: {{ go_fmt }}
@@ -325,4 +332,5 @@ repos:
         language: system
         pass_filenames: false
         types: [go]
+        stages: [pre-push]
 {%- endif %}

@@ -1,6 +1,6 @@
 {#- A private repo's GitHub links would 404 for visitors, so it names the folder instead. -#}
 {%- set tests = 'tests/e2e' -%}
-{%- set tests_url = 'https://github.com/' ~ github_user ~ '/' ~ slug ~ '/tree/main/' ~ ('' if ts_dir == '.' else ts_dir ~ '/') ~ tests -%}
+{%- set tests_url = 'https://github.com/' ~ github_user ~ '/' ~ slug ~ '/tree/main/' ~ ts_prefix ~ tests -%}
 <!--
 Keep this page true, and write it for the person using the app: what they can do first, short
 sentences, everyday words. The app serves it at /accessibility, without this note.

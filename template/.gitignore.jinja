@@ -57,7 +57,7 @@ coverage/
 {%- if web_app %}
 playwright-report/
 {#- Anchored: `just ts-shots` writes <ts_dir>/shots/, and tests/shots/ holds its spec. #}
-/{{ '' if ts_dir == '.' else ts_dir ~ '/' }}shots/
+/{{ ts_prefix }}shots/
 test-results/
 blob-report/
 dev-dist/
@@ -72,7 +72,7 @@ dev-dist/
 target/
 {%- endif %}
 {%- if 'go' in stacks %}
-{%- set d = '' if go_dir == '.' else go_dir ~ '/' %}
+{%- set d = go_prefix %}
 
 # Go
 {{ d }}coverage.out
@@ -83,7 +83,7 @@ target/
 {%- endif %}
 {%- endif %}
 {%- if 'python' in stacks and python_kind == 'data-pipeline' %}
-{%- set d = '' if python_dir == '.' else python_dir ~ '/' %}
+{%- set d = python_prefix %}
 
 # Never committed: `just pipeline` rebuilds both from sources.toml, so the repo
 # redistributes no source data.

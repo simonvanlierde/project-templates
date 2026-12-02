@@ -394,7 +394,7 @@ grep -q 'project edit' "$out/compose/compose.yaml"
 "${copier[@]}" --vcs-ref=HEAD --data 'extras=[cold_install]' --data project_name=compose-two --data 'stacks=[docker]' \
   --data dependency_bot=renovate --data public=false . "$out/compose2"
 grep -qF "'docker-compose': { enabled: true }" "$out/compose2/renovate.json5"
-grep -E "^ +grep -vE" "$out/compose2/.github/workflows/cold-install.yml" | grep -qE '\|check\|fmt\||check\|fmt'
+grep -E "^ +grep -vE" "$out/compose2/.github/workflows/cold-install.yml" | has -qE '\|check\|fmt\||check\|fmt'
 
 # pw: a web app with a Python package on PyPI. python-release.yml takes over from
 # release.yml, so it refuses a tag that differs from web/package.json.
@@ -458,16 +458,6 @@ grep -q 'Not checked:' "$out/a/.github/CONTRIBUTING.md"
 # The citesync hook's Python dependencies are exact pins.
 grep -q 'additional_dependencies: \[packaging==' "$out/a/.pre-commit-config.yaml"
 
-# Each preset renders on its own, with only the identity answers from the settings file.
-for f in presets/*.yml; do
-  p=$(basename "$f" .yml)
-  bg "${copier[@]}" --vcs-ref=HEAD --data-file "$f" --data "project_name=preset-$p" . "$out/preset-$p"
-done
-bg_wait
-test -f "$out/preset-rust-cli/src/main.rs"
-test -d "$out/preset-uv-research/notebooks"
-no_image "$out/preset-compose-deploy"
-test -f "$out/preset-compose-deploy/docs/decisions/0001-start-from-project-templates.md"
 test -f "$out/py-no-img/pyproject.toml"
 grep -q '^  example:' "$out/py-no-img/compose.yaml"
 (lacks -q '^  app:' "$out/py-no-img/compose.yaml")

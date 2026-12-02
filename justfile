@@ -4,11 +4,11 @@
 default:
     @just --list
 
-# CI is the source of truth and also runs zizmor, actionlint and the generated
-# projects' own checks, which are too slow for here.
+# CI is the source of truth and also runs zizmor and jactionlint over every render (here
+# over four), and the generated projects' own checks, which are too slow for here.
 
-# Run the git hooks, render checks, strict docs build and page weights before you push.
-check: hooks render docs docs-page-weight chooser
+# Run the git hooks, strict docs build, page weights, chooser and render checks before you push.
+check: hooks docs docs-page-weight chooser render
 
 # Run every git hook over the whole repo, as the `git hooks` job does.
 hooks:
@@ -22,7 +22,8 @@ render:
     #!/usr/bin/env bash
     set -euo pipefail
     out=$(mktemp -d)
-    trap 'rm -rf "$out"' EXIT
+    # Keep the renders of a failed run to look at, and to rerun one area against.
+    trap 'rc=$?; if [ "$rc" -eq 0 ]; then rm -rf "$out"; else echo "renders kept in $out; rerun an area with: scripts/check-render.sh $out <area>; delete it when done" >&2; fi' EXIT
     scripts/check-render.sh "$out"
 
 # Record that the release review covered every file in HEAD; tag-release.sh refuses a main that changed since.

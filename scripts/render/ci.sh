@@ -44,10 +44,10 @@ test ! -e "$out/x/.github/workflows/cold-install.yml"
 test -f "$out/h/.github/workflows/cold-install.yml"
 test ! -e "$out/b/.github/workflows/cold-install.yml"
 test -f "$out/d/.github/workflows/cold-install.yml"
-# A change to the lockfile or the interpreter pin can break the first setup.
-for p in '"**/pyproject.toml"' '"**/uv.lock"' '"**/.python-version"'; do
-  grep -qF -- "$p" "$out/d/.github/workflows/cold-install.yml"
-done
+grep -qx '  schedule:' "$out/d/.github/workflows/cold-install.yml"
+# A change to the interpreter pin can break the first setup. A lockfile change doesn't
+# trigger a pull request run; the weekly run covers dependency drift.
+grep -qxF '    paths: [README.md, .github/workflows/cold-install.yml, justfile, "just/**", "**/.python-version"]' "$out/d/.github/workflows/cold-install.yml"
 # py-matrix is a library recipe over the versions python.yml tests, and cold-install skips it.
 # shellcheck disable=SC2016 # the recipe's literal "$v"
 grep -qF 'for v in 3.12 3.13 3.14; do uv --directory api run --isolated --locked --python "$v" pytest' c/just/python.just
@@ -91,7 +91,7 @@ grep -qx '# Python' a/.gitignore
 grep -qx 'dist/' t/.gitignore
 grep -qx "import? 'just/python.just'" a/justfile
 grep -qF 'uv lock' a/.github/workflows/copier-update.yml
-grep -q 'SKIP: ruff-check,ruff-format,ty,biome,tsc,cargo-fmt,cargo-clippy,golangci-lint-fmt,golangci-lint,betterleaks,zizmor$' a/.github/workflows/checks.yml
+grep -q 'SKIP: ruff-check,ruff-format,ty,biome,tsc,cargo-fmt,golangci-lint-fmt,betterleaks,zizmor$' a/.github/workflows/checks.yml
 grep -q 'NumPy' a/_typos.toml
 # Scorecard: its workflow and badge exist only with public (a), never without (b).
 grep -qx '      id-token: write # to publish the results' a/.github/workflows/scorecard.yml
@@ -150,7 +150,7 @@ grep -q 'uv audit --locked' a/.github/workflows/advisories.yml
 grep -q 'pnpm audit --prod' a/.github/workflows/advisories.yml
 # The Starlight docs' lockfile is audited weekly too, as docs.yml says.
 for r in st zs; do
-  sed -n '/^  docs:$/,/^  [a-z]/p' "$r/.github/workflows/advisories.yml" | grep -qx '        working-directory: docs-site'
+  sed -n '/^  docs:$/,/^  [a-z]/p' "$r/.github/workflows/advisories.yml" | has -qx '        working-directory: docs-site'
   grep -qF "'docs']" "$r/.github/workflows/advisories.yml"
 done
 (lacks -q '^  docs:' zt/.github/workflows/advisories.yml)
@@ -166,8 +166,8 @@ test -f h/.github/workflows/advisories.yml
 # An Astro site's own lockfile gets audited too, beside a stack (y) or alone (compose-astro).
 for r in y compose-astro; do
   wf=$r/.github/workflows/advisories.yml
-  sed -n '/^  site:$/,/^  notify:$/p' "$wf" | grep -qx '        working-directory: site'
-  sed -n '/^  site:$/,/^  notify:$/p' "$wf" | grep -qx '      - run: pnpm audit --audit-level=moderate'
+  sed -n '/^  site:$/,/^  notify:$/p' "$wf" | has -qx '        working-directory: site'
+  sed -n '/^  site:$/,/^  notify:$/p' "$wf" | has -qx '      - run: pnpm audit --audit-level=moderate'
   grep -qx '    needs: \[.*'"'"'site'"'"'\]' "$wf"
 done
 test ! -e compose-site/.github/workflows/advisories.yml
@@ -236,7 +236,7 @@ test -f c/codecov.yml
 test ! -e a/codecov.yml
 # The patch check is the gate at 90%; total coverage is information only.
 grep -qx '        target: 90%' c/codecov.yml
-grep -A2 'project:' c/codecov.yml | grep -qx '        informational: true'
+grep -A2 'project:' c/codecov.yml | has -qx '        informational: true'
 grep -qx '      - run: uv run pytest --cov --cov-report=xml' c/.github/workflows/python.yml
 grep -qx '          files: api/coverage.xml' c/.github/workflows/python.yml
 grep -qx "        if: matrix.python == '$(sed -n 's/^python_version: *//p' c/.copier-answers.yml | tr -d "\"'")'" c/.github/workflows/python.yml
@@ -388,7 +388,7 @@ mkdir -p "$mutdiff/src/pkg" && cp m/just/mutation_diff.py "$mutdiff/"
   printf '[tool.mutmut]\nsource_paths = ["src/pkg"]\nonly_mutate = ["src/pkg/*"]\ndo_not_mutate = ["*/b.py"]\n' >pyproject.toml
   printf 'def f():\n    return 1\n\n\nclass C:\n    def m(self):\n        return 1\n\n    def n(self):\n        return 1\n\n    @staticmethod\n    def s():\n        return 1\n\n\n@cache\ndef g():\n    return 1\n' >src/pkg/a.py
   cp src/pkg/a.py src/pkg/b.py
-  git init -q && git add -A && git -c user.name=t -c user.email=t@t.test commit -qm base --no-verify
+  git init -q && git add -A && git commit -qm base --no-verify
   sed -i 's/return 1/return 2/' src/pkg/b.py
   sed -i -e '7s/1/2/' -e '14s/1/2/' -e '19s/1/2/' src/pkg/a.py
   test "$("$mutpy" -I mutation_diff.py HEAD 2>stderr.txt)" = "$(printf 'pkg.a.xǁCǁm__mutmut_*\npkg.a.xǁCǁs__mutmut_*')"

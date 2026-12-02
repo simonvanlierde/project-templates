@@ -20,11 +20,13 @@ Copier renders the latest tag by default, so your edits don't show up until you 
 them. To render your working copy, including uncommitted edits, pass `--vcs-ref=HEAD`.
 Point `COPIER_SETTINGS_PATH` at the CI settings file. It fills the identity answers that
 have no default, and `--defaults` stops at them without it. For this run it replaces your
-own copier settings.
+own copier settings. uv runs copier at the version CI pins, `COPIER_VERSION` in
+`.github/workflows/ci.yml`:
 
 ```sh
 export COPIER_SETTINGS_PATH=$PWD/.github/ci-copier-settings.yml
-copier copy --defaults --vcs-ref=HEAD . "$(mktemp -d)"
+copier_version=$(sed -n 's/^ *COPIER_VERSION: *//p' .github/workflows/ci.yml)
+uvx "copier@$copier_version" copy --defaults --vcs-ref=HEAD . "$(mktemp -d)"
 ```
 
 Drop `--defaults` to answer the questions yourself. Don't render into the repository
@@ -32,15 +34,18 @@ root: the output would land among the template files.
 
 ## Run the checks before you push
 
-`just check` runs the git hooks, render checks, strict docs build, docs page weights and chooser checks CI runs. The render includes
-uncommitted edits. CI also runs zizmor, jactionlint and the CITATION.cff schema check on
-the rendered output, because `.jinja` files aren't YAML:
+`just check` runs the git hooks, strict docs build, docs page weights, chooser checks and render checks CI runs. The render includes
+uncommitted edits. The render checks run zizmor and jactionlint over four renders, and CI
+over every render, with the CITATION.cff schema check, because `.jinja` files aren't YAML:
 
 ```sh
 just check
 ```
 
 `just hooks`, `just render`, `just docs` and `just chooser` run each part alone.
+A failed `just render` keeps its renders and prints the command that reruns one area against
+them, `scripts/check-render.sh <out> <area>`. It refuses once you edit `template/`, `includes/`, `copier.yml`,
+`scripts/render/cases.sh` or the CI copier settings: render the cases into a new directory then.
 The chooser checks every recommendation against the released template and current code.
 `just docs-serve` previews the documentation at <http://localhost:8000>.
 The docs workflow deploys `docs/` to GitHub Pages on pushes to `main`.
@@ -76,8 +81,7 @@ after each change you want projects to receive, and add an entry to
 Before you tag, move the `[Unreleased]` entries under a `## [X.Y.Z] - YYYY-MM-DD`
 heading and add its compare link. Set `version` in `levels.toml` to `X.Y.Z` and run
 `just levels-doc`: the `levels-doc` hook fails until they match. Set `release` in
-`zensical.toml` to `X.Y.Z` too, for the docs site's announcement bar. Bump the release tag
-in the preset URL and `--vcs-ref` of `docs/usage.md` ("Presets"). The chooser checks
+`zensical.toml` to `X.Y.Z` too, for the docs site's announcement bar. The chooser checks
 automatically use the newest stable local tag, so fetch the release tags first. Review
 everything the release ships and fix what the review finds until a pass finds nothing, then
 run `just review-stamp`, which commits `.github/release-review`: a hash of every file the

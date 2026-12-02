@@ -56,10 +56,10 @@ Each piece turns on with one value in `extras`.
 | Python tests on Windows | `python.yml` (`python_windows` extra) | Runs the tests on `windows-latest` with `python_version`, without lint or type checks |
 | Code coverage reporting | `python.yml`, `ts.yml`, `codecov.yml` (`codecov` extra) | Uploads coverage to Codecov; flags PR regressions exceeding 2 percentage points |
 | Scheduled extended property tests | `property.yml` (`property` extra) | Runs 10,000 cases per property (or 10 minutes of Go fuzzing) weekly; excluded from PRs |
-| Mutation testing | `mutation.yml` (`mutation` extra) | Measures test resilience against injected bugs. The full run is weekly and fails on a new survivor. A ready pull request that touches the stack's source also gets an advisory diff job that mutates only the code it changed; it is not a required check and never replaces the weekly run |
+| Mutation testing | `mutation.yml` (`mutation` extra) | Measures test resilience against injected bugs. The full run is weekly; for Python and Rust it fails on a new survivor, while Stryker (TypeScript) and gremlins (Go) exit 0 and only list survivors. A ready pull request that touches the stack's source also gets an advisory diff job that mutates only the code it changed; it is not a required check and never replaces the weekly run |
 | Pull request benchmarks | `benchmarks.yml` (`codspeed` extra) | Runs CodSpeed instruction-count benchmarks on PRs that touch benchmarked code and on every push to `main`, using OIDC authentication. A public project's `CONTRIBUTING.md` asks for a benchmark case at the documented input bound for parsers and importers, and a release check of the capped entry points |
 | Documentation site build | `docs.yml` (`docs_site` extra) | Builds `docs/` on every pull request and push to `main` (Zensical in `--strict` mode, or Starlight followed by link, anchor, origin, script-hash and axe checks), and deploys that build from `main` to GitHub Pages |
-| Cold-install setup verification | `cold-install.yml` (`cold_install` extra) | Executes README development instructions in a minimal Debian container to catch missing prerequisites. Also runs when `pyproject.toml`, `uv.lock` or `.python-version` change |
+| Cold-install setup verification | `cold-install.yml` (`cold_install` extra) | Executes README development instructions in a minimal Debian container to catch missing prerequisites. Runs on a pull request that changes the README, `justfile`, `just/` or `.python-version`, and weekly |
 
 ## Web apps and sites
 
@@ -90,7 +90,7 @@ Rendered workflows default to `contents: read` or `{}`. Docker containers execut
 > [!NOTE]
 > GitHub disables scheduled workflows in a public repository after 60 days without activity. Push a commit or re-enable them in the Actions tab.
 
-CI skips hooks that require the local runtime environment (`ruff`, `ty`, `biome`, `tsc`, `cargo fmt`, `cargo clippy`, `golangci-lint`), as stack workflows run them directly. It also skips `betterleaks`, which operates only on staged files.
+CI skips hooks that require the local runtime environment (`ruff`, `ty`, `biome`, `tsc`, `cargo fmt`, `golangci-lint fmt`), as stack workflows run them directly. The slow hooks (`cargo clippy`, `golangci-lint run`, `vitest`) run before a push, not on commit, so the commit-stage run in CI never reaches them; the stack workflows run them too. It also skips `betterleaks`, which operates only on staged files.
 
 ## What is left out, and why
 

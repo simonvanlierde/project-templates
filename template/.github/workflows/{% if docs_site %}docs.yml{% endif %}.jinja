@@ -64,8 +64,21 @@ jobs:
 
       - run: just docs
 
+      # Playwright's Chromium, whose version the lockfile pins. Saved off pull requests
+      # only, as the pnpm store in ts.yml is.
+      - id: playwright-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-docs-{% raw %}${{ runner.os }}-${{ hashFiles('docs-site/pnpm-lock.yaml') }}{% endraw %}
+
       # axe, a request to another origin or a policy violation in a real browser.
       - run: just docs-check
+      - if: github.event_name != 'pull_request' && steps.playwright-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: {% raw %}${{ steps.playwright-cache.outputs.cache-primary-key }}{% endraw %}
 {%- endif %}
 
       # Each page's first-visit weight, gzipped, against the budget in .github/scripts/page-weight.mjs.{% if docs_zensical %}

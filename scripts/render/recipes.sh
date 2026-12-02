@@ -47,7 +47,7 @@ grep -qx '#\[cfg(test)\]' c/crates/cli/src/main.rs
 
 # A stack's check recipe runs everything CI runs: dropping one command still exits 0.
 recipe_has() {
-  sed -n "/^$2:/,/^\$/p" "$1" | grep -qxF -- "$3" || {
+  sed -n "/^$2:/,/^\$/p" "$1" | has -qxF -- "$3" || {
     echo "$1: recipe $2 lost: $3" >&2
     exit 1
   }
@@ -89,7 +89,7 @@ done
 # fails on one the license answer cannot take. a is MIT, so the GPL family stays out of
 # the allow-list; agl is AGPL, so it goes in. The pins come from copier.yml, so a version
 # bump needs no edit here.
-osv_pin=$(sed -n '/^osv_scanner_version:/,/^$/s/^  default: //p' "$repo/copier.yml")
+osv_pin=$(pin osv_scanner_version)
 lc='run --locked --isolated --no-default-groups --all-extras --all-packages python scripts/check_licenses.py'
 recipe_has a/just/python.just py-check "    uv $lc"
 recipe_has c/just/python.just py-check "    uv --directory api $lc"
@@ -231,7 +231,7 @@ recipe_has a/justfile check '    @just ts-check'
 # Whitespace control around the fmt recipe's last line must not glue the next comment onto it.
 for r in a h t; do
   test "$(grep -B1 -x '# The checks workflow skips the hooks in its SKIP list, which the stack workflows run' "$r/justfile" | head -1)" = ''
-  grep -qx '# Run every git hook over the whole repo, not just staged files.' "$r/justfile"
+  grep -qx '# Run every commit-stage git hook over the whole repo, not just staged files.' "$r/justfile"
 done
 
 # AGENTS.md names the check and test recipes, so each must be one the justfile has.
@@ -256,7 +256,7 @@ cat >a/just/local.just <<'JUST'
 local-custom:
     @echo local-custom
 JUST
-(cd a && just --list | grep -q 'local-custom')
+(cd a && just --list | has -q 'local-custom')
 rm -f a/just/local.just
 # No hook lints a justfile's shebang recipes, so shellcheck their bodies in every render.
 # The version argument becomes "$1", and gh's {owner}/{repo} placeholders plain words.

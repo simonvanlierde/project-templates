@@ -65,7 +65,7 @@ rs-mutation-diff base='origin/main':
 rs-profiling-build:
     RUSTFLAGS="-C force-frame-pointers=yes" cargo build{{ mp }} --profile profiling --all-targets
 
-# E.g. `just rs-profile {{ '' if rust_dir == '.' else rust_dir ~ '/' }}target/profiling/<binary> <args>`. Needs samply and perf events
+# E.g. `just rs-profile {{ rust_prefix }}target/profiling/<binary> <args>`. Needs samply and perf events
 # (`perf_event_paranoid` 1 or lower).
 
 # Record a command with samply and open the profile in Firefox Profiler.

@@ -44,7 +44,7 @@ assert "git show HEAD^:.github/scripts/publish-copier-update.sh" in publish["run
 Path(sys.argv[2]).write_text(publish["run"])
 PYTEST
 awk -v d="$cuh" '/^      - /{n++} n{print >(d "/step" n)}' "$cu"
-grep -l 'copier@' "$cuh"/step* | grep -q .
+grep -l 'copier@' "$cuh"/step* | has -q .
 (! grep -l 'copier@' "$cuh"/step* | xargs grep -q COPIER_UPDATE_PRIVATE_KEY)
 # shellcheck disable=SC2016 # literal workflow text, not shell expansions
 grep -qF 'GH_TOKEN: ${{ steps.app.outputs.token || github.token }}' "$cu"
@@ -272,14 +272,14 @@ CASES
   cd "$cuh"
   # An update to the publisher itself is committed, while this run uses the checkout's copy.
   cmp "$out/a/$publisher" "self-update-runner/publish-copier-update.sh"
-  git -C self-update.git show "chore/copier-update:$publisher" | grep -qxF '# from the template'
+  git -C self-update.git show "chore/copier-update:$publisher" | has -qxF '# from the template'
   # Newest tag by version, not by name.
   grep -qx "uvx --exclude-newer 1 week copier@$copier_pin update --answers-file .copier-answers.yml --defaults --vcs-ref v0.10.0" issue.log
   # Each answers file updates on its own, and the PR names the layer that moved.
   grep -qx "uvx --exclude-newer 1 week copier@$copier_pin update --answers-file .copier-answers.cml.yml --defaults --vcs-ref v0.10.0" layer.log
   (lacks -q 'answers-file .copier-answers.yml' layer.log)
   grep -q '^pr create --head chore/copier-update --base main --title chore: update from template cml v0.10.0 ' layer.log
-  git -C layer.git show chore/copier-update:README.md | grep -qx '# from the template'
+  git -C layer.git show chore/copier-update:README.md | has -qx '# from the template'
   # Two templates that both moved share one title, and a conflict marker is named in the body.
   grep -q '^pr create --head chore/copier-update --base main --title chore: update from template v0.10.0, cml v0.10.0 ' both.log
   # A conflict leaves the project's file as it was, with no marker, and the merge next to it in a .rej
@@ -287,8 +287,8 @@ CASES
   # shellcheck disable=SC2016 # the backticks are Markdown
   for rej in README.md.rej README.md.cml.rej; do
     grep -qxF -- "- \`\` $rej \`\`" both-runner/copier-update/body.md
-    git -C both.git show "chore/copier-update:$rej" | grep -qx '<<<<<<< before updating'
-    git -C both.git show "chore/copier-update:$rej" | grep -qx 'template edit'
+    git -C both.git show "chore/copier-update:$rej" | has -qx '<<<<<<< before updating'
+    git -C both.git show "chore/copier-update:$rej" | has -qx 'template edit'
   done
   grep -q 'did not merge' both-runner/copier-update/body.md
   # The second layer's scan skips the first layer's .rej file.
@@ -300,8 +300,8 @@ CASES
   # An open PR the update adds conflicts to goes back to draft.
   grep -qx 'pr ready 7 --undo' edit-conflict.log
   # A non-ASCII name reaches the resolver unquoted.
-  git -C café.git show 'chore/copier-update:café.md' | grep -qx 'project line'
-  git -C café.git show 'chore/copier-update:café.md.rej' | grep -qx 'template edit'
+  git -C café.git show 'chore/copier-update:café.md' | has -qx 'project line'
+  git -C café.git show 'chore/copier-update:café.md.rej' | has -qx 'template edit'
   # Pins resolve with no .rej and no body note; CRLF lines keep their CR.
   for r in pin-project pin-template crlf frozen pyroot; do
     git -C "$r.git" show chore/copier-update:README.md >"$r.readme"
@@ -320,11 +320,11 @@ CASES
   # A changed repo and a hunk with a real change stay conflicts. In mixed-hunks the .rej keeps only
   # the real one marked, its pin hunk already resolved.
   for r in repo-swap mixed-hunks; do
-    git -C "$r.git" show chore/copier-update:README.md | grep -qx 'project line'
+    git -C "$r.git" show chore/copier-update:README.md | has -qx 'project line'
     git -C "$r.git" show chore/copier-update:README.md.rej >"$r.rej"
   done
   grep -q 'evil/b@' repo-swap.rej
-  grep -c '^<<<<<<< before updating$' mixed-hunks.rej | grep -qx 1
+  grep -c '^<<<<<<< before updating$' mixed-hunks.rej | has -qx 1
   grep -qxF "$pin_a" mixed-hunks.rej
   grep -qx 'second template line' mixed-hunks.rej
   (lacks -q 'did not merge' layer-runner/copier-update/body.md)
@@ -335,7 +335,7 @@ CASES
   # No token and a workflow change: one issue, the older PR stays open, no push.
   # Only the issue this workflow opened counts: it runs with GITHUB_TOKEN there.
   grep -qxF 'issue list --state all --author app/github-actions --search "Update from template v0.10.0 by hand" in:title --json number --jq .[0].number' issue.log
-  grep -c '^issue create --title Update from template v0.10.0 by hand ' issue.log | grep -qx 1
+  grep -c '^issue create --title Update from template v0.10.0 by hand ' issue.log | has -qx 1
   grep -qF -- "--body-file $cuh/issue-runner/copier-update-issue.md" issue.log
   grep -qF 'Run `copier update --answers-file' issue-runner/copier-update-issue.md
   grep -qxF 'project issue notes' issue-clean/issue.md
@@ -471,7 +471,7 @@ sample_up=$out/sample-up
 mkdir -p "$sample_tpl"
 cp -R "$repo/copier.yml" "$repo/includes" "$repo/template" "$sample_tpl/"
 # These throwaway repos have no remote, and a host commit hook can read such a repo as public: --no-verify.
-git_t=(git -C "$sample_tpl" -c user.name=t -c user.email=t@example.org)
+git_t=(git -C "$sample_tpl")
 "${git_t[@]}" init -q
 "${git_t[@]}" add -A
 "${git_t[@]}" commit -q --no-verify -m base
@@ -489,7 +489,7 @@ owned=(docs/decisions/0001-start-from-project-templates.md docs/og-card.html doc
 (cd "$sample_up" && rm "${samples[@]}" "${owned[@]}")
 git -C "$sample_up" init -q
 git -C "$sample_up" add -A
-git -C "$sample_up" -c user.name=t -c user.email=t@example.org commit -q --no-verify -m "replace the samples"
+git -C "$sample_up" commit -q --no-verify -m "replace the samples"
 # The Starlight docs' owned files come back the same way.
 "${copier[@]}" --vcs-ref=HEAD --data project_name=sample-docs --data 'stacks=[rust]' --data 'extras=[docs_site]' \
   "$sample_tpl" "$sample_up-docs" >/dev/null
@@ -497,14 +497,14 @@ owned_docs=(docs-site/astro.config.mjs docs-site/public/favicon.svg)
 (cd "$sample_up-docs" && rm "${owned_docs[@]}")
 git -C "$sample_up-docs" init -q
 git -C "$sample_up-docs" add -A
-git -C "$sample_up-docs" -c user.name=t -c user.email=t@example.org commit -q --no-verify -m "delete the owned docs files"
+git -C "$sample_up-docs" commit -q --no-verify -m "delete the owned docs files"
 # A Rust binary with its own main.rs keeps it, and the update says to drop the starter's dependencies.
 "${copier[@]}" --vcs-ref=HEAD --data project_name=sample-bin --data 'stacks=[rust]' --data rust_kind=binary \
   "$sample_tpl" "$sample_up-bin" >/dev/null
 echo 'fn main() {}' >"$sample_up-bin/src/main.rs"
 git -C "$sample_up-bin" init -q
 git -C "$sample_up-bin" add -A
-git -C "$sample_up-bin" -c user.name=t -c user.email=t@example.org commit -q --no-verify -m "own main.rs"
+git -C "$sample_up-bin" commit -q --no-verify -m "own main.rs"
 find "$sample_tpl/template" -type f \( -name '*test_add.py*' -o -name '__init__.py.jinja' \
   -o -name '*App.tsx*' -o -name '*App.test.tsx*' -o -name '*main.tsx*' -o -name '*app.css*' \
   -o -path '*worker*/index.ts' -o -path '*worker*/index.test.ts' -o -path '*worker*/index.mjs' \
@@ -555,7 +555,7 @@ test -z "$unpinned" || {
   extras_tpl=$out/extras-tpl
   mkdir -p "$extras_tpl"
   git -C "$repo" archive v0.14.0 copier.yml includes template | tar -x -C "$extras_tpl"
-  git_extras=(git -C "$extras_tpl" -c core.hooksPath=/dev/null -c user.name=t -c user.email=t@example.org)
+  git_extras=(git -C "$extras_tpl" -c core.hooksPath=/dev/null)
   "${git_extras[@]}" init -q
   "${git_extras[@]}" add copier.yml includes template
   "${git_extras[@]}" commit -qm old
@@ -575,7 +575,7 @@ test -z "$unpinned" || {
       --data 'stacks=[python,ts,rust,go]' "${flags[@]}" "$extras_tpl" "$out/extras-$selection"
     git -C "$out/extras-$selection" -c core.hooksPath=/dev/null init -q
     git -C "$out/extras-$selection" add .
-    git -C "$out/extras-$selection" -c core.hooksPath=/dev/null -c user.name=t -c user.email=t@example.org commit -qm old
+    git -C "$out/extras-$selection" -c core.hooksPath=/dev/null commit -qm old
   done
   # The old openssf_badge answer becomes level: silver keeps its governance documents.
   for badge in silver none; do
@@ -584,7 +584,7 @@ test -z "$unpinned" || {
     if [ "$badge" = silver ]; then echo "Edited by the project." >>"$out/level-$badge/GOVERNANCE.md"; fi
     git -C "$out/level-$badge" -c core.hooksPath=/dev/null init -q
     git -C "$out/level-$badge" add .
-    git -C "$out/level-$badge" -c core.hooksPath=/dev/null -c user.name=t -c user.email=t@example.org commit -qm old
+    git -C "$out/level-$badge" -c core.hooksPath=/dev/null commit -qm old
   done
   cp "$repo/copier.yml" "$extras_tpl/copier.yml"
   cp -R "$repo/includes/." "$extras_tpl/includes/"
@@ -635,7 +635,7 @@ PYTEST
   (lacks openssf_badge "$out/level-silver/.copier-answers.yml")
   # A later edit replaces the full selection rather than reviving legacy answers.
   git -C "$out/extras-all" add .
-  git -C "$out/extras-all" -c core.hooksPath=/dev/null -c user.name=t -c user.email=t@example.org commit -qm migrated
+  git -C "$out/extras-all" -c core.hooksPath=/dev/null commit -qm migrated
   (
     cd "$out/extras-all"
     uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --vcs-ref=HEAD --defaults --quiet --data 'extras=[]'
@@ -659,7 +659,7 @@ grep -qF 'cannot limit branches either' "$out/a/justfile"
   engine_tpl=$out/engine-tpl
   mkdir -p "$engine_tpl"
   git -C "$repo" archive v0.15.0 copier.yml includes template | tar -x -C "$engine_tpl"
-  git_engine=(git -C "$engine_tpl" -c core.hooksPath=/dev/null -c user.name=t -c user.email=t@example.org)
+  git_engine=(git -C "$engine_tpl" -c core.hooksPath=/dev/null)
   "${git_engine[@]}" init -q
   "${git_engine[@]}" add copier.yml includes template
   "${git_engine[@]}" commit -qm old
@@ -670,7 +670,7 @@ grep -qF 'cannot limit branches either' "$out/a/justfile"
     (lacks -q docs_engine "$p/.copier-answers.yml")
     git -C "$p" -c core.hooksPath=/dev/null init -q
     git -C "$p" add .
-    git -C "$p" -c core.hooksPath=/dev/null -c user.name=t -c user.email=t@example.org commit -qm old
+    git -C "$p" -c core.hooksPath=/dev/null commit -qm old
   done
   rm -rf "$engine_tpl/includes" "$engine_tpl/template"
   cp "$repo/copier.yml" "$engine_tpl/copier.yml"

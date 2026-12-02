@@ -185,7 +185,7 @@ grep -qx '      - run: uv run pytest' windows-job.yml
 (lacks -q 'ty check' windows-job.yml)
 jq -e '.rules[0].parameters.required_status_checks | any(.context == "python: tests (windows)")' x/.github/rulesets/main-checks.json >/dev/null
 # Nested: the git config step runs before checkout creates the folder.
-sed -n '/^  windows:/,/^  [a-z]/p' d/.github/workflows/python.yml | grep -A2 'core.autocrlf false' | grep -qx '        working-directory: \.'
+sed -n '/^  windows:/,/^  [a-z]/p' d/.github/workflows/python.yml | grep -A2 'core.autocrlf false' | has -qx '        working-directory: \.'
 # A nested stack's jobs are path-filtered, so none is required: a skipped required check blocks the merge.
 (lacks -q 'python: ' d/.github/rulesets/main-checks.json)
 (lacks -q 'windows' e/.github/workflows/python.yml a/.github/workflows/python.yml)
@@ -203,7 +203,7 @@ test ! -e a/render-me.api.md
 # A Rust library gets cargo-semver-checks in CI and as rs-api (m's nested crate through
 # --manifest-path), a binary (c) neither.
 grep -q 'name: "rust: API breaks since the last tag"' m/.github/workflows/rust.yml
-semver_pin=$(sed -n '/^cargo_semver_checks_version:/,/^$/s/^  default: //p' "$repo/copier.yml")
+semver_pin=$(pin cargo_semver_checks_version)
 grep -qxF "          tool: cargo-semver-checks@$semver_pin" m/.github/workflows/rust.yml
 # shellcheck disable=SC2016 # literal recipe text
 grep -qx '    cargo semver-checks --manifest-path crates/lib/Cargo.toml --baseline-rev "$tag"' m/just/rust.just
@@ -283,6 +283,8 @@ test -f k/LICENSES/GPL-3.0-or-later.txt
   --data python_kind=research --data data_license=none "$repo" "$out/n" >/dev/null 2>&1
 test -f n/data/README.md
 (lacks -q 'data/' n/REUSE.toml)
+# Its own line: set -e skips a failure before the last command of an && list.
+test -d n/LICENSES
 test -z "$(find n/LICENSES -name 'CC-*' ! -name CC-BY-SA-4.0.txt)"
 test ! -e b/REUSE.toml
 # A public render's Code of Conduct is the Contributor Covenant, under CC-BY-SA-4.0.
