@@ -34,9 +34,11 @@ jobs:
         env:
           GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
           REPO: {% raw %}${{ github.repository }}{% endraw %}
-        run: echo "private=$(gh api "repos/$REPO" --jq .private)" >>"$GITHUB_OUTPUT"
+        run: |
+          private=$(gh api "repos/$REPO" --jq .private)
+          echo "private=$private" >>"$GITHUB_OUTPUT"
       - if: steps.repo.outputs.private == 'false'
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "{{ uv_version }}"
       # howfairis exits 1 below five checks, so the score is read from its output. Its
