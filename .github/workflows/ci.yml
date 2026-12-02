@@ -124,6 +124,9 @@ jobs:
             grep -qF "\"depName\": \"$dep\"" extract.log \
               || { echo "not extracted: $dep — a manager pattern in renovate.json5 broke"; exit 1; }
           done
+          # Workflow steps that live in includes/ reach Renovate only through its own fileMatch.
+          grep -qF '"packageFile": "includes/preview.jinja"' extract.log \
+            || { echo "not extracted: includes/preview.jinja — the includes/ fileMatch in renovate.json5 broke"; exit 1; }
           # A CI pin must not hide a broken computed-answer match.
           for dep in copier fair-software/howfairis; do
             grep -qF "depName=$dep\\n${dep##*/}_version:" extract.log \
