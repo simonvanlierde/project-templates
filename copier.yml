@@ -818,11 +818,11 @@ python_release_asset_dirs:
 python_api:
   type: bool
   when: "{{ 'python' in stacks and python_kind == 'library' }}"
-  ask: "{{ customise }}"
+  ask: "{{ customise or (publish_to_pypi | default(false)) }}"
   help: >-
-    Is the package used through its Python API, not only its command line?
-    Turns on the griffe API-break check in python.yml (with publish_to_pypi)
-  default: true
+    Does the package expose a public Python API?
+    Enables the griffe check for PyPI releases and the API reference for Zensical docs.
+  default: "{{ docs_zensical }}"
 
 # Computed, never asked: whether the docs site gets docs/reference.md, an API reference
 # that mkdocstrings reads from the docstrings. A command-line-only library gets none.

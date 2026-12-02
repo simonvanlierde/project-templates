@@ -31,9 +31,9 @@ Get it from the [releases](https://github.com/{{ github_user }}/{{ slug }}/relea
 
 {# uv runs Python and installs prek; a TS-only project gets prek through pnpm. -#}
 {% set tools = [
-  ('[uv](https://docs.astral.sh/uv/)', 'python' in stacks or 'ts' not in stacks or docs_zensical),
+  ('[uv](https://docs.astral.sh/uv/)' ~ (' ' ~ uv_version ~ ' or later' if 'python' in stacks or docs_zensical else ''), 'python' in stacks or 'ts' not in stacks or docs_zensical),
   ('[just](https://just.systems)', true),
-  ('[Node.js](https://nodejs.org)', has_pnpm),
+  ('[Node.js](https://nodejs.org) ' ~ node_version, has_pnpm or site != 'none' or docs_site),
   ('[pnpm](https://pnpm.io)', has_pnpm),
   ('[cargo](https://rustup.rs)', 'rust' in stacks),
   ('[Go](https://go.dev/dl/)', 'go' in stacks),
@@ -55,12 +55,12 @@ prek install     # git hooks
 {% if 'docker' in stacks and docker_image %}
 The hadolint hook runs from its Docker image, so the git hooks need Docker running.
 {% endif %}
-`just` lists the tasks. They mirror what [.github/workflows/]({{ tree }}.github/workflows/) runs.
+`just` lists local tasks. [.github/workflows/]({{ tree }}.github/workflows/) also runs checks beyond `just check`.
 
 ```sh
-just check       # {{ 'lint, types and tests for every stack here' if stacks | reject('equalto', 'docker') | list else 'the checks CI runs' }}{% if 'docker' in stacks %} {{ "(it doesn't build the image: `just up` and the docker workflow do)" if docker_image else '(it validates compose.yaml and lints the shell scripts, and needs Docker)' }}{% endif %}
+just check       # {{ 'lint, types and tests for every stack here' if stacks | reject('equalto', 'docker') | list else 'local checks' }}{% if 'docker' in stacks %} {{ "(it doesn't build the image: `just up` and the docker workflow do)" if docker_image else '(it validates compose.yaml and lints the shell scripts, and needs Docker)' }}{% endif %}
 just fmt         # apply each stack's fixes and formatting
-just hooks       # the git hooks, as the checks workflow runs them{% if 'python' in stacks and python_kind == 'library' %}
+just hooks       # run commit hooks on all files. Some hooks rewrite files.{% if 'python' in stacks and python_kind == 'library' %}
 just py-matrix   # the tests on every Python version CI covers ({{ python_min }} to {{ python_version }}){% endif %}{% if 'mutation' in test_extras %}{% for prefix, on in [('py', 'python' in stacks and python_kind == 'library'), ('ts', 'ts' in stacks and ts_kind == 'library'), ('rs', 'rust' in stacks and rust_kind == 'library'), ('go', 'go' in stacks and go_kind == 'library')] if on %}
 just {{ prefix }}-mutation   # do the tests catch planted bugs? Slow: CI runs it weekly (mutation.yml)
 just {{ prefix }}-mutation-diff   # the same for the code you changed since origin/main; CI runs it on pull requests{% endfor %}{% endif %}{% if 'property' in test_extras %}{% for prefix, on in [('py', 'python' in stacks and python_kind == 'library'), ('ts', 'ts' in stacks and ts_kind == 'library'), ('rs', 'rust' in stacks and rust_kind == 'library'), ('go', 'go' in stacks and go_kind == 'library')] if on %}

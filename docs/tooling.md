@@ -13,6 +13,10 @@ The tools each stack uses, their default settings, and how releases are built.
 | Rust       | `rustfmt`, `clippy`                      | `rustc`                     | `cargo nextest`, plus `cargo test --doc` | `cargo`, checked by `cargo-deny`     |
 | Go         | `golangci-lint` (`gofumpt`, `goimports`) | `go vet`, via golangci-lint | `go test -race`, Examples included       | Go modules, checked by `govulncheck` |
 
+Python and Zensical projects set a minimum uv version in `pyproject.toml`. CI uses that
+version. Projects with TypeScript, a site or documentation pages also record the Node.js
+major version in `.node-version` for local version managers.
+
 ## Rust lints
 
 Clippy lints live in `[lints]` in `Cargo.toml`. The policy enables clippy's `pedantic` group plus restriction lints against shortcuts: `unwrap_used`, `expect_used`, `dbg_macro`, `todo`, `unimplemented`, and `allow_attributes_without_reason`. `unsafe_code` is forbidden. Libraries also warn on `missing_docs` and prints to standard output or error.
@@ -29,7 +33,7 @@ Install golangci-lint once per machine. The template pins the golangci-lint vers
 
 ## Git hooks
 
-[prek](https://prek.j178.dev), a drop-in pre-commit replacement, runs the hooks. One `.pre-commit-config.yaml` covers all stacks. Python projects install prek with `uv tool install prek`; TypeScript-only projects use the `@j178/prek` devDependency.
+[prek](https://prek.j178.dev), a drop-in pre-commit replacement, runs the hooks. One `.pre-commit-config.yaml` covers all stacks. The generated README pins the version in the `uv tool install` command. TypeScript-only projects use the `@j178/prek` devDependency.
 
 | Area | Hooks |
 | --- | --- |
