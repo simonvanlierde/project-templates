@@ -16,14 +16,12 @@
 {% endif %}{% if license != 'none' %}[![license](https://img.shields.io/badge/license-{{ license | replace('-', '--') }}-blue.svg)]({{ blob }}LICENSE)
 {% endif %}
 Status: experimental. It may change in ways that break your code, without notice.
-{% if public %}
-Questions and bugs: see [CONTRIBUTING.md]({{ blob }}.github/CONTRIBUTING.md).
-{% endif %}{% if project_description %}
+{% if project_description %}
 {{ project_description }}
 {% endif %}{% if public and license != 'none' and level | default('minimal') != 'minimal' %}
 ## Usage
 
-<!-- TODO: {% if not project_description %}say what this software does and the problem it solves, then {% endif %}show its basic use. The OpenSSF Best Practices badge asks for {{ 'both' if not project_description else 'it' }}. -->
+<!-- TODO: {% if not project_description %}say what this software does and the problem it solves, then {% endif %}show its basic use, with the install and the first command in ```sh fences. The OpenSSF Best Practices badge asks for {{ 'both' if not project_description else 'it' }}.{% if cold_install %} cold-install.yml runs those fences.{% endif %} -->
 
 Get it from the [releases](https://github.com/{{ github_user }}/{{ slug }}/releases){% if publish_to_pypi %}, from [PyPI](https://pypi.org/project/{{ slug }}/) (`uv add {{ slug }}`){% endif %}{% if publish_to_npm %}, from [npm](https://www.npmjs.com/package/{{ slug }}) (`pnpm add {{ slug }}`){% endif %}{% if publish_to_crates %}, from [crates.io](https://crates.io/crates/{{ crate_name }}) (`cargo {{ 'binstall' if rust_kind == 'binary' else 'add' }} {{ crate_name }}`){% endif %}, or clone the repository.
 {% endif %}{% set pages = 'https://' ~ github_user | lower ~ '.github.io/' ~ slug ~ '/' -%}
@@ -39,40 +37,9 @@ Get it from the [releases](https://github.com/{{ github_user }}/{{ slug }}/relea
 {% endif %}{% if 'python' in stacks and python_kind == 'data-pipeline' %}
 The pipeline writes one table per source to `{{ python_prefix }}data/processed/`. [ATTRIBUTION.md]({{ blob }}ATTRIBUTION.md) lists what this repository reuses, and on what terms.
 {% endif %}
-## Development
+## Contributing
 
-{# uv runs Python and installs prek; a TS-only project gets prek through pnpm. -#}
-{% set tools = [
-  ('[uv](https://docs.astral.sh/uv/)' ~ (' ' ~ uv_version ~ ' or later' if 'python' in stacks or docs_zensical else ''), 'python' in stacks or 'ts' not in stacks or docs_zensical),
-  ('[just](https://just.systems)', true),
-  ('[Node.js](https://nodejs.org) ' ~ node_version, has_pnpm or site != 'none' or docs_site),
-  ('[pnpm](https://pnpm.io)', has_pnpm),
-  ('[cargo](https://rustup.rs)', 'rust' in stacks),
-  ('[Go](https://go.dev/dl/)', 'go' in stacks),
-  ('Docker', 'docker' in stacks),
-] | selectattr('1') | map(attribute='0') | list -%}
-You need {{ tools[:-1] | join(', ') }} and {{ tools[-1] }}.
-
-```sh
-{% if 'python' in stacks %}uv sync{% if python_dir != '.' %} --directory {{ python_dir }}{% endif %}
-{% endif %}{% if 'ts' in stacks %}pnpm{% if ts_dir != '.' %} -C {{ ts_dir }}{% endif %} install
-{% endif %}{% if web_app %}pnpm{% if ts_dir != '.' %} -C {{ ts_dir }}{% endif %} exec playwright install chromium   # once per machine, for the e2e tests
-{% endif %}{% if 'rust' in stacks %}cargo install --locked cargo-nextest cargo-deny{% if rust_kind == 'library' %} cargo-semver-checks{% endif %}{% if rust_kind == 'library' and 'mutation' in test_extras %} cargo-mutants{% endif %}   # once per machine
-{% endif %}{% if 'go' in stacks %}go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@{{ golangci_lint_version }}   # once per machine, checked against sum.golang.org
-just go-sync     # writes go.sum, which govulncheck needs: commit it
-{% endif %}{% if 'ts' in stacks and 'python' not in stacks %}pnpm{% if ts_dir != '.' %} -C {{ ts_dir }}{% endif %} exec prek install     # git hooks
-{% else %}uv tool install prek=={{ prek_version }}   # once per machine, the version CI uses
-prek install     # git hooks
-{% endif %}```
-{% if 'docker' in stacks and docker_image %}
-The hadolint hook runs from its Docker image, so the git hooks need Docker running.
-{% endif %}
-```sh
-just check       # {{ 'lint, types and tests for every stack here' if stacks | reject('equalto', 'docker') | list else 'local checks' }}{% if 'docker' in stacks %} {{ "(it doesn't build the image: `just up` and the docker workflow do)" if docker_image else '(it validates compose.yaml and lints the shell scripts, and needs Docker)' }}{% endif %}
-just fmt         # apply each stack's fixes and formatting
-```
-
-The other tasks, the pipeline, deploys and CI are in [.github/MAINTAINING.md]({{ blob }}.github/MAINTAINING.md).
+{% if public %}Questions and bugs go in the issues. Pull requests are welcome: see [CONTRIBUTING.md]({{ blob }}.github/CONTRIBUTING.md). {% endif %}To work on the code, see [DEVELOPMENT.md]({{ blob }}DEVELOPMENT.md).
 
 ## License
 

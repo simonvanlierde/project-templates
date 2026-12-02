@@ -12,7 +12,7 @@
 {%- set go_run = 'golangci-lint run' if go_dir == '.' else "sh -c 'cd " ~ go_dir ~ " && exec golangci-lint run'" -%}
 # Run with prek, a drop-in pre-commit replacement: prek install && prek run -a
 #
-# {{ 'prek comes from the @j178/prek devDependency' if 'ts' in stacks and 'python' not in stacks else 'The README says how to install prek' }}. Revs are commit SHAs, since tags are
+# {{ 'prek comes from the @j178/prek devDependency' if 'ts' in stacks and 'python' not in stacks else 'DEVELOPMENT.md says how to install prek' }}. Revs are commit SHAs, since tags are
 # mutable; the dependency bot moves each SHA and its `# frozen:` tag together.
 
 # `prek install` sets up each of these: the commit message is checked as you commit, and

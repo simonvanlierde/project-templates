@@ -111,7 +111,7 @@ def test_good_repo_meets_its_level(tmp_path: Path):
     res = run(write(tmp_path, GOOD))
     assert statuses(res, "met") == {
         "lockfile", "dependency-bot", "workflow-hardening", "scorecard-workflow", "security-policy", "license",
-        "community-files", "test-policy", "changelog", "citation-file", "codemeta", "cold-install", "ci-tests",
+        "community-files", "test-policy", "changelog", "citation-file", "codemeta", "ci-tests",
     }  # fmt: skip
     assert res["license"] == ("met", "LICENSE (MIT)")
     assert res["ci-tests"] == ("met", ".github/workflows/ci.yml")
@@ -121,6 +121,8 @@ def test_good_repo_meets_its_level(tmp_path: Path):
     assert "community" in res["governance"][1]
     assert res["web-head-tags"] == ("not_applicable", "applies to traits web; the repo has none of them")
     assert res["readme"] == ("unchecked", "a person judges it (verify = review)")
+    assert res["cold-install"][0] == "not_applicable"
+    assert run(tmp_path, traits=("installable",))["cold-install"] == ("met", ".github/workflows/cold-install.yml")
     assert res["python-repo-review"][0] == "unchecked"
 
 

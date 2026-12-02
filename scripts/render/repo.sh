@@ -256,7 +256,7 @@ chmod +x "$fake/gh"
   grep -qxF -- 'api -X PUT repos/{owner}/{repo}/environments/preview' "$FAKE_LOG"
   grep -q 'environments/production' "$FAKE_LOG"
   (lacks -qF 'repos/{owner}/{repo}/pages' "$FAKE_LOG")
-  grep -q 'see .github/MAINTAINING.md' "$fake/out-cfp"
+  grep -q 'see the Maintainer tasks in DEVELOPMENT.md' "$fake/out-cfp"
 )
 # Renovate's app skips the review, so its PRs merge themselves, but never the checks.
 jq -e '.bypass_actors[1] == {actor_id: 2740, actor_type: "Integration", bypass_mode: "pull_request"}' d/.github/rulesets/main.json >/dev/null
@@ -337,8 +337,21 @@ test ! -e a/docs/accessibility.md
 grep -qx '# Accessibility statement' d/web/docs/accessibility.md
 # The README says experimental; only a public repo points to CONTRIBUTING.md.
 grep -qx 'Status: experimental. It may change in ways that break your code, without notice.' a/README.md
-grep -qxF 'Questions and bugs: see [CONTRIBUTING.md](.github/CONTRIBUTING.md).' a/README.md
-(lacks -q 'Questions and bugs' b/README.md)
+grep -qxF '## Contributing' a/README.md
+grep -qF 'Pull requests are welcome: see [CONTRIBUTING.md](.github/CONTRIBUTING.md). To work on the code, see [DEVELOPMENT.md](DEVELOPMENT.md).' a/README.md
+grep -qF 'To work on the code, see [DEVELOPMENT.md](DEVELOPMENT.md).' b/README.md
+(lacks -q -e 'CONTRIBUTING.md' -e 'Pull requests' b/README.md)
+# The README is for users: setup lives in DEVELOPMENT.md, which every repo gets, a private one too.
+for r in a b c d m; do
+  (lacks -qx '## Development' "$r/README.md")
+  grep -qx '## Set up' "$r/DEVELOPMENT.md"
+  grep -qx '## Check' "$r/DEVELOPMENT.md"
+  grep -qx '## Maintainer tasks' "$r/DEVELOPMENT.md"
+  grep -q '^just check ' "$r/DEVELOPMENT.md"
+done
+# shellcheck disable=SC2016 # literal backticks
+grep -qF '`DEVELOPMENT.md` has the setup' a/AGENTS.md
+grep -qF '[DEVELOPMENT.md](../DEVELOPMENT.md)' a/.github/CONTRIBUTING.md
 grep -qx 'blank_issues_enabled: false' a/.github/ISSUE_TEMPLATE/config.yml
 grep -qx '    url: https://github.com/example-org/render-me/blob/main/.github/CONTRIBUTING.md' \
   a/.github/ISSUE_TEMPLATE/config.yml

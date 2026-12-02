@@ -12,7 +12,8 @@ changes are marked **Breaking**.
 
 ### Changed
 
-- The root `README.md` keeps only what users need, and a short Development block: the tools, the one-time setup, `just check` and `just fmt`. The other `just` recipes, the pipeline, deploy, site and documentation detail (Cloudflare setup, page-weight budget, previews) move to the new `.github/MAINTAINING.md`, which every repo gets. Run `copier update`; a README you edited may conflict where those sections were.
+- The root `README.md` is for users: what the project does, install, usage, links, a `## Contributing` line, citation and licence. A new `DEVELOPMENT.md` at the repository root, rendered for every repo, holds `## Set up`, `## Check` (`just check`, `just fmt`, `just hooks` and the other recipes) and `## Maintainer tasks` (release, deploy, site, documentation, previews, pipeline upkeep). A new render's README has no `## Development` block. Updates never overwrite `README.md`, so move that block into `DEVELOPMENT.md` yourself. `CONTRIBUTING.md`, `AGENTS.md` and the `just repo-settings` message point to `DEVELOPMENT.md`.
+- `cold-install.yml` renders only for a project that sets `publish_to_pypi`, `publish_to_npm` or `publish_to_crates`. It runs the `sh` blocks under the README's `## Usage` from a clean container, with each registry install line of the package rewritten to install from the checkout, and prints a notice, without failing, when `## Usage` has no such block. Other projects lose the workflow on `copier update`: their build is tested in CI already. The `cold-install` requirement in `levels.toml` now applies to a new `installable` trait.
 - The `typos` hook reports misspellings and fails without writing a fix. Its fixes had changed valid words: place names, URLs, data files and bundled short flags in scripts. Fix the word, or list it in `_typos.toml`. Run `copier update`; nothing else to do.
 
 ## [0.18.0] - 2026-12-02

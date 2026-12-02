@@ -10,7 +10,7 @@ local checks, CI and a weekly template update PR.
    [pick your stacks](usage.md#choosing-your-stacks) yourself.
 2. Install the tools in the [quick start](https://github.com/simonvanlierde/project-templates#quick-start)
    and run Copier in an empty repository.
-3. Follow the generated README and run `just check`.
+3. Follow the generated DEVELOPMENT.md and run `just check`.
 
 ## Reference
 

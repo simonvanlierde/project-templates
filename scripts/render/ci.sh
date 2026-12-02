@@ -3,63 +3,86 @@
 # CI workflows and badges: cold-install, pins, Scorecard, howfairis, advisories,
 # citations, Codecov, CodSpeed, profiling, mutation and property testing.
 
-# cold-install.yml runs the README's Development blocks. Run its step with `bash -ex`
-# swapped for `cat`, and without the chown, to see which commands it picks: d's README
-# has the install lines and `just check`, and the Docker, pipeline and e2e recipes are
-# left out.
+# cold-install.yml runs the ```sh blocks under the README's `## Usage`, with each registry
+# install line of the package rewritten to install from the checkout. Run its step with
+# `bash -ex` swapped for `cat`, and without the chown, to see the script it would run.
 cold() {
   awk '/^        run: \|-$/ {on = 1; next} on && NF && !/^          / {exit} on' \
     "$1/.github/workflows/cold-install.yml" |
     sed 's/^          //; /^chown /d; s/^bash -ex /cat /' | (cd "$1" && RUNNER_TEMP=$out bash)
 }
-cold d >"$out/d-readme.sh"
-grep -qx 'uv sync --directory pipe' "$out/d-readme.sh"
-grep -q '^pnpm -C web exec playwright install chromium' "$out/d-readme.sh"
-grep -q '^just check ' "$out/d-readme.sh"
-(lacks -E '^just +(up|pipeline|data-release|ts-e2e)' "$out/d-readme.sh")
-cold c >"$out/c-readme.sh"
-grep -q '^just check ' "$out/c-readme.sh"
-(lacks -q -- '-mutation' "$out/c-readme.sh")
-cold m >"$out/m-readme.sh"
-grep -q '^just check ' "$out/m-readme.sh"
-(lacks -qE -- '-(mutation|property)' "$out/m-readme.sh")
-# Any sh, bash or shell fence, trailing spaces and all. Indented slow recipes are
-# dropped too; other languages and other sections are not run.
-mkdir -p "$out/fence/.github/workflows"
-cp d/.github/workflows/cold-install.yml "$out/fence/.github/workflows/"
-printf '%s\n' '## Development' '```shell' 'echo from-shell' '```' '```sh ' '  just up' \
-  'echo from-sh' '```' '```python' 'echo from-python' '```' '## License' '```sh' \
-  'echo from-license' '```' >"$out/fence/README.md"
-cold "$out/fence" >"$out/fence-readme.sh"
-test "$(cat "$out/fence-readme.sh")" = $'echo from-shell\necho from-sh'
-# k kept its own README, which has no Development block: the job says what to do.
-if cold k >/dev/null 2>"$out/k-cold.log"; then
-  echo "cold-install ran on a README with no Development block" >&2
-  exit 1
-fi
-grep -qF 'or delete .github/workflows/cold-install.yml' "$out/k-cold.log"
+# A render's workflow beside a README made of the lines on stdin.
+usage_fixture() {
+  mkdir -p "$out/usage-$1/.github/workflows"
+  cp "$1/.github/workflows/cold-install.yml" "$out/usage-$1/.github/workflows/"
+  {
+    printf '%s\n' '# x' '## Usage' '```sh'
+    cat
+    printf '%s\n' '```' '```python' 'print("not run")' '```' '## License' '```sh' 'echo from-license' '```'
+  } >"$out/usage-$1/README.md"
+}
+# c publishes to PyPI and npm: the install lines point at the checkout, the other lines stay.
+printf '%s\n' 'uv add mono-me' '  pnpm add mono-me' 'mono-me --version' 'pip install other-package' | usage_fixture c
+cold "$out/usage-c" >"$out/c-usage.sh"
+# shellcheck disable=SC2016 # literal $src and $tgz: run.sh expands them
+{
+  grep -qxF 'uv pip install "$src/api"' "$out/c-usage.sh"
+  grep -qxF '  pnpm add "$tgz"' "$out/c-usage.sh"
+  grep -qxF 'mono-me --version' "$out/c-usage.sh"
+  grep -qxF 'pip install other-package' "$out/c-usage.sh"
+  grep -qxF 'uv venv "$RUNNER_TEMP/venv"' "$out/c-usage.sh"
+  grep -qF 'cd "$src/apps/web" && pnpm install --frozen-lockfile && pnpm pack' "$out/c-usage.sh"
+  (lacks -q -e 'print("not run")' -e from-license -e 'cargo' "$out/c-usage.sh")
+}
+# m publishes to npm only: no uv, no cargo.
+printf '%s\n' 'pnpm add mutate-me' | usage_fixture m
+cold "$out/usage-m" >"$out/m-usage.sh"
+# shellcheck disable=SC2016 # literal $tgz
+grep -qxF 'pnpm add "$tgz"' "$out/m-usage.sh"
+(lacks -q -e 'uv ' -e cargo "$out/m-usage.sh")
+# crates: a binary installs with --path, a library is added to a scratch crate.
+printf '%s\n' 'cargo binstall crates-bin' | usage_fixture cb
+cold "$out/usage-cb" >"$out/cb-usage.sh"
+# shellcheck disable=SC2016 # literal $src
+grep -qxF 'cargo install --locked --path "$src/."' "$out/cb-usage.sh"
+(lacks -q 'cargo init' "$out/cb-usage.sh")
+printf '%s\n' 'cargo add crates-lib' | usage_fixture cl
+cold "$out/usage-cl" >"$out/cl-usage.sh"
+# shellcheck disable=SC2016 # literal $src
+grep -qxF 'cargo add --path "$src/crates/lib"' "$out/cl-usage.sh"
+grep -q '^cargo init --lib' "$out/cl-usage.sh"
+# The README a new render ships has no sh block under Usage: the job prints a notice and passes.
+cold m >"$out/m-notice.log"
+grep -qF '::notice::README.md has no sh block under ## Usage' "$out/m-notice.log"
+# Only a project that publishes gets the workflow, with its default extras or an explicit cold_install:
+# the web app and pipeline d, the Python app w and the unpublished a render none.
+for r in d a w; do test ! -e "$r/.github/workflows/cold-install.yml"; done
+for r in c m cb cl cn; do test -f "$r/.github/workflows/cold-install.yml"; done
+# A project that publishes to npm and crates.io installs both.
+grep -qF 'cargo init' cn/.github/workflows/cold-install.yml
+grep -qF 'pnpm pack' cn/.github/workflows/cold-install.yml
+(lacks -q 'uv venv' cn/.github/workflows/cold-install.yml)
 # cold_install defaults on from the standard level (a), off at minimal (x) and in a private repo (b).
-test -f "$out/a/.github/workflows/cold-install.yml"
-test ! -e "$out/x/.github/workflows/cold-install.yml"
-test -f "$out/h/.github/workflows/cold-install.yml"
-test ! -e "$out/b/.github/workflows/cold-install.yml"
-test -f "$out/d/.github/workflows/cold-install.yml"
-grep -qx '  schedule:' "$out/d/.github/workflows/cold-install.yml"
-# A change to the interpreter pin can break the first setup. A lockfile change doesn't
+# The workflow itself renders only for a project that publishes (h and a do not).
+grep -qx 'extras:' a/.copier-answers.yml
+grep -qx -- '- cold_install' a/.copier-answers.yml
+grep -qx -- '- cold_install' h/.copier-answers.yml
+(lacks -qx -- '- cold_install' x/.copier-answers.yml)
+(lacks -qx -- '- cold_install' b/.copier-answers.yml)
+grep -qx '  schedule:' c/.github/workflows/cold-install.yml
+# A change to the interpreter pin can break the first install. A lockfile change doesn't
 # trigger a pull request run; the weekly run covers dependency drift.
-grep -qxF '    paths: [README.md, .github/workflows/cold-install.yml, justfile, "just/**", "**/.python-version"]' "$out/d/.github/workflows/cold-install.yml"
-# py-matrix is a library recipe over the versions python.yml tests, and cold-install skips it.
+grep -qxF '    paths: [README.md, .github/workflows/cold-install.yml, "**/.python-version"]' c/.github/workflows/cold-install.yml
+# py-matrix is a library recipe over the versions python.yml tests.
 # shellcheck disable=SC2016 # the recipe's literal "$v"
 grep -qF 'for v in 3.12 3.13 3.14; do uv --directory api run --isolated --locked --python "$v" pytest' c/just/python.just
 grep -qF 'python: ["3.12", "3.13", "3.14"]' c/.github/workflows/python.yml
-grep -qF 'just py-matrix ' c/.github/MAINTAINING.md
+grep -qF 'just py-matrix ' c/DEVELOPMENT.md
 (lacks -q 'py-matrix' a/just/python.just d/just/python.just)
 (lacks -q 'py-matrix' c/.github/workflows/python.yml)
-cold c >"$out/c-matrix.sh"
-(lacks -q 'py-matrix' "$out/c-matrix.sh")
-# The README installs the prek that checks.yml runs, and justfile explains the SKIP gap.
+# DEVELOPMENT.md installs the prek that checks.yml runs, and justfile explains the SKIP gap.
 prek_ci=$(sed -n 's/^ *PREK_VERSION: *//p' c/.github/workflows/checks.yml)
-grep -qF "uv tool install prek==$prek_ci " a/README.md
+grep -qF "uv tool install prek==$prek_ci " a/DEVELOPMENT.md
 # The other two literal prek pins, so a Renovate bump that misses one fails here.
 grep -qx "  PREK_VERSION: $prek_ci" c/.github/workflows/advisories.yml
 grep -qxF "    \"@j178/prek\": \"^$prek_ci\"," a/package.json
@@ -105,7 +128,7 @@ test ! -e b/.github/workflows/scorecard.yml
 # and its basic use (OpenSSF interact, description_good, documentation_basics; Baseline
 # DO-01.01). m publishes to npm only. c is at level minimal, and b is private.
 grep -qx '## Usage' m/README.md
-grep -qF '<!-- TODO: say what this software does and the problem it solves, then show its basic use.' m/README.md
+grep -qF '<!-- TODO: say what this software does and the problem it solves, then show its basic use, with the install and the first command in ```sh fences.' m/README.md
 # shellcheck disable=SC2016 # literal backticks
 grep -qF 'Get it from the [releases](https://github.com/example-org/mutate-me/releases), from [npm](https://www.npmjs.com/package/mutate-me) (`pnpm add mutate-me`), or clone the repository.' m/README.md
 grep -qx '## Usage' h/README.md
@@ -373,8 +396,8 @@ grep -q -e 'unleash --diff' m/just/go.just
 for f in python rust go ts; do grep -q 'git merge-base' "m/just/$f.just"; done
 grep -q '^ts-mutation-diff base=' m/just/ts.just
 grep -q 'cd web$' m/just/ts.just
-grep -q '^just py-mutation-diff ' m/.github/MAINTAINING.md
-grep -q '^just ts-mutation-diff ' m/.github/MAINTAINING.md
+grep -q '^just py-mutation-diff ' m/DEVELOPMENT.md
+grep -q '^just ts-mutation-diff ' m/DEVELOPMENT.md
 # mutation_diff.py names only the changed methods, matches only_mutate and do_not_mutate as
 # globs the way mutmut does, and skips a function mutmut makes no mutant for (a decorator).
 mutdiff="$out/mutdiff"
@@ -436,7 +459,7 @@ assert cache["with"]["restore-keys"] == "go-fuzz-${{ runner.os }}-"
 assert steps.index(cache) < next(i for i, s in enumerate(steps) if s.get("run") == "just go-property")
 PY
 for stack in py ts rs go; do
-  grep -q "^just $stack-property " m/.github/MAINTAINING.md
+  grep -q "^just $stack-property " m/DEVELOPMENT.md
 done
 test -f m/py/tests/conftest.py
 test ! -e k/tests/conftest.py

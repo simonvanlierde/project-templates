@@ -14,7 +14,7 @@
     },
     "traits": {
       "type": "array",
-      "items": { "enum": ["web", "cli", "package", "pipeline", "numerics"] },
+      "items": { "enum": ["web", "cli", "package", "installable", "pipeline", "numerics"] },
       "uniqueItems": true
     },
     "levels_version": { "type": "string", "description": "`version` in the levels.toml read." },

@@ -21,8 +21,8 @@ for f in c/README.md c/api/README.md k/README.md m/README.md t/README.md; do
   (lacks -E '\]\([^h#]' "$f")
 done
 grep -qF '](https://github.com/example-org/mono-me/blob/main/README.md)' c/api/README.md
-grep -qF '](https://github.com/example-org/mono-me/blob/main/.github/MAINTAINING.md)' c/README.md
-grep -qF '](../.github/workflows/)' c/.github/MAINTAINING.md
+grep -qF '](https://github.com/example-org/mono-me/blob/main/DEVELOPMENT.md)' c/README.md
+grep -qF '](.github/workflows/)' c/DEVELOPMENT.md
 # Without publishing, the README keeps its relative links.
 grep -qF '](LICENSE)' d/README.md
 test -x a/.github/scripts/release-notes.sh

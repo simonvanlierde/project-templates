@@ -33,7 +33,7 @@ Install golangci-lint once per machine. The template pins the golangci-lint vers
 
 ## Git hooks
 
-[prek](https://prek.j178.dev), a drop-in pre-commit replacement, runs the hooks. One `.pre-commit-config.yaml` covers all stacks. The generated README pins the version in the `uv tool install` command. TypeScript-only projects use the `@j178/prek` devDependency.
+[prek](https://prek.j178.dev), a drop-in pre-commit replacement, runs the hooks. One `.pre-commit-config.yaml` covers all stacks. The generated DEVELOPMENT.md pins the version in the `uv tool install` command. TypeScript-only projects use the `@j178/prek` devDependency.
 
 | Area | Hooks |
 | --- | --- |

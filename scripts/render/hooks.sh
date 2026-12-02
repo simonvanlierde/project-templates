@@ -257,9 +257,9 @@ git -C a-hooks add ui/pnpm-lock.yaml
 (cd a-hooks && quiet "${prek[@]}" yamlfmt)
 git -C a-hooks diff --quiet ui/pnpm-lock.yaml
 # A Rust repo with the Starlight docs installs Node packages too: it ignores node_modules/, its
-# README asks for pnpm, and the YAML hooks leave the real lockfile that site.sh's build wrote alone.
+# DEVELOPMENT.md asks for pnpm, and the YAML hooks leave the real lockfile that site.sh's build wrote alone.
 grep -qx 'node_modules/' st/.gitignore
-grep -qF '[pnpm](https://pnpm.io)' st/README.md
+grep -qF '[pnpm](https://pnpm.io)' st/DEVELOPMENT.md
 rm -rf st-hooks
 cp -R st st-hooks
 cp "$out/st-build/docs-site/pnpm-lock.yaml" st-hooks/docs-site/

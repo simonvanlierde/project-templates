@@ -59,7 +59,7 @@ Each piece turns on with one value in `extras`.
 | Pull request benchmarks | `benchmarks.yml` (`codspeed` extra) | Runs CodSpeed instruction-count benchmarks on PRs that touch benchmarked code and on every push to `main`, using OIDC authentication. A public project's `CONTRIBUTING.md` asks for a benchmark case at the documented input bound for parsers and importers, and a release check of the capped entry points |
 | Documentation site build | `docs.yml` (`docs_site` extra) | Builds `docs/` on every pull request and push to `main` (Zensical in `--strict` mode, or Starlight followed by link, anchor, origin, script-hash and axe checks), and deploys that build from `main` to GitHub Pages |
 | Tests on macOS and Windows | `platforms.yml` (`platforms` extra) | Runs each stack's tests on `macos-latest` and `windows-latest` weekly, without lint or type checks. Also runs on a pull request that changes the workflow; not a required check |
-| Cold-install setup verification | `cold-install.yml` (`cold_install` extra) | Executes README development instructions in a minimal Debian container to catch missing prerequisites. Runs on a pull request that changes the README, `justfile`, `just/` or `.python-version`, and weekly |
+| Cold-install setup verification | `cold-install.yml` (`cold_install` extra) | Runs the README's `## Usage` install and quickstart in a minimal Debian container, installing from the checkout, to catch a step a user cannot follow. Renders only for a project that publishes to PyPI, npm or crates.io. Runs on a pull request that changes the README or `.python-version`, and weekly |
 
 ## Web apps and sites
 

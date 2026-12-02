@@ -3,7 +3,7 @@
 `level` sets how much a public repo commits to. Each level adds requirements to the one below it:
 
 - `minimal`: a public repo with few users. Locked and updated dependencies, hardened workflows, the Scorecard workflow and `SECURITY.md`.
-- `standard`, the default: every `minimal` and `standard` requirement that applies to the repo. The render adds the test policy and coding standards to `.github/CONTRIBUTING.md`, a `## Usage` section to a new render's README, `.github/first-release.md` with the OpenSSF badge step ([OpenSSF badge](#openssf-best-practices-badge)), and `cold-install.yml`.
+- `standard`, the default: every `minimal` and `standard` requirement that applies to the repo. The render adds the test policy and coding standards to `.github/CONTRIBUTING.md`, a `## Usage` section to a new render's README, `.github/first-release.md` with the OpenSSF badge step ([OpenSSF badge](#openssf-best-practices-badge)), and, for a project that publishes a package, `cold-install.yml`.
 - `community`: a repo that wants outside contributors. The render adds `GOVERNANCE.md`, `docs/roadmap.md`, `docs/assurance-case.md` and `docs/decisions/`, and the `dco` workflow, which every public repo gets, checks every pull request, maintainers' included.
 
 A private repo, or a public one without a license, is not on the ladder: copier skips the question.
@@ -19,6 +19,7 @@ A requirement applies to every repo, or only to repos with one of its traits. Th
 | `web` | `ts_kind=web-app`, or a `site` |
 | `cli` | A Rust or Go binary, or a Python `data-pipeline` (the computed `cli` answer) |
 | `package` | `publish_to_pypi`, `publish_to_npm`, or `publish_to_crates` with `rust_kind=library` |
+| `installable` | `publish_to_pypi`, `publish_to_npm` or `publish_to_crates`: something people install from a registry |
 | `pipeline` | `python_kind=data-pipeline` |
 | `numerics` | `python_kind=research` |
 
@@ -46,8 +47,8 @@ Levels version 0.18.0:
 | `api-break-check` | standard | package | CI checks each pull request for breaks in the public API (griffe, cargo-semver-checks or API Extractor). | automated | Semantic Versioning 2.0.0 | 2026-11-11 |
 | `citation-file` | standard | package, pipeline, numerics | `CITATION.cff` says how to cite the software. | automated | Citation File Format 1.2.0 | 2026-11-11 |
 | `codemeta` | standard | package, pipeline, numerics | `codemeta.json` describes the software for archives and registries. | automated | CodeMeta 3.0 | 2026-11-11 |
-| `readme` | standard | all | `README.md` says what the project is, its status, and how to run or develop it. Material only maintainers act on, such as deploy and release steps, lives in `docs/`, `CONTRIBUTING.md` or `.github/MAINTAINING.md`. | review | OpenSSF Best Practices passing (description_good, interact) | 2026-11-11 |
-| `cold-install` | standard | all | A CI workflow runs the README's setup steps in a clean container. | automated | project-templates | 2026-11-11 |
+| `readme` | standard | all | `README.md` says what the project is, its status, and and how to install and use it. Setup, checks and material only maintainers act on, such as deploy and release steps, live in `DEVELOPMENT.md`, `docs/` or `CONTRIBUTING.md`. | review | OpenSSF Best Practices passing (description_good, interact) | 2026-11-11 |
+| `cold-install` | standard | installable | A CI workflow runs the README's `## Usage` install and quickstart in a clean container, installing from the checkout. | automated | project-templates | 2026-11-11 |
 | `platforms-ci` | standard | cli, package | A CI workflow runs the tests on macOS and Windows at least once a week. | automated | project-templates | 2026-12-02 |
 | `docs-structure` | standard | package, cli | `docs/` holds Markdown split into tutorials, how-to guides, reference and explanation, and the reference is generated or tested against the code. | review | Diátaxis | 2026-11-11 |
 | `docs-site` | standard | package, cli | When outside users need search or versioned docs, `docs/` builds a search-indexed site from the same Markdown. | review | project-templates | 2026-11-11 |

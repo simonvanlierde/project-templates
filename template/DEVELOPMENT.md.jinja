@@ -1,16 +1,44 @@
 {#- Trailing punctuation in a heading trips rumdl (MD026). -#}
-{#- Relative links: this file lives in .github/, and PyPI and npm do not show it. -#}
-{%- set blob = '../' -%}
-{%- set tree = '../' -%}
-# Maintaining {{ project_name | regex_replace('[.,;:!?]+$', '') }}
+{#- Relative links: this file is at the repository root, and PyPI and npm do not show it. -#}
+{%- set blob = '' -%}
+{%- set tree = '' -%}
+# Developing {{ project_name | regex_replace('[.,;:!?]+$', '') }}
 
-[The README](../README.md) says how to install the tools{% if stacks | reject('equalto', 'docker') | list %}, the dependencies{% endif %} and the git hooks, and gives `just check` and `just fmt`. This page holds the rest of what the people who work on the project need.
+How to set up the project, run its checks and look after it. [The README](README.md) is for the people who use it.
 
-## Tasks
+## Set up
 
-`just` lists local tasks. [.github/workflows/]({{ tree }}.github/workflows/) also runs checks beyond `just check`.
+{# uv runs Python and installs prek; a TS-only project gets prek through pnpm. -#}
+{% set tools = [
+  ('[uv](https://docs.astral.sh/uv/)' ~ (' ' ~ uv_version ~ ' or later' if 'python' in stacks or docs_zensical else ''), 'python' in stacks or 'ts' not in stacks or docs_zensical),
+  ('[just](https://just.systems)', true),
+  ('[Node.js](https://nodejs.org) ' ~ node_version, has_pnpm or site != 'none' or docs_site),
+  ('[pnpm](https://pnpm.io)', has_pnpm),
+  ('[cargo](https://rustup.rs)', 'rust' in stacks),
+  ('[Go](https://go.dev/dl/)', 'go' in stacks),
+  ('Docker', 'docker' in stacks),
+] | selectattr('1') | map(attribute='0') | list -%}
+You need {{ tools[:-1] | join(', ') }} and {{ tools[-1] }}.
 
 ```sh
+{% if 'python' in stacks %}uv sync{% if python_dir != '.' %} --directory {{ python_dir }}{% endif %}
+{% endif %}{% if 'ts' in stacks %}pnpm{% if ts_dir != '.' %} -C {{ ts_dir }}{% endif %} install
+{% endif %}{% if web_app %}pnpm{% if ts_dir != '.' %} -C {{ ts_dir }}{% endif %} exec playwright install chromium   # once per machine, for the e2e tests
+{% endif %}{% if 'rust' in stacks %}cargo install --locked cargo-nextest cargo-deny{% if rust_kind == 'library' %} cargo-semver-checks{% endif %}{% if rust_kind == 'library' and 'mutation' in test_extras %} cargo-mutants{% endif %}   # once per machine
+{% endif %}{% if 'go' in stacks %}go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@{{ golangci_lint_version }}   # once per machine, checked against sum.golang.org
+just go-sync     # writes go.sum, which govulncheck needs: commit it
+{% endif %}{% if 'ts' in stacks and 'python' not in stacks %}pnpm{% if ts_dir != '.' %} -C {{ ts_dir }}{% endif %} exec prek install     # git hooks
+{% else %}uv tool install prek=={{ prek_version }}   # once per machine, the version CI uses
+prek install     # git hooks
+{% endif %}```
+{% if 'docker' in stacks and docker_image %}
+The hadolint hook runs from its Docker image, so the git hooks need Docker running.
+{% endif %}
+## Check
+
+```sh
+just check       # {{ 'lint, types and tests for every stack here' if stacks | reject('equalto', 'docker') | list else 'local checks' }}{% if 'docker' in stacks %} {{ "(it doesn't build the image: `just up` and the docker workflow do)" if docker_image else '(it validates compose.yaml and lints the shell scripts, and needs Docker)' }}{% endif %}
+just fmt         # apply each stack's fixes and formatting
 just hooks       # run commit hooks on all files. Some hooks rewrite files.{% if 'python' in stacks and python_kind == 'library' %}
 just py-matrix   # the tests on every Python version CI covers ({{ python_min }} to {{ python_version }}){% endif %}{% if 'mutation' in test_extras %}{% for prefix, on in [('py', 'python' in stacks and python_kind == 'library'), ('ts', 'ts' in stacks and ts_kind == 'library'), ('rs', 'rust' in stacks and rust_kind == 'library'), ('go', 'go' in stacks and go_kind == 'library')] if on %}
 just {{ prefix }}-mutation   # do the tests catch planted bugs? Slow: CI runs it weekly (mutation.yml)
@@ -22,6 +50,8 @@ just pipeline    # fetch, build and validate every source in sources.toml{% if c
 just data-release   # write the folder to publish: the redistributable data, datapackage.json, SHA256SUMS{% endif %}{% endif %}{% if 'docker' in stacks %}
 just up          # {{ 'run each service in its container, rebuilt on source changes' if docker_image else 'start the stack in the background (docker compose up -d --wait)' }}{% endif %}
 ```
+
+`just` lists every local task. [.github/workflows/]({{ tree }}.github/workflows/) also runs checks beyond `just check`.
 {% if 'python' in stacks and python_kind == 'data-pipeline' %}{% set d = python_prefix %}
 ## Pipeline
 
@@ -33,16 +63,12 @@ The project-wide `output_format` in `sources.toml` selects Parquet; set it to `"
 `just validate` checks the published output against the fetch
 records. Neither directory goes into git.{% if citable %} `just data-release` writes `{{ d }}release/` for publishing and `just data-release-check` checks it.{% endif %} [ATTRIBUTION.md]({{ blob }}ATTRIBUTION.md) lists what
 this repository reuses, and on what terms.
+{% endif %}
+## Maintainer tasks
 
-Commit `{{ d }}data/fetches.jsonl` after a fetch that changes it: it holds checksums, not
-data, and is the history of every version of each source. Once a week, CI fetches again
-and comments on a "Source data revised upstream" issue when a source changed, so keep
-Issues turned on for this repository.
-A source with a `sha256` pin in `sources.toml` never reaches that issue: new bytes fail
-`just fetch` on every run, pull requests included. Pin the new hash once you have checked the
-revision.
-{% endif %}{% if web_app %}{% set d = ts_prefix %}
-## Deploy
+The maintainer runs `just release X.Y.Z`. [Publishing](https://github.com/simonvanlierde/project-templates/blob/main/docs/setup.md#publishing) has the steps and the one-time setup.
+{% if web_app %}{% set d = ts_prefix %}
+### Deploy
 
 `pnpm{% if ts_dir != '.' %} -C {{ ts_dir }}{% endif %} dev` serves the app with live reload. The app runs on a Cloudflare Worker
 that serves the build as static assets{% if worker %}, with [`{{ d }}worker/index.ts`]({{ blob }}{{ d }}worker/index.ts) in front of `/api/*`{% endif %}, configured in [`{{ d }}wrangler.jsonc`]({{ blob }}{{ d }}wrangler.jsonc). CI deploys it: every
@@ -60,6 +86,8 @@ One-time setup, for production and previews alike:
 
 Without the token, the deploy jobs skip with a notice. {% if custom_domain %}The production job attaches the custom domain `{{ custom_domain }}`, whose zone must be in the same Cloudflare account. {% elif site_path %}The production job routes `{{ route_host }}{{ site_path }}` and the paths under it to the Worker, on the zone that holds `{{ route_host }}`, which must be in the same Cloudflare account; the host's other paths stay with whatever serves them now. The route needs a proxied (orange-cloud) DNS record for `{{ route_host }}`, since `--route` creates none. The app builds under `{{ site_path }}/`, so `pnpm{% if ts_dir != '.' %} -C {{ ts_dir }}{% endif %} dev` and the previews serve it there too. {% endif %}For {% if custom_domain %}another{% else %}a{% endif %} custom domain, set `site_url` with `copier update --data site_url=https://<domain>`.{% if worker %} `pnpm{% if ts_dir != '.' %} -C {{ ts_dir }}{% endif %} exec wrangler dev` serves the last build and the Worker together.{% endif %}
 
+### Legal pages
+
 {% if user_data == 'accounts' -%}
 The footer links the [accessibility statement]({{ blob }}{{ d }}docs/accessibility.md), the
 [privacy statement]({{ blob }}{{ d }}docs/privacy.md) and the [terms of use]({{ blob }}{{ d }}docs/terms.md), which the
@@ -70,22 +98,30 @@ The footer links the [accessibility statement]({{ blob }}{{ d }}docs/accessibili
 {%- endif %}
 Nothing checks them before a deploy, so an app can ship first. Fill in their TODOs before you share it widely or once it stores personal data.
 [Tips for filling them in](https://github.com/simonvanlierde/project-templates/blob/main/docs/web-legal.md).
-
-### Pull request previews
-
-Each pull request that is open, not a draft, not from a bot and not from `chore/copier-update` gets its own Cloudflare Worker, `{{ worker_slug }}-pr-<number>`, deployed from the same `wrangler.jsonc` under that name and deleted again when the pull request closes or turns draft ([how it works](https://github.com/simonvanlierde/project-templates/blob/main/docs/hosting.md#pull-request-previews)). Its link appears as a comment on the pull request, updated on each push.
 {% endif %}{% if site != 'none' %}
-## Site
+### Site
 
 The {{ 'Astro site' if site == 'astro' else 'page' }} in [`site/`]({{ tree }}site) is for the people who use this project. `just site` builds it into `{{ site_out }}/`{% if site == 'astro' %}, from the lockfile that `just site-sync` writes{% endif %}. {% if site_on_workers %}Every push to `main` deploys that build to the Cloudflare Worker `{{ worker_slug }}-site`, configured in [`wrangler.site.jsonc`]({{ blob }}wrangler.site.jsonc){% if site_domain %}, at `{{ site_url }}`{% endif %}.{% if worker %} [`site/worker/index.mjs`]({{ blob }}site/worker/index.mjs) answers `/api/*` in front of the files, and `just site` runs its tests first.{% endif %} The site is public, even when the repo is private.{% else %}Every push to `main` deploys that build to GitHub Pages, at `https://{{ github_user | lower }}.github.io/{{ slug }}/`. A Pages site is public, even when the repo is private.{% endif %}
 
 CI fails when a page's first visit, gzipped, weighs over its budget: 200 kB unless [`.github/scripts/page-weight.mjs`]({{ blob }}.github/scripts/page-weight.mjs) sets another. `just site-page-weight` runs the same check after `just site`.
-{% if not web_app %}
-### Pull request previews
-{% endif %}
-Each pull request that is open, not a draft, not from a bot and not from `chore/copier-update` gets a preview of the site on its own Cloudflare Worker, `{{ worker_slug }}-site-pr-<number>`, deleted again when the pull request closes or turns draft ([how it works](https://github.com/simonvanlierde/project-templates/blob/main/docs/hosting.md#pull-request-previews)). Its link appears as a comment on the pull request, updated on each push. {% if site_on_workers %}One-time setup: run `just repo-settings`, which creates the `preview` and `production` environments, then add the secrets `CLOUDFLARE_API_TOKEN` (a custom token with Account > Workers Scripts: Edit{% if site_domain %}; only `production`'s token also gets Zone > Workers Routes: Edit for the zone of `{{ site_domain }}`, as previews run pull request code{% endif %}) and `CLOUDFLARE_ACCOUNT_ID` to both, and give the Cloudflare account a workers.dev subdomain if it has none yet. Previews run the pull request's code with their token, so with one token in both, anyone who can push a branch can deploy over the production site; a second Cloudflare account's token and ID in `preview` keep them apart ([details](https://github.com/simonvanlierde/project-templates/blob/main/docs/hosting.md#pull-request-previews)). Without the token, the deploy and the previews skip with a notice.{% else %}One-time setup: run `just repo-settings`, which creates the `preview` environment and sets Pages to deploy from Actions, then add the secrets `CLOUDFLARE_API_TOKEN` (a custom token with Account > Workers Scripts: Edit) and `CLOUDFLARE_ACCOUNT_ID` to the `preview` environment, and give the Cloudflare account a workers.dev subdomain if it has none yet. Without the token, the previews skip with a notice.{% endif %} Previews are public: anyone with the address can open one.
 {% endif %}{% if docs_site %}
-## Documentation
+### Documentation
 
 The documentation is the Markdown in [`docs/`]({{ tree }}docs), published at `https://{{ github_user | lower }}.github.io/{{ slug }}/`{% if docs_api %} with an API reference from the docstrings{% endif %}. {% if docs_zensical %}Run `just docs-sync` and commit `docs-site/uv.lock` before the first build. {% endif %}`just docs` builds it into `_docs/` and fails on a broken link, `just docs-serve` previews it, and every push to `main` deploys it to GitHub Pages once `just repo-settings` has turned Pages on. A Pages site is public, even when the repo is private. CI fails when a page's first visit, gzipped, weighs over its budget: 200 kB unless [`.github/scripts/page-weight.mjs`]({{ blob }}.github/scripts/page-weight.mjs) sets another. `just docs-page-weight` runs the same check after `just docs`.
+{% endif %}{% if web_app or site != 'none' %}
+### Pull request previews
+
+{% if web_app %}Each pull request that is open, not a draft, not from a bot and not from `chore/copier-update` gets its own Cloudflare Worker, `{{ worker_slug }}-pr-<number>`, deployed from the same `wrangler.jsonc` under that name and deleted again when the pull request closes or turns draft ([how it works](https://github.com/simonvanlierde/project-templates/blob/main/docs/hosting.md#pull-request-previews)). Its link appears as a comment on the pull request, updated on each push.
+{% endif %}{% if site != 'none' %}
+Each pull request that is open, not a draft, not from a bot and not from `chore/copier-update` gets a preview of the site on its own Cloudflare Worker, `{{ worker_slug }}-site-pr-<number>`, deleted again when the pull request closes or turns draft ([how it works](https://github.com/simonvanlierde/project-templates/blob/main/docs/hosting.md#pull-request-previews)). Its link appears as a comment on the pull request, updated on each push. {% if site_on_workers %}One-time setup: run `just repo-settings`, which creates the `preview` and `production` environments, then add the secrets `CLOUDFLARE_API_TOKEN` (a custom token with Account > Workers Scripts: Edit{% if site_domain %}; only `production`'s token also gets Zone > Workers Routes: Edit for the zone of `{{ site_domain }}`, as previews run pull request code{% endif %}) and `CLOUDFLARE_ACCOUNT_ID` to both, and give the Cloudflare account a workers.dev subdomain if it has none yet. Previews run the pull request's code with their token, so with one token in both, anyone who can push a branch can deploy over the production site; a second Cloudflare account's token and ID in `preview` keep them apart ([details](https://github.com/simonvanlierde/project-templates/blob/main/docs/hosting.md#pull-request-previews)). Without the token, the deploy and the previews skip with a notice.{% else %}One-time setup: run `just repo-settings`, which creates the `preview` environment and sets Pages to deploy from Actions, then add the secrets `CLOUDFLARE_API_TOKEN` (a custom token with Account > Workers Scripts: Edit) and `CLOUDFLARE_ACCOUNT_ID` to the `preview` environment, and give the Cloudflare account a workers.dev subdomain if it has none yet. Without the token, the previews skip with a notice.{% endif %} Previews are public: anyone with the address can open one.
+{% endif %}{% endif %}{% if 'python' in stacks and python_kind == 'data-pipeline' %}{% set d = python_prefix %}
+### Pipeline upkeep
+
+Commit `{{ d }}data/fetches.jsonl` after a fetch that changes it: it holds checksums, not
+data, and is the history of every version of each source. Once a week, CI fetches again
+and comments on a "Source data revised upstream" issue when a source changed, so keep
+Issues turned on for this repository.
+A source with a `sha256` pin in `sources.toml` never reaches that issue: new bytes fail
+`just fetch` on every run, pull requests included. Pin the new hash once you have checked the
+revision.
 {% endif -%}

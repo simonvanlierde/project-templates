@@ -71,9 +71,9 @@ git init</code></pre>
 <p data-chooser-status role="status"></p>
 <p>The command uses the latest released template. Copier asks for the remaining details, including the project owner and author. A web app also asks what user data it keeps. Choose advanced settings in Copier if you need different defaults.</p>
 <h3>Run the first checks</h3>
-<p>Complete Development setup in the generated README. Then run these commands in order:</p>
+<p>Complete Set up in the generated DEVELOPMENT.md. Then run these commands in order:</p>
 <ol data-chooser-checks></ol>
-<p>To deploy a web app, follow the Cloudflare setup in the generated .github/MAINTAINING.md.</p>
+<p>To deploy a web app, follow the Cloudflare setup in the Maintainer tasks in the generated DEVELOPMENT.md.</p>
 </section>
 </div>
 

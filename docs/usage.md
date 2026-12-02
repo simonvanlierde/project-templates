@@ -237,7 +237,8 @@ Both files are yours after the first render.
 require that stack; `property` and `mutation` require a library kind.
 
 Public, licensed repos at `standard` or `community` start with `cold_install`, plus
-`platforms` for CLIs and libraries.
+`platforms` for CLIs and libraries. `cold_install` renders `cold-install.yml` only when
+the project sets `publish_to_pypi`, `publish_to_npm` or `publish_to_crates`.
 
 To change extras later:
 
