@@ -187,7 +187,8 @@ jobs:
       - id: changes
         if: github.event_name == 'pull_request'
         run: |
-          files=$(git diff --name-only HEAD^1 HEAD)
+          # Count both sides of a rename so a moved app file cannot look docs-only.
+          files=$(git diff --no-renames --name-only HEAD^1 HEAD)
           if [ -n "$files" ] && ! grep -qvE '^([^/]+|\.github/.+)\.md$' <<<"$files"; then
             echo "::notice::Only docs changed, so e2e skips."
             echo "docs-only=true" >> "$GITHUB_OUTPUT"
