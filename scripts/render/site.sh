@@ -21,7 +21,7 @@ for r in x r d; do
   grep -qF '"workers_dev": true' "$r/wrangler.site.jsonc"
   wf=$r/.github/workflows/site.yml
   # Least privilege: contents: read for the workflow, Pages rights on the deploy job alone.
-  sed -n '1,/^jobs:/p' "$wf" | grep -qx '  contents: read'
+  sed -n '1,/^jobs:/p' "$wf" | has -qx '  contents: read'
   test "$(grep -c 'pages: write' "$wf")" = 1
   test "$(grep -c 'id-token: write' "$wf")" = 1
   deploy_job=$(sed -n '/^  deploy:$/,/^  [a-z]/p' "$wf")
@@ -96,7 +96,7 @@ grep -qF 'og:image:alt" content="hush-me: Tidies &#34;&lt;b&gt;&#34; tags &amp; 
 jq -e '.rules[0].parameters.required_status_checks | any(.context == "site: build")' x/.github/rulesets/main-checks.json >/dev/null
 jq -e '.rules[0].parameters.required_status_checks | any(.context == "site: build")' y/.github/rulesets/main-checks.json >/dev/null
 (lacks -q '"site: build"' c/.github/rulesets/main-checks.json)
-sed -n '/^check:/,/^$/p' y/justfile | grep -qx '    @just site'
+sed -n '/^check:/,/^$/p' y/justfile | has -qx '    @just site'
 (sed -n '/^check:/,/^$/p' x/justfile | lacks -q 'just site')
 
 # Docs site: m (nested src), k (flat) and h (Go) select docs_site in extras; ds is a library
@@ -125,7 +125,7 @@ for r in m k h ds; do
   grep -qx '      - run: just docs' "$wf"
   grep -qx '          path: _docs' "$wf"
   test "$(grep -c 'uses: actions/checkout@' "$wf")" = "$(grep -c 'persist-credentials: false' "$wf")"
-  sed -n '/^  deploy:$/,$p' "$wf" | grep -qxF "    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'"
+  sed -n '/^  deploy:$/,$p' "$wf" | has -qxF "    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'"
   grep -q 'build_type=workflow' "$r/justfile"
   # The page-weight budget, with no base path: Zensical links assets relatively.
   test -f "$r/.github/scripts/page-weight.mjs"
@@ -187,7 +187,7 @@ for r in st sp nw zs; do
   (lacks -q 'setup-uv' "$wf")
   test "$(grep -c 'pages: write' "$wf")" = 1
   test "$(grep -c 'uses: actions/checkout@' "$wf")" = "$(grep -c 'persist-credentials: false' "$wf")"
-  sed -n '/^  deploy:$/,$p' "$wf" | grep -qxF "    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'"
+  sed -n '/^  deploy:$/,$p' "$wf" | has -qxF "    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'"
   grep -q 'build_type=workflow' "$r/justfile"
 done
 # The policy starts from default-src 'none'; check.mjs refuses a host or * in the built pages.
@@ -434,7 +434,7 @@ for r in x r d y t; do
 done
 grep -qx '    node .github/scripts/page-weight.mjs _site' x/justfile
 grep -qx '    node .github/scripts/page-weight.mjs site/dist /site-me' y/justfile
-sed -n '/^check:/,/^$/p' y/justfile | grep -qx '    @just site-page-weight'
+sed -n '/^check:/,/^$/p' y/justfile | has -qx '    @just site-page-weight'
 for r in a w; do test ! -e "$r/.github/scripts/page-weight.mjs"; done
 (cd x && just site-page-weight) >x-page-weight.log 2>&1 || {
   cat x-page-weight.log >&2
@@ -580,10 +580,10 @@ for r in y t; do
   wf=$r/.github/workflows/site.yml
   grep -qx '          path: site/dist' "$wf"
   # The build job sets up node and pnpm from the site's own package.json.
-  sed -n '/^  build:$/,/^  deploy:$/p' "$wf" | grep -qx '          package_json_file: site/package.json'
-  sed -n '/^  build:$/,/^  deploy:$/p' "$wf" | grep -q 'uses: actions/setup-node@'
+  sed -n '/^  build:$/,/^  deploy:$/p' "$wf" | has -qx '          package_json_file: site/package.json'
+  sed -n '/^  build:$/,/^  deploy:$/p' "$wf" | has -q 'uses: actions/setup-node@'
   # Every push and pull request audits the site's dependencies, as each stack's CI job does.
-  sed -n '/^  build:$/,/^  deploy:$/p' "$wf" | grep -A1 -x '      - run: pnpm audit --audit-level=moderate' | grep -qx '        working-directory: site'
+  sed -n '/^  build:$/,/^  deploy:$/p' "$wf" | grep -A1 -x '      - run: pnpm audit --audit-level=moderate' | has -qx '        working-directory: site'
   # Pages serves the site under /<repo>/, and so does its preview.
   grep -qx "  base: \"/$([ "$r" = y ] && echo site-me || echo lib-me)\"," "$r/site/astro.config.mjs"
   # The lockfile it writes is skipped by the YAML hooks at any depth.
@@ -603,7 +603,7 @@ grep -qx '          version: "'"$pnpm_pin"'"' y/.github/workflows/site.yml
 grep -qF 'tar -xf "$RUNNER_TEMP/pages/artifact.tar" -C site/dist/site-me' y/.github/workflows/site.yml
 grep -qF "printf '/ /site-me/ 302\n' > site/dist/_redirects" y/.github/workflows/site.yml
 # The site's package.json gets its own Dependabot entry; Renovate finds every package.json.
-grep -A1 -x '  - package-ecosystem: npm' y/.github/dependabot.yml | grep -qx '    directory: /site'
+grep -A1 -x '  - package-ecosystem: npm' y/.github/dependabot.yml | has -qx '    directory: /site'
 (lacks -q 'directory: /site' x/.github/dependabot.yml)
 (lacks -q 'ignorePaths\|enabledManagers' d/renovate.json5)
 # A root package's tools leave the site alone: knip reports none of it, biome skips the
@@ -812,7 +812,7 @@ grep -qx '    node --test site/worker/index.test.mjs' cfp/justfile
 (cd cfp && just site >/dev/null 2>&1)
 test -f cfp/_site/index.html
 test ! -e cfp/_site/worker
-sed -n '/^  build:$/,/^  deploy:$/p' cfp/.github/workflows/site.yml | grep -q 'uses: actions/setup-node@'
+sed -n '/^  build:$/,/^  deploy:$/p' cfp/.github/workflows/site.yml | has -q 'uses: actions/setup-node@'
 (sed -n '/^  build:$/,/^  deploy:$/p' x/.github/workflows/site.yml | lacks -q 'uses: actions/setup-node@')
 # A custom domain goes to production alone, as --domain: previews deploy the same config.
 grep -qxF "        run: '\"\$GITHUB_WORKSPACE/.github/scripts/deploy-worker.sh\" Production \"\" --domain app.example.org'" wk/.github/workflows/ts.yml

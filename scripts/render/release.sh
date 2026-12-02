@@ -51,7 +51,7 @@ cat >"$out/sample-changelog.md" <<'MD'
 MD
 notes=a/.github/scripts/release-notes.sh
 test "$("$notes" v1.1.0 "$out/sample-changelog.md" | grep -c .)" = 2
-"$notes" 1.1.0 "$out/sample-changelog.md" | grep -qx -- '- new thing'
+"$notes" 1.1.0 "$out/sample-changelog.md" | has -qx -- '- new thing'
 test "$("$notes" 1.0.0 "$out/sample-changelog.md")" = $'\n- first release'
 (! "$notes" 2.0.0 "$out/sample-changelog.md" 2>/dev/null)
 (! "$notes" 1.0 "$out/sample-changelog.md" 2>/dev/null)

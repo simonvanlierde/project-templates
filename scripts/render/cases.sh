@@ -394,7 +394,7 @@ grep -q 'project edit' "$out/compose/compose.yaml"
 "${copier[@]}" --vcs-ref=HEAD --data 'extras=[cold_install]' --data project_name=compose-two --data 'stacks=[docker]' \
   --data dependency_bot=renovate --data public=false . "$out/compose2"
 grep -qF "'docker-compose': { enabled: true }" "$out/compose2/renovate.json5"
-grep -E "^ +grep -vE" "$out/compose2/.github/workflows/cold-install.yml" | grep -qE '\|check\|fmt\||check\|fmt'
+grep -E "^ +grep -vE" "$out/compose2/.github/workflows/cold-install.yml" | has -qE '\|check\|fmt\||check\|fmt'
 
 # pw: a web app with a Python package on PyPI. python-release.yml takes over from
 # release.yml, so it refuses a tag that differs from web/package.json.

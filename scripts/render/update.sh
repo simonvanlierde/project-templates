@@ -44,7 +44,7 @@ assert "git show HEAD^:.github/scripts/publish-copier-update.sh" in publish["run
 Path(sys.argv[2]).write_text(publish["run"])
 PYTEST
 awk -v d="$cuh" '/^      - /{n++} n{print >(d "/step" n)}' "$cu"
-grep -l 'copier@' "$cuh"/step* | grep -q .
+grep -l 'copier@' "$cuh"/step* | has -q .
 (! grep -l 'copier@' "$cuh"/step* | xargs grep -q COPIER_UPDATE_PRIVATE_KEY)
 # shellcheck disable=SC2016 # literal workflow text, not shell expansions
 grep -qF 'GH_TOKEN: ${{ steps.app.outputs.token || github.token }}' "$cu"
@@ -272,14 +272,14 @@ CASES
   cd "$cuh"
   # An update to the publisher itself is committed, while this run uses the checkout's copy.
   cmp "$out/a/$publisher" "self-update-runner/publish-copier-update.sh"
-  git -C self-update.git show "chore/copier-update:$publisher" | grep -qxF '# from the template'
+  git -C self-update.git show "chore/copier-update:$publisher" | has -qxF '# from the template'
   # Newest tag by version, not by name.
   grep -qx "uvx --exclude-newer 1 week copier@$copier_pin update --answers-file .copier-answers.yml --defaults --vcs-ref v0.10.0" issue.log
   # Each answers file updates on its own, and the PR names the layer that moved.
   grep -qx "uvx --exclude-newer 1 week copier@$copier_pin update --answers-file .copier-answers.cml.yml --defaults --vcs-ref v0.10.0" layer.log
   (lacks -q 'answers-file .copier-answers.yml' layer.log)
   grep -q '^pr create --head chore/copier-update --base main --title chore: update from template cml v0.10.0 ' layer.log
-  git -C layer.git show chore/copier-update:README.md | grep -qx '# from the template'
+  git -C layer.git show chore/copier-update:README.md | has -qx '# from the template'
   # Two templates that both moved share one title, and a conflict marker is named in the body.
   grep -q '^pr create --head chore/copier-update --base main --title chore: update from template v0.10.0, cml v0.10.0 ' both.log
   # A conflict leaves the project's file as it was, with no marker, and the merge next to it in a .rej
@@ -287,8 +287,8 @@ CASES
   # shellcheck disable=SC2016 # the backticks are Markdown
   for rej in README.md.rej README.md.cml.rej; do
     grep -qxF -- "- \`\` $rej \`\`" both-runner/copier-update/body.md
-    git -C both.git show "chore/copier-update:$rej" | grep -qx '<<<<<<< before updating'
-    git -C both.git show "chore/copier-update:$rej" | grep -qx 'template edit'
+    git -C both.git show "chore/copier-update:$rej" | has -qx '<<<<<<< before updating'
+    git -C both.git show "chore/copier-update:$rej" | has -qx 'template edit'
   done
   grep -q 'did not merge' both-runner/copier-update/body.md
   # The second layer's scan skips the first layer's .rej file.
@@ -300,8 +300,8 @@ CASES
   # An open PR the update adds conflicts to goes back to draft.
   grep -qx 'pr ready 7 --undo' edit-conflict.log
   # A non-ASCII name reaches the resolver unquoted.
-  git -C café.git show 'chore/copier-update:café.md' | grep -qx 'project line'
-  git -C café.git show 'chore/copier-update:café.md.rej' | grep -qx 'template edit'
+  git -C café.git show 'chore/copier-update:café.md' | has -qx 'project line'
+  git -C café.git show 'chore/copier-update:café.md.rej' | has -qx 'template edit'
   # Pins resolve with no .rej and no body note; CRLF lines keep their CR.
   for r in pin-project pin-template crlf frozen pyroot; do
     git -C "$r.git" show chore/copier-update:README.md >"$r.readme"
@@ -320,11 +320,11 @@ CASES
   # A changed repo and a hunk with a real change stay conflicts. In mixed-hunks the .rej keeps only
   # the real one marked, its pin hunk already resolved.
   for r in repo-swap mixed-hunks; do
-    git -C "$r.git" show chore/copier-update:README.md | grep -qx 'project line'
+    git -C "$r.git" show chore/copier-update:README.md | has -qx 'project line'
     git -C "$r.git" show chore/copier-update:README.md.rej >"$r.rej"
   done
   grep -q 'evil/b@' repo-swap.rej
-  grep -c '^<<<<<<< before updating$' mixed-hunks.rej | grep -qx 1
+  grep -c '^<<<<<<< before updating$' mixed-hunks.rej | has -qx 1
   grep -qxF "$pin_a" mixed-hunks.rej
   grep -qx 'second template line' mixed-hunks.rej
   (lacks -q 'did not merge' layer-runner/copier-update/body.md)
@@ -335,7 +335,7 @@ CASES
   # No token and a workflow change: one issue, the older PR stays open, no push.
   # Only the issue this workflow opened counts: it runs with GITHUB_TOKEN there.
   grep -qxF 'issue list --state all --author app/github-actions --search "Update from template v0.10.0 by hand" in:title --json number --jq .[0].number' issue.log
-  grep -c '^issue create --title Update from template v0.10.0 by hand ' issue.log | grep -qx 1
+  grep -c '^issue create --title Update from template v0.10.0 by hand ' issue.log | has -qx 1
   grep -qF -- "--body-file $cuh/issue-runner/copier-update-issue.md" issue.log
   grep -qF 'Run `copier update --answers-file' issue-runner/copier-update-issue.md
   grep -qxF 'project issue notes' issue-clean/issue.md

@@ -150,7 +150,7 @@ grep -q 'uv audit --locked' a/.github/workflows/advisories.yml
 grep -q 'pnpm audit --prod' a/.github/workflows/advisories.yml
 # The Starlight docs' lockfile is audited weekly too, as docs.yml says.
 for r in st zs; do
-  sed -n '/^  docs:$/,/^  [a-z]/p' "$r/.github/workflows/advisories.yml" | grep -qx '        working-directory: docs-site'
+  sed -n '/^  docs:$/,/^  [a-z]/p' "$r/.github/workflows/advisories.yml" | has -qx '        working-directory: docs-site'
   grep -qF "'docs']" "$r/.github/workflows/advisories.yml"
 done
 (lacks -q '^  docs:' zt/.github/workflows/advisories.yml)
@@ -166,8 +166,8 @@ test -f h/.github/workflows/advisories.yml
 # An Astro site's own lockfile gets audited too, beside a stack (y) or alone (compose-astro).
 for r in y compose-astro; do
   wf=$r/.github/workflows/advisories.yml
-  sed -n '/^  site:$/,/^  notify:$/p' "$wf" | grep -qx '        working-directory: site'
-  sed -n '/^  site:$/,/^  notify:$/p' "$wf" | grep -qx '      - run: pnpm audit --audit-level=moderate'
+  sed -n '/^  site:$/,/^  notify:$/p' "$wf" | has -qx '        working-directory: site'
+  sed -n '/^  site:$/,/^  notify:$/p' "$wf" | has -qx '      - run: pnpm audit --audit-level=moderate'
   grep -qx '    needs: \[.*'"'"'site'"'"'\]' "$wf"
 done
 test ! -e compose-site/.github/workflows/advisories.yml
@@ -236,7 +236,7 @@ test -f c/codecov.yml
 test ! -e a/codecov.yml
 # The patch check is the gate at 90%; total coverage is information only.
 grep -qx '        target: 90%' c/codecov.yml
-grep -A2 'project:' c/codecov.yml | grep -qx '        informational: true'
+grep -A2 'project:' c/codecov.yml | has -qx '        informational: true'
 grep -qx '      - run: uv run pytest --cov --cov-report=xml' c/.github/workflows/python.yml
 grep -qx '          files: api/coverage.xml' c/.github/workflows/python.yml
 grep -qx "        if: matrix.python == '$(sed -n 's/^python_version: *//p' c/.copier-answers.yml | tr -d "\"'")'" c/.github/workflows/python.yml

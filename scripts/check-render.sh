@@ -27,6 +27,13 @@ quiet() {
 repo=$PWD
 # The default of a version question in copier.yml.
 pin() { sed -n "/^$1:/,/^\$/s/^  default: //p" "$repo/copier.yml"; }
+# `cmd | grep -q` fails under pipefail when grep exits on its first match while cmd is still
+# writing (SIGPIPE, exit 141). has reads all of stdin first: `cmd | has -qx line`.
+has() {
+  local s
+  s=$(cat)
+  grep "$@" <<<"$s"
+}
 # A Compose-only render: no Dockerfile anywhere, the compose workflow, no image workflow.
 no_image() {
   test -z "$(find "$1" -name 'Dockerfile*' -not -path '*/.git/*')"
@@ -113,6 +120,10 @@ howfairis_pin=$(sed -n '/^howfairis_version:/,/^$/s/^  default: \([^ ]*\).*/\1/p
 copier=(uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" copy --defaults --overwrite)
 
 render=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/render
+if grep -nE '(^|[^|])\| *grep -[a-zA-Z]*q' "$render"/*.sh >&2; then
+  echo "check-render: pipe into has, not grep -q (see has above)" >&2
+  exit 1
+fi
 
 # A throwaway local tag on HEAD stands in for a release, for render e. Worktrees share
 # tags, so each worktree gets its own name and runs in two worktrees don't collide. The

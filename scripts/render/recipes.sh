@@ -47,7 +47,7 @@ grep -qx '#\[cfg(test)\]' c/crates/cli/src/main.rs
 
 # A stack's check recipe runs everything CI runs: dropping one command still exits 0.
 recipe_has() {
-  sed -n "/^$2:/,/^\$/p" "$1" | grep -qxF -- "$3" || {
+  sed -n "/^$2:/,/^\$/p" "$1" | has -qxF -- "$3" || {
     echo "$1: recipe $2 lost: $3" >&2
     exit 1
   }
@@ -256,7 +256,7 @@ cat >a/just/local.just <<'JUST'
 local-custom:
     @echo local-custom
 JUST
-(cd a && just --list | grep -q 'local-custom')
+(cd a && just --list | has -q 'local-custom')
 rm -f a/just/local.just
 # No hook lints a justfile's shebang recipes, so shellcheck their bodies in every render.
 # The version argument becomes "$1", and gh's {owner}/{repo} placeholders plain words.

@@ -7,10 +7,10 @@ grep -qx 'default_install_hook_types: \[pre-commit, commit-msg, pre-push\]' a/.p
 grep -qx 'default_stages: \[pre-commit\]' a/.pre-commit-config.yaml
 # The hooks that compile the project run before a push, so checks.yml's commit stage skips them.
 for hook in cargo-clippy golangci-lint; do
-  grep -A6 -x "      - id: $hook" a/.pre-commit-config.yaml | grep -qx '        stages: \[pre-push\]'
+  grep -A6 -x "      - id: $hook" a/.pre-commit-config.yaml | has -qx '        stages: \[pre-push\]'
 done
 # The web app's test runner compiles and runs the project, so it waits for the push too.
-grep -A6 -x '      - id: vitest' d/.pre-commit-config.yaml | grep -qx '        stages: \[pre-push\]'
+grep -A6 -x '      - id: vitest' d/.pre-commit-config.yaml | has -qx '        stages: \[pre-push\]'
 for r in a b c d; do
   grep -qx 'style = "conventional"' "$r/committed.toml"
   grep -qx '      - id: committed' "$r/.pre-commit-config.yaml"
@@ -331,7 +331,7 @@ grep -qx '  actions-and-hooks:' a/.github/dependabot.yml
 test "$(grep -c 'multi-ecosystem-group: actions-and-hooks' a/.github/dependabot.yml)" = 2
 grep -q "groupName: 'actions and hooks'" d/renovate.json5
 # Lock refreshes carry transitive security fixes, and the week's wait would block them.
-grep -A3 'lockFileMaintenance: {' d/renovate.json5 | grep -q 'minimumReleaseAge: null'
+grep -A3 'lockFileMaintenance: {' d/renovate.json5 | has -q 'minimumReleaseAge: null'
 # Minor and patch updates and the relock merge themselves, by Renovate, so the merge uses
 # its app's bypass. Nothing else does: majors, copier and the actions group stay manual.
 # Renovate cannot look up the `gh:` shorthand in `_src_path`: the rule hands it the https URL.
@@ -339,8 +339,8 @@ grep -qx "      matchPackageNames: \['gh:simonvanlierde/project-templates']," d/
 grep -qx "      overridePackageName: 'https://github.com/simonvanlierde/project-templates'," d/renovate.json5
 grep -qx '  platformAutomerge: false,' d/renovate.json5
 grep -qx "  prCreation: 'not-pending'," d/renovate.json5
-grep -A4 'lockFileMaintenance: {' d/renovate.json5 | grep -qx '    automerge: true,'
-grep -B3 'automerge: true' d/renovate.json5 | grep -q "groupName: 'runtime'"
+grep -A4 'lockFileMaintenance: {' d/renovate.json5 | has -qx '    automerge: true,'
+grep -B3 'automerge: true' d/renovate.json5 | has -q "groupName: 'runtime'"
 test "$(grep -c 'automerge: true' d/renovate.json5)" = 2
 # Exemptions that `pnpm audit --fix` writes for fresh security fixes clean themselves up.
 grep -qx 'minimumReleaseAgeExcludePrune: true' d/web/pnpm-workspace.yaml
