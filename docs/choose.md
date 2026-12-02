@@ -73,7 +73,7 @@ git init</code></pre>
 <h3>Run the first checks</h3>
 <p>Complete Development setup in the generated README. Then run these commands in order:</p>
 <ol data-chooser-checks></ol>
-<p>To deploy a web app, follow the generated README's Cloudflare setup.</p>
+<p>To deploy a web app, follow the Cloudflare setup in the generated .github/MAINTAINING.md.</p>
 </section>
 </div>
 

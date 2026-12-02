@@ -256,7 +256,7 @@ chmod +x "$fake/gh"
   grep -qxF -- 'api -X PUT repos/{owner}/{repo}/environments/preview' "$FAKE_LOG"
   grep -q 'environments/production' "$FAKE_LOG"
   (lacks -qF 'repos/{owner}/{repo}/pages' "$FAKE_LOG")
-  grep -q 'see the Site section of the README' "$fake/out-cfp"
+  grep -q 'see .github/MAINTAINING.md' "$fake/out-cfp"
 )
 # Renovate's app skips the review, so its PRs merge themselves, but never the checks.
 jq -e '.bypass_actors[1] == {actor_id: 2740, actor_type: "Integration", bypass_mode: "pull_request"}' d/.github/rulesets/main.json >/dev/null

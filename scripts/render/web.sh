@@ -22,7 +22,7 @@ grep -q "name: 'shots'\|name: \"shots\"" d/web/playwright.config.ts
 grep -qF 'process.env.SHOTS' d/web/playwright.config.ts
 # A test that passes only on a retry fails the CI run.
 grep -qxF '  failOnFlakyTests: ci,' d/web/playwright.config.ts
-grep -qF 'web/shots/' d/README.md
+grep -qF 'web/shots/' d/.github/MAINTAINING.md
 grep -qF 'ts-(e2e|shots)' d/.github/workflows/cold-install.yml
 grep -qx '/web/shots/' d/.gitignore
 (lacks -q '^ts-shots:' a/just/ts.just)
@@ -158,7 +158,7 @@ grep -qx '    pnpm -C web run page-weight' d/just/ts.just
 grep -qx '      - run: pnpm run page-weight' d/.github/workflows/ts.yml
 cmp d/web/scripts/page-weight.mjs d/.github/scripts/page-weight.mjs
 # shellcheck disable=SC2016 # literal Markdown
-grep -qF '[`web/scripts/page-weight.mjs`]' d/README.md
+grep -qF '[`web/scripts/page-weight.mjs`]' d/.github/MAINTAINING.md
 # A build under the app's path keeps that path in dist/, so its root-relative links need no base.
 pw=$out/web-page-weight
 mkdir -p "$pw/dist/tools/path-me/assets"
@@ -570,9 +570,9 @@ grep -qxF "        run: '\"\$GITHUB_WORKSPACE/.github/scripts/deploy-worker.sh\"
 grep -qF 'https://:worker.:subdomain.workers.dev/*' wp/.github/workflows/ts.yml
 grep -qF '"workers_dev": true' wp/web/wrangler.jsonc
 # shellcheck disable=SC2016 # literal template text
-grep -qF 'Zone > Workers Routes: Edit for the zone that holds `example.org`' wp/README.md
+grep -qF 'Zone > Workers Routes: Edit for the zone that holds `example.org`' wp/.github/MAINTAINING.md
 # shellcheck disable=SC2016 # literal template text
-grep -qF 'The production job routes `example.org/tools/path-me`' wp/README.md
+grep -qF 'The production job routes `example.org/tools/path-me`' wp/.github/MAINTAINING.md
 
 # checks.yml has no Node install, so it skips the type-check hook the ts workflow runs:
 # svelte-check for Svelte, tsc otherwise.
@@ -590,9 +590,9 @@ assert ignores(sys.argv[2]) == [None], ignores(sys.argv[2])
 PYTEST
 # Both copies Cloudflare reads at the top of dist/; ci.yml checks that a build makes them.
 grep -qF 'for (const name of ["index.html", "_headers"]) {' wp/web/vite.config.ts
-# The README and the wrangler config name the zone that holds the host, and the DNS record.
+# MAINTAINING.md and the wrangler config name the zone that holds the host, and the DNS record.
 # shellcheck disable=SC2016 # literal Markdown backticks
-grep -qF 'proxied (orange-cloud) DNS record for `example.org`' wp/README.md
+grep -qF 'proxied (orange-cloud) DNS record for `example.org`' wp/.github/MAINTAINING.md
 grep -qF 'with --route on the zone that holds example.org.' wp/web/wrangler.jsonc
 # shellcheck disable=SC2016 # literal Markdown backticks
 grep -qF '`svelte-check` for types.' sv/.github/CONTRIBUTING.md

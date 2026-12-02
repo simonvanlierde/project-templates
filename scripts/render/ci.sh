@@ -18,7 +18,7 @@ grep -q '^pnpm -C web exec playwright install chromium' "$out/d-readme.sh"
 grep -q '^just check ' "$out/d-readme.sh"
 (lacks -E '^just +(up|pipeline|data-release|ts-e2e)' "$out/d-readme.sh")
 cold c >"$out/c-readme.sh"
-grep -q '^just hooks ' "$out/c-readme.sh"
+grep -q '^just check ' "$out/c-readme.sh"
 (lacks -q -- '-mutation' "$out/c-readme.sh")
 cold m >"$out/m-readme.sh"
 grep -q '^just check ' "$out/m-readme.sh"
@@ -52,7 +52,7 @@ grep -qxF '    paths: [README.md, .github/workflows/cold-install.yml, justfile, 
 # shellcheck disable=SC2016 # the recipe's literal "$v"
 grep -qF 'for v in 3.12 3.13 3.14; do uv --directory api run --isolated --locked --python "$v" pytest' c/just/python.just
 grep -qF 'python: ["3.12", "3.13", "3.14"]' c/.github/workflows/python.yml
-grep -qF 'just py-matrix ' c/README.md
+grep -qF 'just py-matrix ' c/.github/MAINTAINING.md
 (lacks -q 'py-matrix' a/just/python.just d/just/python.just)
 (lacks -q 'py-matrix' c/.github/workflows/python.yml)
 cold c >"$out/c-matrix.sh"
@@ -373,8 +373,8 @@ grep -q -e 'unleash --diff' m/just/go.just
 for f in python rust go ts; do grep -q 'git merge-base' "m/just/$f.just"; done
 grep -q '^ts-mutation-diff base=' m/just/ts.just
 grep -q 'cd web$' m/just/ts.just
-grep -q '^just py-mutation-diff ' m/README.md
-grep -q '^just ts-mutation-diff ' m/README.md
+grep -q '^just py-mutation-diff ' m/.github/MAINTAINING.md
+grep -q '^just ts-mutation-diff ' m/.github/MAINTAINING.md
 # mutation_diff.py names only the changed methods, matches only_mutate and do_not_mutate as
 # globs the way mutmut does, and skips a function mutmut makes no mutant for (a decorator).
 mutdiff="$out/mutdiff"
@@ -436,7 +436,7 @@ assert cache["with"]["restore-keys"] == "go-fuzz-${{ runner.os }}-"
 assert steps.index(cache) < next(i for i, s in enumerate(steps) if s.get("run") == "just go-property")
 PY
 for stack in py ts rs go; do
-  grep -q "^just $stack-property " m/README.md
+  grep -q "^just $stack-property " m/.github/MAINTAINING.md
 done
 test -f m/py/tests/conftest.py
 test ! -e k/tests/conftest.py

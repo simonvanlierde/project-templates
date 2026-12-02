@@ -24,7 +24,7 @@ request outside what the project sets out to do is closed with a link to this se
 
 The [README](../README.md) says how to install the tools{% if stacks | reject('equalto', 'docker') | list %}, the dependencies{% endif %}
 and the git hooks. `just check` runs the checks CI runs, and `just fmt` fixes and
-formats.
+formats. [MAINTAINING.md](MAINTAINING.md) lists the other `just` recipes and how the project deploys.
 {% set hatches = [
   ('`exclude-newer-package` under `[tool.uv]` in `' ~ python_prefix ~ 'pyproject.toml`', 'python' in stacks),
   ('`minimumReleaseAgeExclude` in `' ~ ts_prefix ~ 'pnpm-workspace.yaml`', 'ts' in stacks),

@@ -12,6 +12,7 @@ changes are marked **Breaking**.
 
 ### Changed
 
+- The root `README.md` keeps only what users need, and a short Development block: the tools, the one-time setup, `just check` and `just fmt`. The other `just` recipes, the pipeline, deploy, site and documentation detail (Cloudflare setup, page-weight budget, previews) move to the new `.github/MAINTAINING.md`, which every repo gets. Run `copier update`; a README you edited may conflict where those sections were.
 - The `typos` hook reports misspellings and fails without writing a fix. Its fixes had changed valid words: place names, URLs, data files and bundled short flags in scripts. Fix the word, or list it in `_typos.toml`. Run `copier update`; nothing else to do.
 
 ## [0.18.0] - 2026-12-02
