@@ -335,7 +335,7 @@ assert set(n["needs"]) == {"python", "ts", "rust", "go"}, n["needs"]
 assert n["if"] == "always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))", n["if"]
 assert n["permissions"] == {"issues": "write"}, n["permissions"]
 for stack, job in (("py", "python"), ("ts", "ts"), ("rs", "rust"), ("go", "go")):
-    full_recipe = "py-mutation-shard" if stack == "py" else f"{stack}-mutation"
+    full_recipe = f"{stack}-mutation-shard" if stack in {"py", "rs"} else f"{stack}-mutation"
     assert any(s.get("run", "").strip() == f"just {full_recipe}" or f"just {full_recipe} " in s.get("run", "") for s in wf["jobs"][job]["steps"]), stack
     assert any(f"just {stack}-mutation-diff " in s.get("run", "") for s in wf["jobs"][f"{job}-diff"]["steps"]), stack
 # The python jobs and the weekly rust job run four shards each; cargo mutants counts from 0.
@@ -375,7 +375,9 @@ test ! -e a/just/mutation_patterns.py
 grep -q '^py-mutation-diff base=' m/just/python.just
 grep -q '^py-mutation-shard shard:' m/just/python.just
 grep -qF -e '--orphans tests/mutation-baseline.txt' m/just/python.just
-grep -q -e '--shard' m/just/rust.just
+grep -q '^rs-mutation-shard shard:' m/just/rust.just
+# CI chains recipes (`just rs-mutation rs-property`), so rs-mutation takes no parameter.
+grep -q '^rs-mutation:$' m/just/rust.just
 grep -q 'cd py$' m/just/python.just
 grep -q -e '--in-diff' m/just/rust.just
 grep -q -e '--relative=crates/lib' m/just/rust.just

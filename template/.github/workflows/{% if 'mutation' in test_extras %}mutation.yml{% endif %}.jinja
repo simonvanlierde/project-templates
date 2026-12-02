@@ -300,7 +300,7 @@ jobs:
       # Exit 3 means some mutants hung until the timeout, which counts as caught. A missed
       # one gives 2, unless a timeout came too, so check the list as well.
       - run: |
-          just rs-mutation "$SHARD" || [ $? -eq 3 ]
+          just rs-mutation-shard "$SHARD" || [ $? -eq 3 ]
           test ! -s {{ rust_prefix }}mutants.out/missed.txt
         env:
           SHARD: {% raw %}${{ matrix.shard }}{% endraw %}

@@ -39,11 +39,17 @@ rs-api:
 {%- endif %}
 {%- if rust_kind == 'library' and 'mutation' in test_extras %}
 
-# Slow: CI runs it weekly (mutation.yml) in four shards, 0/4 to 3/4; run it by hand after
-# writing tests. Results land in mutants.out/.
+# Slow: CI runs it weekly (mutation.yml); run it by hand after writing tests. Results
+# land in mutants.out/.
 
 # Plant small bugs in src/ and report each one the tests miss.
-rs-mutation shard='0/1':
+rs-mutation:
+    cargo mutants{{ '' if rust_dir == '.' else ' --dir ' ~ rust_dir }}
+
+# The full run in N parts, as the weekly CI jobs run it; cargo mutants counts shards from 0.
+
+# Run shard K/N of rs-mutation, e.g. `just rs-mutation-shard 0/4`.
+rs-mutation-shard shard:
     cargo mutants{{ '' if rust_dir == '.' else ' --dir ' ~ rust_dir }} --shard {% raw %}{{ quote(shard) }}{% endraw %}
 
 # The ref is origin/main unless you give one: fast enough to run on each change. Fails on

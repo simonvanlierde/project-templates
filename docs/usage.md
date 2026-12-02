@@ -316,7 +316,8 @@ extended suites (10,000 cases or 10 minutes of fuzzing).
 Go exit 0 and print survivors.
 The weekly Python and Rust runs, and the Python diff run, split into four jobs balanced by
 mutant count: mutmut and cargo-mutants already use every core of a runner, so only more jobs
-make a run shorter. `just py-mutation-shard 2/4` runs the second Python group by hand.
+make a run shorter. `just py-mutation-shard 2/4` runs the second Python group by hand, `just rs-mutation-shard 1/4`
+the second Rust one (cargo-mutants counts from 0).
 
 For Python, `just py-mutation` fails on any survivor not listed in
 `tests/mutation-baseline.txt`, and also fails if a listed mutant no longer survives. Each
