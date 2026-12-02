@@ -2,12 +2,14 @@
 """Print mutmut patterns, one per function, for `just py-mutation-shard` and `just py-mutation-diff`.
 
     mutation_patterns.py [--since REF] [--shard K/N]
+    mutation_patterns.py --orphans BASELINE
 
 Reads [tool.mutmut] from pyproject.toml in the current directory. Only functions and methods in
 the mutated modules count: mutmut names a function `<module>.x_<name>__mutmut_<n>` and a method
 `<module>.xǁ<Class>ǁ<name>__mutmut_<n>`. With --since, only the functions the diff from REF
 changes; without it, all of them. --shard K/N prints the K-th of N groups, balanced by mutant
-count, so N CI jobs can share one run. A function that mutmut makes no mutant for (a decorated
+count, so N CI jobs can share one run. --orphans prints the baseline's mutants that no function's
+pattern matches, which no shard would check. A function that mutmut makes no mutant for (a decorated
 one, a `pass` body) prints nothing: given only such patterns, `mutmut run` stops with "Filtered
 for specific mutants, but nothing matches".
 """
@@ -145,11 +147,25 @@ def shard(found: list[tuple[str, int]], k: int, n: int) -> list[str]:
     return sorted(groups[k - 1])
 
 
+def orphans(baseline: Path) -> list[str]:
+    """Listed mutants (first word of each line) that match no function's pattern."""
+    patterns = [pattern for pattern, _ in selected(None)]
+    lines = baseline.read_text(encoding="utf-8").splitlines()
+    listed = [line.split()[0] for line in lines if line.strip() and not line.startswith("#")]
+    return [name for name in listed if not any(fnmatch.fnmatchcase(name, p) for p in patterns)]
+
+
 def main() -> None:
+    """Print the patterns, or the orphans, one per line."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--since", help="only the functions changed since this git ref")
     parser.add_argument("--shard", default="1/1", help="K/N: the K-th of N balanced groups (default 1/1)")
+    parser.add_argument("--orphans", type=Path, metavar="BASELINE", help="print listed mutants no pattern matches")
     args = parser.parse_args()
+    if args.orphans:
+        for name in orphans(args.orphans):
+            print(name)
+        return
     k, _, n = args.shard.partition("/")
     if not (k.isdigit() and n.isdigit() and 1 <= int(k) <= int(n)):
         parser.error(f"--shard must be K/N with 1 <= K <= N, got {args.shard!r}")

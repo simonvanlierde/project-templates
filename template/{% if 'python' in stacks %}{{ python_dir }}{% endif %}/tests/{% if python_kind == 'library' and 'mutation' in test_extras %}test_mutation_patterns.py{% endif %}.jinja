@@ -134,6 +134,13 @@ def test_the_shards_cover_every_function_once(repo: Path) -> None:
 @pytest.mark.parametrize("shard", ["0/2", "3/2", "1", "a/b"])
 def test_a_bad_shard_is_a_usage_error(repo: Path, shard: str) -> None:
     run = subprocess.run(  # noqa: S603  # fixed arguments
-        [sys.executable, str(SCRIPT), "--shard", shard], cwd=repo, capture_output=True, encoding="utf-8"
+        [sys.executable, str(SCRIPT), "--shard", shard], cwd=repo, capture_output=True, encoding="utf-8", check=False
     )
     assert (run.returncode, "--shard must be K/N" in run.stderr) == (2, True)
+
+
+def test_orphans_are_listed_mutants_no_function_matches(repo: Path) -> None:
+    (repo / "baseline.txt").write_text(
+        "# comment\n\npkg.mod.x_plain__mutmut_1  kept\npkg.mod.x_gone__mutmut_3  renamed away\n", encoding="utf-8"
+    )
+    assert _run(repo, "--orphans", "baseline.txt") == ["pkg.mod.x_gone__mutmut_3"]

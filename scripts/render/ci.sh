@@ -374,6 +374,7 @@ test -f m/just/mutation_patterns.py
 test ! -e a/just/mutation_patterns.py
 grep -q '^py-mutation-diff base=' m/just/python.just
 grep -q '^py-mutation-shard shard:' m/just/python.just
+grep -qF -e '--orphans tests/mutation-baseline.txt' m/just/python.just
 grep -q -e '--shard' m/just/rust.just
 grep -q 'cd py$' m/just/python.just
 grep -q -e '--in-diff' m/just/rust.just

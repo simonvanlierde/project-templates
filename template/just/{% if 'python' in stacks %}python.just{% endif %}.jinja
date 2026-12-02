@@ -94,7 +94,13 @@ py-mutation-diff base='origin/main' shard='1/1':
 py-mutation-shard shard:
     #!/usr/bin/env bash
     set -euo pipefail
-    {{ cd }}patterns=$(uv run python {% raw %}{{ quote(justfile_directory() / "just" / "mutation_patterns.py") }}{% endraw %} --shard {% raw %}{{ quote(shard) }}{% endraw %})
+    {{ cd }}script={% raw %}{{ quote(justfile_directory() / "just" / "mutation_patterns.py") }}{% endraw %}
+    # A listed mutant of a function that is gone or renamed matches no shard: the first shard checks those.
+    if [[ {% raw %}{{ quote(shard) }}{% endraw %} == 1/* ]]; then
+        orphans=$(uv run python "$script" --orphans tests/mutation-baseline.txt)
+        if [ -n "$orphans" ]; then printf 'listed but matching no function (drop them):\n%s\n' "$orphans"; exit 1; fi
+    fi
+    patterns=$(uv run python "$script" --shard {% raw %}{{ quote(shard) }}{% endraw %})
     # No patterns would make py-mutation run everything.
     if [ -z "$patterns" ]; then echo "no function in this shard"; exit 0; fi
     set -f
