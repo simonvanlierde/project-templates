@@ -30,6 +30,7 @@ changes are marked **Breaking**.
 
 ### Fixed
 
+- `page-weight.mjs` strips HTML comments until none are left, so a nested one such as `<!<!---->-->` no longer leaves a `<!--` behind (CodeQL `js/incomplete-multi-character-sanitization`). It only reads the project's own build, so this was never exploitable. Run `copier update`; nothing else to do.
 - A release refuses notes that changed after the job that wrote them. Every release workflow hashes the `release-notes` artifact before any project or dependency code runs (in `ts-release.yml` that moves the notes step ahead of `pnpm install`), and the release job checks the hash before it verifies or uploads anything. The test job, `cargo test`, the Rust `binaries` job and the SBOM exporters all hold the run's artifact token, so they could replace the notes on an immutable release. Run `copier update`; nothing else to do.
 - The release job's `gh attestation verify` also takes `--source-ref "$GITHUB_REF"`, so a bundle passes only when this workflow signed it from this tag. Run `copier update`; nothing else to do.
 - **Breaking:** `KNOWN` in `scripts/check_licenses.py` is keyed by `name==version`, so a new release of a package is read from its metadata again and a licence change shows. An entry keyed by name alone no longer matches: rename it to the locked version, for example `"somepkg==1.2.0"`.

@@ -62,7 +62,12 @@ function resolve(ref, from) {
 function linksOf(html, page) {
   const refs = [];
   // A tag inside an HTML comment, such as the web app's note on scripts, loads nothing.
-  const live = html.replace(/<!--[\s\S]*?-->/g, "");
+  // Strip until nothing changes: one pass over "<!<!---->---->" leaves a comment behind.
+  let live = html;
+  for (let before = ""; before !== live; ) {
+    before = live;
+    live = live.replace(/<!--[\s\S]*?-->/g, "");
+  }
   for (const [tag, name] of [...live.matchAll(TAG)].map((m) => [m[0], m[1].toLowerCase()])) {
     if (name === "link" && !LINK_REL.test(attr(tag, "rel") ?? "")) continue;
     if (name === "astro-island") refs.push(...ISLAND_URLS.map((a) => attr(tag, a)));
