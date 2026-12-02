@@ -250,7 +250,8 @@ To change the selection on an existing project:
   ```
 
 An update from v0.14.0 builds this list from the old yes/no answers and `test_extras`, and
-keeps disabled features disabled, including `cold_install: false` at `standard`. The
+keeps disabled features disabled, including `cold_install: false` at `standard`. A project
+without a Python stack, which v0.14.0 never asked `python_windows`, does not gain `platforms`. The
 answers file then stores only `extras`. Replace old `--data codecov=true` and
 `--data 'test_extras=[...]'` arguments with the full `extras` list.
 
