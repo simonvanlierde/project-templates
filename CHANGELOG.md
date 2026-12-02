@@ -10,6 +10,10 @@ changes are marked **Breaking**.
 
 ## [Unreleased]
 
+### Changed
+
+- The `typos` hook reports misspellings and fails without writing a fix. Its fixes had changed valid words: place names, URLs, data files and bundled short flags in scripts. Fix the word, or list it in `_typos.toml`. Run `copier update`; nothing else to do.
+
 ## [0.18.0] - 2026-12-02
 
 Upgrade steps:

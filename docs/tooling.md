@@ -52,7 +52,7 @@ Whitespace and spelling hooks leave canonical texts in `LICENSES/` unchanged. Se
 
 Two git hooks validate prose:
 
-- `typos`: detects spelling errors in code, comments, and documentation. Add project-specific terms to `_typos.toml` at the repository root:
+- `typos`: detects spelling errors in code, comments, and documentation. It reports them and fails without changing a file: fix the word, or add project-specific terms to `_typos.toml` at the repository root:
 
   ```toml
   [default.extend-words]
