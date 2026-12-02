@@ -232,7 +232,7 @@ def runs_weekly_platform_tests(text: str) -> bool:
                 labels = matrix.get(axis[1]) or []
                 if not isinstance(labels, list):
                     labels = []
-        platforms.update(label.split("-", 1)[0] for label in labels if isinstance(label, str) and "-" in label)
+        platforms.update(label.split("-", 1)[0].lower() for label in labels if isinstance(label, str) and "-" in label)
     return {"macos", "windows"} <= platforms
 
 
