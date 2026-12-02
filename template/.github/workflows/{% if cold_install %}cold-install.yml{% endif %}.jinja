@@ -91,12 +91,15 @@ jobs:
             exit 0
           fi
 {%- if publish_to_pypi %}
+          # shellcheck disable=SC2016 # $src and $tgz go into usage.sh literally and expand when it runs
           sed -i -E 's#^([[:space:]]*)(uv add|uv tool install|uv pip install|pip install) +{{ slug }}( |$)#\1uv pip install "$src/{{ python_dir }}"\3#' "$RUNNER_TEMP/usage.sh"
 {%- endif %}
 {%- if publish_to_npm %}
+          # shellcheck disable=SC2016 # $src and $tgz go into usage.sh literally and expand when it runs
           sed -i -E 's#^([[:space:]]*)(pnpm add|npm install|npm i) +{{ slug }}( |$)#\1pnpm add "$tgz"\3#' "$RUNNER_TEMP/usage.sh"
 {%- endif %}
 {%- if publish_to_crates %}
+          # shellcheck disable=SC2016 # $src and $tgz go into usage.sh literally and expand when it runs
           sed -i -E 's#^([[:space:]]*)cargo (install|binstall) +{{ crate_name }}( |$)#\1cargo install --locked --path "$src/{{ rust_dir }}"\3#{% if rust_kind == 'library' %}; s#^([[:space:]]*)cargo add +{{ crate_name }}( |$)#\1cargo add --path "$src/{{ rust_dir }}"\2#{% endif %}' "$RUNNER_TEMP/usage.sh"
 {%- endif %}
           # Not a README step: the runner's user owns the checkout and this container
