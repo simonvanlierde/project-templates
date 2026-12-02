@@ -8,31 +8,24 @@
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16002/badge)](https://www.bestpractices.dev/projects/16002)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23701980.svg)](https://doi.org/10.5281/zenodo.23701980)
 
-Start a Python, TypeScript, Rust, Go or Docker repo that is secure by default and kept
-current by a weekly update PR. Research code comes citable: `CITATION.cff`, a Zenodo DOI
-and a Software Heritage archive from the first release.
+Start a Python, TypeScript, Rust, Go or Docker repo with this [Copier](https://copier.readthedocs.io)
+template. Combine stacks as needed. You get local checks, CI with actions pinned to exact
+commits, and weekly template update PRs.
 
-This is a [Copier](https://copier.readthedocs.io) template. Combine the stacks as your
-project needs ([quick start](#quick-start)). The [documentation site](https://simonvanlierde.com/project-templates/)
-has the guides and a chooser that suggests a project type. Every project gets:
+[Choose a project type](https://simonvanlierde.com/project-templates/choose/) or go to the
+[quick start](#quick-start). If you already use the template, see [what changed](CHANGELOG.md)
+and [how to update](docs/updates.md#keeping-your-project-up-to-date).
 
-- a passing test on day one;
-- `just check`, which runs the same checks as CI;
-- actions pinned to exact commits;
-- optional releases to PyPI, npm and the GitHub Container Registry, with no tokens to store.
-
-When the template improves, `copier update` pulls the changes in.
-
-The [OpenSSF badge guide](https://simonvanlierde.com/project-templates/levels/#openssf-best-practices-badge) includes a generated project that has passed and the registration steps you still do by hand.
+Research projects start with `CITATION.cff` and a [first-release checklist](docs/setup.md#first-release)
+for Zenodo and Software Heritage. [Publishing](docs/setup.md#publishing) covers optional
+registry releases without stored registry tokens.
 
 ## Data pipelines
 
-The `data-pipeline` kind builds a dataset from public sources, and every row says which
-download it came from. The Python project centres on one manifest, `sources.toml`.
-`just fetch`, `just build` and `just validate` run [sourceledger](https://github.com/simonvanlierde/sourceledger)
-over it: they record each download's URL, hash and date, stamp every output row with
-that record, and fail when an output is stale or a source has no reuse terms. A row of
-`data/processed/example-co2.parquet`:
+List sources in `sources.toml`. The `data-pipeline` kind uses
+[sourceledger](https://github.com/simonvanlierde/sourceledger) to record each download's
+URL, hash and date on every output row. Checks fail if an output is stale or a source has
+no reuse terms. This row comes from `data/processed/example-co2.parquet`:
 
 | source_id | source_url | retrieved_at | vintage | raw_sha256 | Year | Mean | Uncertainty |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -44,9 +37,9 @@ lists the files, the CI checks and how to swap in your own sources.
 
 ## Quick start
 
-A data pipeline needs [Copier](https://copier.readthedocs.io/en/stable/#installation)
-9.19 or later, [just](https://just.systems) and [uv](https://docs.astral.sh/uv/). Without
-Copier installed, `uvx copier` runs it through uv.
+Install [Copier](https://copier.readthedocs.io/en/stable/#installation) 9.19 or later
+and [just](https://just.systems). If you have [uv](https://docs.astral.sh/uv/) but no
+Copier, use `uvx copier` in place of `copier`. The data pipeline needs uv too.
 
 ```sh
 mkdir mydata && cd mydata && git init
@@ -60,19 +53,17 @@ Then replace the example source in `sources.toml` with your own.
 
 ### Any other project
 
-Leave out the `--data` answers and Copier asks which stacks and kinds you want
-([the questions](docs/usage.md#the-questions) says what each does). Each stack needs its
-own toolchain: `uv` for Python, `pnpm` for TypeScript, `cargo` for Rust, `go` for Go.
+Leave out `--data` so Copier [asks what to generate](docs/usage.md#the-questions).
+Install the toolchain for your stack: `uv` for Python, `pnpm` for TypeScript, `cargo` for
+Rust or `go` for Go. Follow the generated README for any other tools.
 
 ```sh
 mkdir myproject && cd myproject && git init
 copier copy gh:simonvanlierde/project-templates .
-just py-sync   # Copier prints these steps for the stacks you picked
-just check     # every linter and test; Rust and Go need a few tools first, see the new README
-git add -A && git commit -m "chore: scaffold"
 ```
 
-Commit the lockfiles: CI installs exactly what they list, so it fails without them.
+Run the setup commands Copier prints for the stacks you chose. Run `just check`, then
+commit the scaffold and its lockfiles. CI needs the lockfiles to install dependencies.
 After the first push, run `just repo-settings` to protect `main`
 ([what it sets](docs/setup.md#protecting-main)).
 
@@ -103,9 +94,9 @@ defaults:
 
 ## Docs
 
-The [documentation site](https://simonvanlierde.com/project-templates/) has the guides: [help me choose](https://simonvanlierde.com/project-templates/choose/),
-[the questions and settings](https://simonvanlierde.com/project-templates/usage/), [setting up the repo](https://simonvanlierde.com/project-templates/setup/),
-[updates](https://simonvanlierde.com/project-templates/updates/), [levels](https://simonvanlierde.com/project-templates/levels/) and the [tools per stack](https://simonvanlierde.com/project-templates/tooling/).
+See the [documentation site](https://simonvanlierde.com/project-templates/) for setup,
+hosting, and reference. The [OpenSSF badge guide](https://simonvanlierde.com/project-templates/levels/#openssf-best-practices-badge)
+shows a project that passed and the steps you still do by hand.
 
 ## About this project
 

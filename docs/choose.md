@@ -1,7 +1,6 @@
 # Help me choose
 
-Start with what you want to make. This chooser suggests a starting point and a
-Copier command. You can change the template's other settings when Copier asks.
+Choose what you want to make to get a Copier command. Copier asks for the other settings.
 
 <!-- The interactive form needs HTML controls that Markdown cannot express. -->
 <!-- rumdl-disable MD033 -->
@@ -72,10 +71,9 @@ git init</code></pre>
 <p data-chooser-status role="status"></p>
 <p>The command uses the latest released template. Copier asks for the remaining details, including the project owner and author. A web app also asks what user data it keeps. Choose advanced settings in Copier if you need different defaults.</p>
 <h3>Run the first checks</h3>
-<p>First, complete the Development setup in your generated README. It installs the
-extra tools your project needs. Then run these commands in order:</p>
+<p>Complete Development setup in the generated README. Then run these commands in order:</p>
 <ol data-chooser-checks></ol>
-<p>Follow the generated README for setup and deployment. A web app's Cloudflare deployment needs account configuration; creating the files does not deploy it.</p>
+<p>To deploy a web app, follow the generated README's Cloudflare setup.</p>
 </section>
 </div>
 
