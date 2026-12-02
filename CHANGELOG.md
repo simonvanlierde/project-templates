@@ -14,6 +14,10 @@ changes are marked **Breaking**.
 
 - The `typos` hook reports misspellings and fails without writing a fix. Its fixes had changed valid words: place names, URLs, data files and bundled short flags in scripts. Fix the word, or list it in `_typos.toml`. Run `copier update`; nothing else to do.
 
+### Fixed
+
+- Scorecard and FAIR checks fail if GitHub cannot report the repository's visibility. A failed lookup no longer skips the checks. The generated workflows also use setup-uv 10.4.0 and uv 0.13.9.
+
 ## [0.18.0] - 2026-12-02
 
 Upgrade steps:

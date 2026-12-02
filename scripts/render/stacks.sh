@@ -186,7 +186,22 @@ done
 # platforms: a weekly platforms.yml with one job per stack on macOS and Windows that runs
 # the tests without lint or types, never a required check. Off unless selected or defaulted.
 uv run --no-project --with pyyaml python - <<'PY'
+import re
+import tomllib
+from pathlib import Path
+
 import yaml
+
+# Docker uses its own pinned uv binary, which must satisfy the rendered manifest.
+def version(value):
+    return tuple(map(int, value.split(".")))
+
+for directory in ("b/svc", "c/api", "d/pipe"):
+    root = Path(directory)
+    minimum = tomllib.loads((root / "pyproject.toml").read_text())["tool"]["uv"]["required-version"]
+    image = re.search(r"ghcr.io/astral-sh/uv:(\d+\.\d+\.\d+)@sha256:", (root / "Dockerfile").read_text())
+    assert minimum.startswith(">=") and image and version(image[1]) >= version(minimum[2:]), (root, minimum, image)
+
 for render, py_dir, stacks in (("x", ".", ["python"]), ("d", "pipe", ["python", "ts"]), ("m", "py", ["python", "ts", "rust", "go"])):
     wf = yaml.safe_load(open(f"{render}/.github/workflows/platforms.yml"))
     assert set(wf[True]) == {"pull_request", "schedule", "workflow_dispatch"}, wf[True]
