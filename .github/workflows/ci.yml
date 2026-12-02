@@ -262,6 +262,14 @@ jobs:
           echo 'ci_extras.x_add__mutmut_1  killed, so the gate must reject this line' >>tests/mutation-baseline.txt
           (! just py-mutation >"$log" 2>&1) || { cat "$log"; exit 1; }
           grep -qx 'ci_extras.x_add__mutmut_1' "$log"
+          # A shard checks the listed mutants its patterns match, as the full run does.
+          (! just py-mutation-shard 1/1 >"$log" 2>&1) || { cat "$log"; exit 1; }
+          grep -qx 'ci_extras.x_add__mutmut_1' "$log"
+          # A line for a function that is gone matches no shard: the first shard rejects it.
+          cp "$RUNNER_TEMP/baseline" tests/mutation-baseline.txt
+          echo 'ci_extras.x_gone__mutmut_1  renamed away' >>tests/mutation-baseline.txt
+          (! just py-mutation-shard 1/2 >"$log" 2>&1) || { cat "$log"; exit 1; }
+          grep -qx 'ci_extras.x_gone__mutmut_1' "$log"
           cp "$RUNNER_TEMP/baseline" tests/mutation-baseline.txt
           # A new function with no test, committed on top of the scaffold.
           git init -q && git add -A
