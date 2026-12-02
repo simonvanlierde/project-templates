@@ -123,9 +123,16 @@ while [ "$1" != --python ]; do shift; done
 platform=$4
 site=$("$2" -S -c 'import sys, sysconfig
 print(sysconfig.get_path("purelib", "venv", vars={"base": sys.argv[1], "platbase": sys.argv[1]}))' "$UV_PROJECT_ENVIRONMENT")
-license=MIT
-[ "$platform" = windows ] && license=GPL-3.0-only
-for name in "only-$platform" member; do
+if [ -n "${MIXED_WINDOWS:-}" ]; then
+  [ "$platform" = windows ] || exit 0
+  set -- mixed-wheel
+  license=$MIXED_WINDOWS
+else
+  set -- "only-$platform" member
+  license=MIT
+  [ "$platform" = windows ] && license=GPL-3.0-only
+fi
+for name; do
   mkdir -p "$site/$name-1.0.dist-info"
   printf 'Metadata-Version: 2.4\nName: %s\nVersion: 1.0\nLicense-Expression: %s\n' "$name" "$license" \
     >"$site/$name-1.0.dist-info/METADATA"
@@ -145,7 +152,7 @@ grep -E '^(ok|NOT ALLOWED) ' "$meta/out" | diff "$meta/want" -
 test "$rc" = 1
 grep -qF 'record it under KNOWN' "$meta/out"
 # A KNOWN entry covers only the version it names: a new release is read from its metadata again.
-sed 's/^KNOWN: dict\[str, str\] = {}$/KNOWN = {"custom==1.0": "MIT", "hidden==0.9": "MIT"}/' \
+sed 's/^KNOWN: dict\[str, str\] = {}$/KNOWN = {"custom==1.0": "MIT", "hidden==0.9": "MIT", "mixed-wheel==1.0": "MIT"}/' \
   "$out/a/scripts/check_licenses.py" >"$meta/known.py"
 (cd "$meta" && UV="$meta/uv" PYTHONPATH=site python3 -S known.py) >"$meta/out" 2>&1 || true
 grep -qxF 'ok  custom==1.0: MIT' "$meta/out"
@@ -155,6 +162,23 @@ rc=0
 (cd "$meta" && UV=false PYTHONPATH=site python3 -S "$out/a/scripts/check_licenses.py") >"$meta/out" 2>&1 || rc=$?
 test "$rc" = 1
 grep -qF CalledProcessError "$meta/out"
+
+# The same package version can have a different license on each wheel.
+rm -r "$meta/site"
+for native in GPL-3.0-only MIT; do
+  windows=MIT
+  [ "$native" = MIT ] && windows=GPL-3.0-only
+  fake mixed-wheel "License-Expression: $native\n"
+  rc=0
+  (cd "$meta" && UV="$meta/uv" MIXED_WINDOWS="$windows" PYTHONPATH=site \
+    python3 -S "$out/a/scripts/check_licenses.py") >"$meta/out" 2>&1 || rc=$?
+  test "$rc" = 1
+  grep -qxF 'ok  mixed-wheel==1.0: MIT' "$meta/out"
+  grep -qxF 'NOT ALLOWED  mixed-wheel==1.0: GPL-3.0-only' "$meta/out"
+done
+# The explicit version override applies to each wheel and needs only one diagnostic.
+(cd "$meta" && UV="$meta/uv" MIXED_WINDOWS=MIT PYTHONPATH=site python3 -S known.py) >"$meta/out" 2>&1
+test "$(cat "$meta/out")" = 'ok  mixed-wheel==1.0: MIT'
 rm -rf "$meta"
 test -f c/api/scripts/check_licenses.py
 recipe_has a/just/ts.just ts-check '    pnpm run licenses'

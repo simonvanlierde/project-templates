@@ -534,10 +534,18 @@ grep -qxF 'If src/main.rs is your own, remove serde_json and jsonschema from Car
 # The sweep counts the steps it saw, so a changed `uses:` spelling cannot pass it by
 # matching nothing.
 unpinned=$(find . -path '*/.github/workflows/*.yml' -exec awk '
-  FNR == 1 { n = 0 }
-  /uses: taiki-e\/install-action@/ { n = 3; step = ""; seen++; next }
-  n > 0 { step = step $0 "\n"; if (--n == 0 && step !~ /fallback: none/ && step !~ /tool: cargo-codspeed@/) print FILENAME }
-  END { if (!seen) print "no install-action step found" }
+  function finish() {
+    if (step != "" && step !~ /fallback: none/ && step !~ /tool: cargo-codspeed@/) print file
+    step = ""
+  }
+  FNR == 1 { finish() }
+  /^      - / {
+    finish()
+    if ($0 ~ /uses: taiki-e\/install-action@/) { step = $0 "\n"; file = FILENAME; seen++ }
+    next
+  }
+  step != "" { step = step $0 "\n" }
+  END { finish(); if (!seen) print "no install-action step found" }
 ' {} +)
 test -z "$unpinned" || {
   echo "install-action without fallback: none: $unpinned" >&2
@@ -641,6 +649,35 @@ PYTEST
   grep -qx 'level: standard' "$out/extras-rust/.copier-answers.yml"
   (lacks -q platforms "$out/extras-rust/.copier-answers.yml")
   test ! -e "$out/extras-rust/.github/workflows/platforms.yml"
+  # Older answers have none of the later optional questions. They still mark an
+  # update, even when the update overrides a stored version.
+  early_tpl=$out/extras-early-tpl
+  early_rust=$out/extras-early-rust
+  mkdir -p "$early_tpl"
+  git -C "$repo" archive v0.12.0 copier.yml includes template | tar -x -C "$early_tpl"
+  git_early=(git -C "$early_tpl" -c core.hooksPath=/dev/null)
+  "${git_early[@]}" init -q
+  "${git_early[@]}" add .
+  "${git_early[@]}" commit -qm old
+  "${copier[@]}" --vcs-ref=HEAD --quiet --data project_name=early-rust --data 'stacks=[rust]' \
+    --data rust_kind=binary --data openssf_badge=passing "$early_tpl" "$early_rust"
+  (lacks -E '^(cold_install|docs_site|decision_records|python_windows):' "$early_rust/.copier-answers.yml")
+  git -C "$early_rust" -c core.hooksPath=/dev/null init -q
+  git -C "$early_rust" add .
+  git -C "$early_rust" -c core.hooksPath=/dev/null commit -qm old
+  rm -rf "$early_tpl/includes" "$early_tpl/template"
+  cp -R "$repo/copier.yml" "$repo/includes" "$repo/template" "$early_tpl/"
+  "${git_early[@]}" add -A
+  "${git_early[@]}" commit -qm extras
+  (cd "$early_rust" && uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --vcs-ref=HEAD --defaults --quiet --data rust_version=1.96.0)
+  grep -qx 'level: standard' "$early_rust/.copier-answers.yml"
+  (lacks -q platforms "$early_rust/.copier-answers.yml")
+  test ! -e "$early_rust/.github/workflows/platforms.yml"
+  # A new project with the same explicit version still gets the new-project default.
+  "${copier[@]}" --vcs-ref=HEAD --quiet --data project_name=fresh-rust --data 'stacks=[rust]' \
+    --data rust_kind=binary --data rust_version=1.96.0 "$early_tpl" "$out/extras-fresh-rust"
+  grep -qxF -- '- platforms' "$out/extras-fresh-rust/.copier-answers.yml"
+  test -f "$out/extras-fresh-rust/.github/workflows/platforms.yml"
   grep -qx 'level: community' "$out/level-silver/.copier-answers.yml"
   grep -qx 'level: minimal' "$out/level-none/.copier-answers.yml"
   for f in GOVERNANCE.md docs/roadmap.md docs/assurance-case.md; do test -f "$out/level-silver/$f"; done

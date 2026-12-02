@@ -166,6 +166,15 @@ _message_after_update: |
 # asked question with `when: false` instead: copier then drops its stored answer on
 # update and recomputes it. docs/usage.md lists the tree.
 
+# Sample before the first question so a new copy has only Copier metadata and
+# supplied inputs, while an update also has its saved answers.
+has_previous_answers:
+  type: bool
+  when: false
+  default: >-
+    {{ (_copier_answers | reject('in', ['_commit', '_src_path']) | reject('in', _copier_conf.data)
+    | reject('in', _copier_conf.user_defaults) | list) != [] }}
+
 project_name:
   type: str
   help: Project name, used for the repo and directory; package, crate and image names are made from it
@@ -612,19 +621,17 @@ extras:
   # 0.18.0) to platforms there. Answers files from before 0.15.0 store one bool per feature;
   # python_windows is no longer a question, so its stored bool reaches only the context.
   # New public, licensed projects above minimal start with cold_install, and with
-  # platforms when they ship a command-line program or a library. An update from before
-  # 0.15.0 lacks python_windows unless the project had a python stack: it stays off. A
-  # stored later answer marks the update, as for docs_engine below.
+  # platforms when they ship a command-line program or a library. An update without a
+  # saved python_windows selection leaves platforms off.
   default: >-
     {% set old = _copier_answers %}
     {% if 'extras' in old %}
     {{ old.extras | map('replace', 'python_windows', 'platforms') | list }}
     {% else %}
     {% set floor = public and license != 'none' and level != 'minimal' %}
-    {% set update = ['cold_install', 'docs_site', 'decision_records'] | reject('in', _copier_conf.data) | select('in', old) | list %}
     {% set selected = namespace(values=[]) %}
     {% for key, name in [('codecov', 'codecov'), ('codspeed', 'codspeed'), ('profiling', 'profiling'), ('cold_install', 'cold_install'), ('python_windows', 'platforms'), ('docs_site', 'docs_site')] %}
-    {% set on = old.get(key, floor and (name == 'cold_install' or (name == 'platforms' and (cli or library) and not update))) %}
+    {% set on = old.get(key, floor and (name == 'cold_install' or (name == 'platforms' and (cli or library) and not has_previous_answers))) %}
     {% if python_windows is defined and key == 'python_windows' %}{% set on = python_windows %}{% endif %}
     {% if on %}
     {% set selected.values = selected.values + [name] %}

@@ -69,7 +69,7 @@ To publish a release:
 3. Review everything the release ships, fix what the review finds, and review those fixes in turn until a pass finds nothing. Then run `just review-stamp`, which commits `.github/release-review`: a hash of every file the review covered.
 4. Merge both commits to `main`, then run `just release X.Y.Z` again on up-to-date `main`. It refuses a `main` with no stamp, or one that changed after it, and names the diff to review. Then it signs the annotated tag `vX.Y.Z` on `origin/main`, checks it against `.github/allowed_signers` on `origin/main` and pushes it. A web app's run first refuses a `package.json` on `origin/main` at another version, and the release workflow refuses such a tag again before it publishes. See [Signed release tags](#signed-release-tags) for the key it needs.
 
-With `publish_to_pypi`, `python-release.yml` publishes to PyPI and attaches distributions and Sigstore provenance to the GitHub release. With `publish_to_crates`, `rust-release.yml` publishes to crates.io and creates the GitHub release itself, so it cannot run beside `python-release.yml`: Copier refuses both answers together. A Rust binary also gets archives for four targets in the format `cargo binstall` expects. The workflow extracts each archive and compares the executable and any `output.schema.json` with the build files. It verifies the attestations before publishing to crates.io and again before uploading the GitHub release assets. With `publish_to_npm` alone, `ts-release.yml` creates the GitHub release after the npm publish. With npm and either PyPI or crates.io, the PyPI or crates.io workflow makes the release. A project with none of the three uses `release.yml`.
+With `publish_to_pypi`, `python-release.yml` publishes to PyPI and attaches distributions and Sigstore provenance to the GitHub release. With `publish_to_crates`, `rust-release.yml` publishes to crates.io and creates the GitHub release itself, so it cannot run beside `python-release.yml`: Copier refuses both answers together. A Rust binary also gets archives for four targets in the format `cargo binstall` expects. The workflow checks each archive’s exact file list, including `output.schema.json` when present. It checks `--version` on runners that can execute the binary. It verifies the attestations before publishing to crates.io and again before uploading the GitHub release assets. With `publish_to_npm` alone, `ts-release.yml` creates the GitHub release after the npm publish. With npm and either PyPI or crates.io, the PyPI or crates.io workflow makes the release. A project with none of the three uses `release.yml`.
 
 For extra GitHub release files from a Python package, set `python_release_asset_dirs`
 to a list of directories relative to the package, for example `[export, metadata/generated]`.
@@ -83,14 +83,17 @@ The build allows up to 499 files, including distributions and the SBOM, to leave
 their attestations. The workflow verifies the provenance before attaching the files and
 bundles to the GitHub release.
 
-A release attaches a CycloneDX 1.5 SBOM of the locked runtime dependencies, made by the
-stack's own package manager: `uv export` (optional extras in, dependency groups out),
-`pnpm sbom --prod`, `cargo cyclonedx` (normal dependencies only) and `cyclonedx-gomod`.
-`release.yml` attaches one per stack; `python-release.yml`, `rust-release.yml` and
-`ts-release.yml` attach only the published stack's. `.github/scripts/check-sbom.sh` checks each before
-publishing. Its component list may be empty only when the lockfile has no runtime
-dependencies. [Decision 0013](decisions/0013-native-package-manager-sboms.md) says why no
-general SBOM generator is used.
+Public generic releases attach a CycloneDX 1.5 SBOM per stack. Public releases to crates.io
+or npm attach only their own stack's SBOM when that workflow creates the GitHub release.
+The template's `public` answer must be on and the repository must be public when the tag
+runs. Other repos keep their previous release path without these new SBOMs. PyPI's existing
+attestation and SBOM steps are unchanged.
+
+Each SBOM uses the stack's own exporter: `uv export` (optional extras in, dependency groups
+out), `pnpm sbom --prod`, `cargo cyclonedx` (normal dependencies only) or
+`cyclonedx-gomod`. An SBOM can be empty only when the stack, or the root Go binary being
+exported, has no locked runtime dependencies. [Decision 0013](decisions/0013-native-package-manager-sboms.md)
+says why no general SBOM generator is used.
 
 If a publishing job fails before any artifacts upload to the registry, re-run the failed CI job on the existing tag. PyPI uploads stay strict: an existing filename fails the job, so inspect the registry for a partial upload first. If any release artifact is already published, keep the git tag and publish a new patch release. This includes a failure in `docker.yml`'s attestation step after the image push. GitHub Actions can re-run a job, but not an individual step; re-running this job rebuilds the image and repoints the semver tags.
 

@@ -1,4 +1,6 @@
 {% from 'includes/create-release.jinja' import attach_and_verify, create_release -%}
+{% set npm_release = not (publish_to_pypi or publish_to_crates) -%}
+{% set attach_assets = public and npm_release -%}
 name: ts release
 
 # Trusted publishing: no NPM_TOKEN. Configure the publisher once at
@@ -19,7 +21,7 @@ name: ts release
 # `id-token: write` reaches every step in its job, so any dependency script or test
 # could mint a token and publish under this name. The publish job therefore runs no
 # project code: it downloads the tarball `build` produced and uploads it.
-{%- if not (publish_to_pypi or publish_to_crates) %}
+{%- if attach_assets %}
 #
 # The publish job also attests the tarball and a CycloneDX SBOM of its production
 # dependencies. The release job verifies both and attaches them with their bundles as
@@ -46,7 +48,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-{%- if not (publish_to_pypi or publish_to_crates) %}
+{%- if npm_release %}
     outputs:
       notes: {% raw %}${{ steps.notes.outputs.sha256 }}{% endraw %}
 {%- endif %}
@@ -115,11 +117,12 @@ jobs:
         with:
           name: package
           path: {{ ts_dir }}/dist-pack/*.tgz
-{%- if not (publish_to_pypi or publish_to_crates) %}
+{%- if attach_assets %}
 
       # The SBOM lists the locked production dependencies, so the versions we tested with,
       # not what a user will resolve.
       - name: export and check the release SBOM
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         run: |
           set -euo pipefail
           mkdir sbom
@@ -129,6 +132,7 @@ jobs:
             "$GITHUB_WORKSPACE/.github/scripts/check-sbom.sh" "$sbom" 1.5
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           name: sbom
           path: {{ ts_dir }}/sbom/
@@ -143,7 +147,7 @@ jobs:
     # or setup-node resolves Node releases against the anonymous rate limit.
     permissions:
       contents: read
-{%- if not (publish_to_pypi or publish_to_crates) %}
+{%- if attach_assets %}
       id-token: write # required for trusted publishing, and to sign the attestation
       attestations: write
       artifact-metadata: write # asked for by actions/attest; used only when it pushes to a registry
@@ -154,20 +158,23 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: package
-{%- if not (publish_to_pypi or publish_to_crates) %}
+{%- if attach_assets %}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           name: sbom
           path: sbom/
       # A signed build-provenance attestation per file, so anyone can check where the tarball
       # was built: `gh attestation verify <file> --repo <owner>/<repo>`.
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         id: attest
         with:
           subject-path: |
             ./*.tgz
             sbom/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           name: provenance
           overwrite: true # a re-run of this job uploads it again
@@ -201,7 +208,7 @@ jobs:
           else
             npm publish --access public ./*.tgz
           fi
-{%- if not (publish_to_pypi or publish_to_crates) %}
+{%- if npm_release %}
 
   # The release comes after the publish, so a tag npm refused leaves no immutable release
   # behind. With publish_to_pypi or publish_to_crates their workflow makes the release, whether
@@ -213,18 +220,23 @@ jobs:
     permissions:
       contents: write # create the release
     steps:
+{%- if attach_assets %}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           name: package
           path: assets/
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           name: sbom
           path: assets/
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           name: provenance
           path: provenance/
+{%- endif %}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-notes
@@ -236,10 +248,20 @@ jobs:
           GH_REPO: {% raw %}${{ github.repository }}{% endraw %}
           TAG: {% raw %}${{ github.ref_name }}{% endraw %}
           NOTES_SHA256: {% raw %}${{ needs.build.outputs.notes }}{% endraw %}
+{%- if attach_assets %}
+          ATTACH_ASSETS: {% raw %}${{ !github.event.repository.private }}{% endraw %}
+{%- endif %}
         run: |-
           set -euo pipefail
-          cd assets
-          {{ attach_and_verify('ts-release.yml') | indent(10) }}
-          printf '\nThe SBOM lists the dependency versions this release was tested with, not what an install will resolve.\n' >>../notes/notes.md
-          {{ create_release('../notes/notes.md', ' ./*') | indent(10) }}
+{%- if attach_assets %}
+          if [ "$ATTACH_ASSETS" = true ]; then
+            cd assets
+            {{ attach_and_verify('ts-release.yml') | indent(12) }}
+            printf '\nThe SBOM lists the dependency versions this release was tested with, not what an install will resolve.\n' >>../notes/notes.md
+            {{ create_release('../notes/notes.md', ' ./*') | indent(12) }}
+            exit 0
+          fi
+{%- endif %}
+          test "$(sha256sum <notes/notes.md | cut -d' ' -f1)" = "$NOTES_SHA256" || { echo "::error::release notes changed after the build"; exit 1; }
+          {{ create_release('notes/notes.md') | indent(10) }}
 {%- endif %}

@@ -26,12 +26,14 @@ name: rust release
 # (see [package.metadata.binstall] in Cargo.toml). It extracts each archive to check
 # the files before upload.
 {%- endif %}
+{%- if public %}
 #
 # The build job also exports a CycloneDX SBOM of the crate's normal dependencies. The
 # publish job attests the {{ 'archives' if rust_kind == 'binary' else '.crate file' }} and the SBOM and verifies them before
 # uploading the crate. The release job verifies them again and attaches their bundles as
 # `<asset>.intoto.jsonl` (the name Scorecard's Signed-Releases check scores highest) to a
 # draft, and publishes the draft. Immutable releases accept no assets after publication.
+{%- endif %}
 
 # No workflow_dispatch: a manual run can target any branch, and neither trusted
 # publishing nor the environment checks which ref it publishes.
@@ -109,17 +111,20 @@ jobs:
 
       # Builds the crate from its packaged files, as crates.io users get it, and refuses
       # missing metadata or a dirty tree.
-      - run: cargo package --locked
+      - run: cargo package --locked --target-dir "$RUNNER_TEMP/package-target"
+{%- if public %}
 {%- if rust_kind == 'library' %}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           name: crate
-          path: {{ rust_dir ~ '/' if rust_dir != '.' }}target/package/{{ crate_name }}-*.crate
+          path: {% raw %}${{ runner.temp }}{% endraw %}/package-target/package/{{ crate_name }}-*.crate
           if-no-files-found: error
 {%- endif %}
 
       - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           tool: cargo-cyclonedx@{{ cargo_cyclonedx_version }}
           fallback: none
@@ -128,20 +133,28 @@ jobs:
       # the versions we tested with, not what a user will resolve. Dev- and build-dependencies
       # stay out.
       - name: export and check the release SBOM
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         run: |
           set -euo pipefail
           name={{ crate_name }}-${GITHUB_REF_NAME#v}.cdx
+          # The exporter calls unlocked metadata internally. Refuse an uncommitted lock first.
+          metadata=$(cargo metadata --locked --all-features --format-version 1)
+          lock=$(jq -er '.workspace_root' <<<"$metadata")/Cargo.lock
+          git ls-files --error-unmatch -- "$lock" >/dev/null
+          git diff --exit-code HEAD -- "$lock"
           cargo cyclonedx --format json --spec-version 1.5 --all-features --target all --no-build-deps --override-filename "$name" -q
+          git diff --exit-code HEAD -- "$lock"
           mkdir sbom
           mv "$name.json" "sbom/$name.json"
-          cargo metadata --locked --format-version 1 |
-            jq -r '.packages[] | select(.name == "{{ crate_name }}") | .dependencies[] | select(.kind == null) | .name' |
+          jq -r '.resolve.root as $root | if $root == null then error("Cargo metadata has no root package") else .packages[] | select(.id == $root) | .dependencies[] | select(.kind == null) | .name end' <<<"$metadata" |
             "$GITHUB_WORKSPACE/.github/scripts/check-sbom.sh" "sbom/$name.json" 1.5
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           name: sbom
           path: {{ rust_dir ~ '/' if rust_dir != '.' }}sbom/
+{%- endif %}
 {%- if rust_kind == 'binary' %}
 
   binaries:
@@ -261,10 +274,13 @@ jobs:
     # Job-level permissions replace the workflow-level grant, so restate contents.
     permissions:
       contents: read
-      id-token: write # required for trusted publishing, and to sign the attestation
+      id-token: write # required for trusted publishing{{ ', and to sign the attestation' if public }}
+{%- if public %}
       attestations: write
       artifact-metadata: write # asked for by actions/attest; used only when it pushes to a registry
+{%- endif %}
     steps:
+{%- if public %}
 {%- if rust_kind == 'binary' %}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -275,21 +291,25 @@ jobs:
       - run: test "$(export LC_ALL=C; cd dist && printf '%s ' *)" = "{{ crate_name }}-aarch64-apple-darwin.tar.gz {{ crate_name }}-aarch64-unknown-linux-gnu.tar.gz {{ crate_name }}-x86_64-pc-windows-msvc.zip {{ crate_name }}-x86_64-unknown-linux-gnu.tar.gz "
 {%- else %}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           name: crate
           path: dist/
 {%- endif %}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           name: sbom
           path: dist/
       # A signed build-provenance attestation per file, so anyone can check where it was
       # built: `gh attestation verify <file> --repo <owner>/<repo>`.
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         id: attest
         with:
           subject-path: dist/*
       - name: verify attestations before publishing
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         env:
           GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
           GH_REPO: {% raw %}${{ github.repository }}{% endraw %}
@@ -301,15 +321,18 @@ jobs:
             gh attestation verify "$file" --repo "$GH_REPO" --bundle "$BUNDLE" --signer-workflow "$GH_REPO/.github/workflows/rust-release.yml" --source-ref "$GITHUB_REF"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           name: provenance
           overwrite: true # a re-run of this job uploads it again
           path: {% raw %}${{ steps.attest.outputs.bundle-path }}{% endraw %}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           name: checksums
           overwrite: true
           path: {% raw %}${{ runner.temp }}{% endraw %}/SHA256SUMS
+{%- endif %}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -318,7 +341,7 @@ jobs:
           toolchain: stable
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: auth
-{%- if rust_kind == 'binary' %}
+{%- if rust_kind == 'binary' or not public %}
       # --no-verify: the build job already built the packaged crate. A re-run after crates.io took
       # the upload but this job still failed finds the version, packages the crate again (cargo
       # writes the same bytes from the same files), and goes on to the release job once
@@ -331,27 +354,33 @@ jobs:
       - name: publish to crates.io
         env:
           CARGO_REGISTRY_TOKEN: {% raw %}${{ steps.auth.outputs.token }}{% endraw %}
+{%- if public and rust_kind != 'binary' %}
+          ATTACH_ASSETS: {% raw %}${{ !github.event.repository.private }}{% endraw %}
+{%- endif %}
         run: |-
           set -euo pipefail
           version=${GITHUB_REF_NAME#v}
           url=https://crates.io/api/v1/crates/{{ crate_name }}/$version
           code=$(curl -sS -A "{{ slug }} release workflow" -o "$RUNNER_TEMP/crate.json" -w '%{http_code}' "$url")
           case $code in 200 | 404) ;; *) echo "::error::crates.io answered $code"; exit 1 ;; esac
-{%- if rust_kind != 'binary' %}
-          if [ "$code" = 404 ]; then
-            cargo publish --locked --no-verify{{ ' --manifest-path ' ~ rust_dir ~ '/Cargo.toml' if rust_dir != '.' }}
-            # The API can trail the index cargo waited on: retry its 404 for up to a minute.
-            curl -fsS --retry 6 --retry-delay 10 --retry-all-errors -A "{{ slug }} release workflow" -o "$RUNNER_TEMP/crate.json" "$url"
+{%- if public and rust_kind != 'binary' %}
+          if [ "$ATTACH_ASSETS" = true ]; then
+            if [ "$code" = 404 ]; then
+              cargo publish --locked --no-verify{{ ' --manifest-path ' ~ rust_dir ~ '/Cargo.toml' if rust_dir != '.' }}
+              # The API can trail the index cargo waited on: retry its 404 for up to a minute.
+              curl -fsS --retry 6 --retry-delay 10 --retry-all-errors -A "{{ slug }} release workflow" -o "$RUNNER_TEMP/crate.json" "$url"
+            fi
+            remote=$(jq -r .version.checksum "$RUNNER_TEMP/crate.json")
+            # The checkout emptied dist/, so the attested file's hash comes from SHA256SUMS.
+            mine=$(awk -v f="{{ crate_name }}-$version.crate" '$2 == f { print $1 }' "$RUNNER_TEMP/SHA256SUMS")
+            if [ -z "$mine" ] || [ "$remote" != "$mine" ]; then
+              echo "::error::{{ crate_name }} $version is on crates.io with other content ($remote) than the attested .crate (${mine:-missing})"
+              exit 1
+            fi
+            echo "{{ crate_name }} $version is on crates.io with the attested content"
+            exit 0
           fi
-          remote=$(jq -r .version.checksum "$RUNNER_TEMP/crate.json")
-          # The checkout emptied dist/, so the attested file's hash comes from SHA256SUMS.
-          mine=$(awk -v f="{{ crate_name }}-$version.crate" '$2 == f { print $1 }' "$RUNNER_TEMP/SHA256SUMS")
-          if [ -z "$mine" ] || [ "$remote" != "$mine" ]; then
-            echo "::error::{{ crate_name }} $version is on crates.io with other content ($remote) than the attested .crate (${mine:-missing})"
-            exit 1
-          fi
-          echo "{{ crate_name }} $version is on crates.io with the attested content"
-{%- else %}
+{%- endif %}
           if [ "$code" = 200 ]; then
             cargo package --locked --no-verify --target-dir "$RUNNER_TEMP/target"{{ ' --manifest-path ' ~ rust_dir ~ '/Cargo.toml' if rust_dir != '.' }}
             remote=$(jq -r .version.checksum "$RUNNER_TEMP/crate.json")
@@ -364,7 +393,6 @@ jobs:
           else
             cargo publish --locked --no-verify{{ ' --manifest-path ' ~ rust_dir ~ '/Cargo.toml' if rust_dir != '.' }}
           fi
-{%- endif %}
 
   # crates.io already has this version if this job fails: re-run only this job.
   # A leftover draft is deleted first; a published immutable release needs a new version.
@@ -375,6 +403,7 @@ jobs:
     permissions:
       contents: write
     steps:
+{%- if public %}
 {%- if rust_kind == 'binary' %}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -384,22 +413,27 @@ jobs:
       - run: test "$(export LC_ALL=C; cd assets && printf '%s ' *)" = "{{ crate_name }}-aarch64-apple-darwin.tar.gz {{ crate_name }}-aarch64-unknown-linux-gnu.tar.gz {{ crate_name }}-x86_64-pc-windows-msvc.zip {{ crate_name }}-x86_64-unknown-linux-gnu.tar.gz "
 {%- else %}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           name: crate
           path: assets/
 {%- endif %}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           name: sbom
           path: assets/
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           name: provenance
           path: provenance/
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
           name: checksums
           path: checksums/
+{%- endif %}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-notes
@@ -411,11 +445,21 @@ jobs:
           GH_REPO: {% raw %}${{ github.repository }}{% endraw %}
           TAG: {% raw %}${{ github.ref_name }}{% endraw %}
           NOTES_SHA256: {% raw %}${{ needs.build.outputs.notes }}{% endraw %}
+{%- if public %}
+          ATTACH_ASSETS: {% raw %}${{ !github.event.repository.private }}{% endraw %}
+{%- endif %}
         run: |-
           set -euo pipefail
-          cd assets
-          # The files are the ones the publish job attested.
-          sha256sum -c ../checksums/SHA256SUMS
-          {{ attach_and_verify('rust-release.yml') | indent(10) }}
-          printf '\nThe SBOM lists the dependency versions this release was tested with, not what an install will resolve.\n' >>../notes/notes.md
-          {{ create_release('../notes/notes.md', ' ./*') | indent(10) }}
+{%- if public %}
+          if [ "$ATTACH_ASSETS" = true ]; then
+            cd assets
+            # The files are the ones the publish job attested.
+            sha256sum -c ../checksums/SHA256SUMS
+            {{ attach_and_verify('rust-release.yml') | indent(12) }}
+            printf '\nThe SBOM lists the dependency versions this release was tested with, not what an install will resolve.\n' >>../notes/notes.md
+            {{ create_release('../notes/notes.md', ' ./*') | indent(12) }}
+            exit 0
+          fi
+{%- endif %}
+          test "$(sha256sum <notes/notes.md | cut -d' ' -f1)" = "$NOTES_SHA256" || { echo "::error::release notes changed after the build"; exit 1; }
+          {{ create_release('notes/notes.md') | indent(10) }}

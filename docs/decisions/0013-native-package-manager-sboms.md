@@ -29,8 +29,8 @@ Chosen: each stack's own exporter, CycloneDX 1.5 throughout. Python keeps `uv ex
 --no-build-deps` and Go runs `cyclonedx-gomod` (`app` for a binary, `mod` for a library, with
 the go.mod tools dropped first). Each export runs where it reads only the lockfile and the
 manifest, with no write token and no OIDC token. `.github/scripts/check-sbom.sh` refuses an
-SBOM that is not CycloneDX 1.5 or that lists no components while the lockfile names runtime
-dependencies. A separate job attests each SBOM, and the release job verifies the attestation
+SBOM that is not CycloneDX 1.5 or that lists no components when its export scope has locked runtime
+dependencies. A Go binary uses the root application only, not sibling packages. A separate job attests each SBOM, and the release job verifies the attestation
 before it attaches the SBOM with its `<asset>.intoto.jsonl` bundle.
 
 ### Consequences
@@ -43,11 +43,15 @@ before it attaches the SBOM with its `<asset>.intoto.jsonl` bundle.
 * Bad: a publishing release workflow attaches only its own stack's SBOM. With
   `publish_to_pypi`, `publish_to_crates` or `publish_to_npm` beside other stacks, only the
   published stack's SBOM is attached; the other stacks get none.
+* The new generic, standalone npm and crates.io SBOM paths require a public render
+  and a repository that is public when the tag runs. Private repos keep their previous
+  release path because attestations require GitHub Enterprise Cloud there. The existing
+  PyPI path is unchanged.
 
 ### Confirmation
 
 `scripts/render/release.sh` runs every rendered export step with fake package managers: an
-empty SBOM from a lockfile with runtime dependencies fails, an empty one without them passes.
+empty SBOM fails when the exported project has runtime dependencies and passes without them.
 It also checks that only the attest job of `release.yml` holds the OIDC token and that the
 release job verifies every SBOM before it creates the draft. `scripts/render/parse.sh` does the
 same for `python-release.yml`.

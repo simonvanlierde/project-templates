@@ -1,6 +1,8 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # check-render.sh sets out, copier and set -e
+# shellcheck disable=SC2154 # check-render.sh sets repo, out, copier and set -e
 # Needs no other area, so CI runs it in a job of its own. Runs from the repo root.
+
+bash "$repo/scripts/test-render-inputs.sh"
 
 # Each answer below must be refused, with the validator's own message. A refusal for
 # another reason, or a render that goes through, fails the check. They run in parallel.

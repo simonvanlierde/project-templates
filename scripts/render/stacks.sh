@@ -184,6 +184,7 @@ for render, py_dir, stacks in (("x", ".", ["python"]), ("d", "pipe", ["python", 
     assert set(wf[True]) == {"pull_request", "schedule", "workflow_dispatch"}, wf[True]
     assert wf[True]["pull_request"]["paths"] == [".github/workflows/platforms.yml"], wf[True]
     assert wf[True]["schedule"] == [{"cron": "29 4 * * 1"}], wf[True]
+    assert wf["concurrency"]["group"] == "${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}"
     assert wf["permissions"] == {"contents": "read"}, wf["permissions"]
     assert list(wf["jobs"]) == [*stacks, "notify"], wf["jobs"].keys()
     assert wf["jobs"]["notify"]["needs"] == stacks, wf["jobs"]["notify"]
