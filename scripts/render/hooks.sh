@@ -209,7 +209,11 @@ printf 'This is definately wrong.\n' >a-hooks/docs/typo.md
 printf 'See [the guide](missing.md).\n' >a-hooks/docs/dead.md
 git -C a-hooks add docs/typo.md docs/dead.md
 (cd a-hooks && ! "${prek[@]}" typos >typos.log 2>&1)
-grep -qx 'This is definitely wrong.' a-hooks/docs/typo.md
+# Report-only: typos names the word and leaves the file as written.
+grep -q 'definately' a-hooks/typos.log
+grep -qx 'This is definately wrong.' a-hooks/docs/typo.md
+printf 'This is definitely wrong.\n' >a-hooks/docs/typo.md
+git -C a-hooks add docs/typo.md
 # NumPy spells the flag `writeable`; typos must not rewrite the API to `writable`.
 printf 'a.flags.writeable = False\nb = a.flags["WRITEABLE"]\n' >a-hooks/docs/flags.py
 cp a-hooks/docs/flags.py flags.py.orig
@@ -292,11 +296,15 @@ for r in a b h; do
     git -C "$r-hooks" add ordinary.py
     for hook in "${hooks[@]}"; do
       (cd "$r-hooks" && ! "${prek[@]}" "$hook" --hook-stage "$stage" >"$hook.log" 2>&1)
-      grep -q 'files were modified by this hook' "$r-hooks/$hook.log"
+      # typos reports the word and fails; the others fix the file.
+      if [ "$hook" = typos ]; then want=definately; else want='files were modified by this hook'; fi
+      grep -q "$want" "$r-hooks/$hook.log"
     done
     (cd "$r-hooks" && quiet "${prek[@]}" mixed-line-ending --hook-stage "$stage")
-    printf '# definitely%s\n# ordinary\n' "$cr" >ordinary.orig
+    printf '# definately%s\n# ordinary\n' "$cr" >ordinary.orig
     cmp "$r-hooks/ordinary.py" ordinary.orig
+    # Its typo stays, so the next stage's full run starts without it.
+    git -C "$r-hooks" rm -qf ordinary.py
   done
 done
 rm -f license.orig verbatim.orig Snakefile.orig ordinary.orig

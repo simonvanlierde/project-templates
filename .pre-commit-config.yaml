@@ -142,12 +142,14 @@ repos:
     hooks:
       - id: check-citation-file-format
 
-  # Misspelt words in code, comments and docs. It fixes the ones it is sure of and
-  # fails, so you review the fix. List a word it must leave alone in _typos.toml.
+  # Misspelt words in code, comments and docs. It reports and fails; it never writes a
+  # fix, because its fixes changed place names, URLs, data and short flag bundles.
+  # Fix the word, or list one it must leave alone in _typos.toml.
   - repo: https://github.com/crate-ci/typos
     rev: 7f9d0819ca1c008ade73f4b41fa9d258d48f605b # frozen: v1.51.1
     hooks:
       - id: typos
+        args: [--force-exclude]
         # typos reads ruff's copyright rule code in the Python template's pyproject as a
         # misspelling of "copy". The rendered pyproject.toml passes, so the template file
         # alone is skipped.
