@@ -10,12 +10,6 @@ changes are marked **Breaking**.
 
 ## [Unreleased]
 
-### Changed
-
-- Copier asks whether a PyPI package has a public Python API. The griffe check defaults to off for new packages without a Zensical docs site. Updates keep saved answers. Set `python_api=true` to check a public API, or `python_api=false` for a command-line-only package. See [API-break check](docs/usage.md#api-break-check).
-- Python and Zensical projects require at least the uv version used in CI. Projects that use Node.js now record its major version in `.node-version`. See [Tools per stack](docs/tooling.md#tools-per-stack).
-- The generated README and `justfile` distinguish local checks from extra CI jobs and say that `just hooks` can rewrite files.
-
 ## [0.18.0] - 2026-12-02
 
 Upgrade steps:
@@ -35,6 +29,9 @@ Upgrade steps:
 
 ### Changed
 
+- Copier asks whether a PyPI package has a public Python API. The griffe check defaults to off for new packages without a Zensical docs site. Updates keep saved answers. Set `python_api=true` to check a public API, or `python_api=false` for a command-line-only package. See [API-break check](docs/usage.md#api-break-check).
+- Python and Zensical projects require at least the uv version used in CI. Projects that use Node.js now record its major version in `.node-version`. See [Tools per stack](docs/tooling.md#tools-per-stack).
+- The generated README and `justfile` distinguish local checks from extra CI jobs and say that `just hooks` can rewrite files.
 - `docker.yml` runs Trivy from the `aquasec/trivy:0.76.2` image pinned by digest instead of `aquasecurity/trivy-action`, whose movable tags, and its call to `setup-trivy` by tag, spread the March 2026 compromise (GHSA-69fq-xp46-6x23). The scan is unchanged: HIGH and CRITICAL fixed vulnerabilities, failing only the weekly run. The cached database moves to `.cache/trivy/db` under a new `cache-trivy-<date>` entry, so the first run after the update downloads it again. Run `copier update`; nothing else to do.
 - **Breaking:** `robots.txt` renders only where crawlers read it: a site on a Worker and a web app at a host's root. The GitHub Pages site, the docs site and a web app under a path, where crawlers never read the file, ship it only with the new `robots_txt` answer. A `copier update` removes those files; pass `--data robots_txt=true` to keep them. See [Crawler policy](docs/hosting.md#crawler-policy).
 - **Breaking:** `just release`'s tag step refuses a `main` that changed after the release review. Run the review, then `just review-stamp`, which commits a hash of every file to `.github/release-review`, and merge it. A fix merged after the stamp makes the tag step refuse and name the diff to review, and a stamp squash-merged onto a `main` that moved meanwhile makes it ask for the whole release to be reviewed again. A project's first release after this update needs a stamp. See [Publishing](docs/setup.md#publishing).
