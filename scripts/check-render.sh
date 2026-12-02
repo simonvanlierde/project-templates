@@ -137,10 +137,15 @@ git tag -f "$render_tag" >/dev/null
 # edits included. A cases run records it; a later area run refuses renders it would not
 # make. A tree hash, not file times: CI unpacks the renders beside a fresh checkout.
 inputs_tree() {
-  local index
+  local index objects
   index=$(mktemp -d)
-  GIT_INDEX_FILE=$index/index git -C "$repo" add -A -- template includes copier.yml scripts/render/cases.sh .github/ci-copier-settings.yml
-  GIT_INDEX_FILE=$index/index git -C "$repo" write-tree
+  objects=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)/objects
+  mkdir "$index/objects"
+  # New blobs and trees go to the temporary directory, not the shared object store.
+  GIT_INDEX_FILE=$index/index GIT_OBJECT_DIRECTORY=$index/objects GIT_ALTERNATE_OBJECT_DIRECTORIES=$objects \
+    git -C "$repo" add -A -- template includes copier.yml scripts/render/cases.sh .github/ci-copier-settings.yml
+  GIT_INDEX_FILE=$index/index GIT_OBJECT_DIRECTORY=$index/objects GIT_ALTERNATE_OBJECT_DIRECTORIES=$objects \
+    git -C "$repo" write-tree
   rm -rf "$index"
 }
 # A run that starts after cases reads the cases variables that later areas use.

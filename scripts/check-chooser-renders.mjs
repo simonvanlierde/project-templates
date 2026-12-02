@@ -74,14 +74,22 @@ try {
   const jobs = refs.flatMap((ref, r) => profiles.map((profile, p) => [ref, profile, r * profiles.length + p]));
   const results = new Array(jobs.length);
   let next = 0;
+  let failed = false;
   const worker = async () => {
-    while (next < jobs.length) {
+    while (!failed && next < jobs.length) {
       const i = next++;
-      results[i] = await check(...jobs[i]).then(() => null, (error) => error);
+      results[i] = await check(...jobs[i]).then(
+        () => null,
+        (error) => {
+          failed = true;
+          return error;
+        },
+      );
     }
   };
-  await Promise.all(Array.from({ length: Math.min(availableParallelism(), jobs.length) }, worker));
-  // Report in job order, so the first failure is the same one a serial run would hit.
+  // Each job is a uvx copier clone and render; more than 4 at once just thrashes the disk.
+  await Promise.all(Array.from({ length: Math.min(availableParallelism(), 4, jobs.length) }, worker));
+  // Report the earliest failure in job order; jobs not started after a failure are skipped.
   const failure = results.find(Boolean);
   if (failure) throw failure;
   for (const ref of refs) console.log(`chooser renders: ${profiles.length} passed at ${ref}`);

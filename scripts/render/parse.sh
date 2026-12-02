@@ -428,10 +428,11 @@ for wf in [w for r in renders for w in (r / ".github/workflows").glob("*.yml")] 
     for job in jobs:
         steps = job.get("steps", [])
         keys = {(s.get("with") or {}).get("key") for s in steps if s.get("uses", "").startswith("actions/cache/save@")}
+        saved |= keys  # a literal key counts in every job; a steps.<id> reference only in its own
         for s in steps:
             if s.get("uses", "").startswith("actions/cache/restore@"):
                 restores.append(s["with"]["key"])
-                if {f"${{{{ steps.{s.get('id')}.outputs.cache-primary-key }}}}", s["with"]["key"]} & keys:
+                if f"${{{{ steps.{s.get('id')}.outputs.cache-primary-key }}}}" in keys:
                     saved.add(s["with"]["key"])
     for key in restores:
         assert key in saved, f"{wf}: no job saves the cache restored under {key}"
