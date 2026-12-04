@@ -47,3 +47,19 @@ test("incomplete, static-site and unrecognised answers do not invent a command",
   }
   assert.throws(() => copierCommand({ answers: { stacks: ["$(touch bad)"] } }));
 });
+
+test("every profile is reachable from some answers", () => {
+  const reached = new Set();
+  for (const task of ["package", "tool", "research", "website"]) {
+    for (const language of ["python", "ts", "rust", "go"]) {
+      for (const tool of ["app", "service", "compose"]) {
+        for (const research of ["notebooks", "pipeline"]) {
+          for (const website of ["app", "static"]) {
+            reached.add(recommend({ task, language, tool, research, website })?.id);
+          }
+        }
+      }
+    }
+  }
+  assert.deepEqual([...profiles.map((entry) => entry.id)].sort(), [...reached].filter(Boolean).sort());
+});
