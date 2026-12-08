@@ -13,6 +13,7 @@ changes are marked **Breaking**.
 ### Fixed
 
 - An update no longer fails the `typos` hook on a word the template's own files use, such as `intoto` in the release workflows. Those words now live in `.github/typos-template.toml`, which updates replace; `_typos.toml` stays yours.
+- The release workflows refuse a tree that changed since its release review stamp, so a tag pushed without `just release` no longer skips the check. `review-stamp.sh --check` holds the check for both. The docs now say what the stamp proves: the tree has not changed since it was made, not that anyone reviewed it.
 
 ## [0.19.0] - 2026-12-02
 

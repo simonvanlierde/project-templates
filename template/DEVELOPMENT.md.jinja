@@ -78,7 +78,13 @@ this repository reuses, and on what terms.
 
 Run `just repo-settings` once after pushing to protect `main` and `v*` tags.
 
-Run `just release X.Y.Z` to cut a release. [Publishing](https://github.com/simonvanlierde/project-templates/blob/main/docs/setup.md#publishing) has the steps and the one-time setup.
+A release takes three steps:
+
+1. `just release X.Y.Z` moves the `[Unreleased]` changelog section under the version and commits it. Merge that commit to `main`.
+2. Review everything the release ships. When a pass finds nothing, run `just review-stamp` and merge its commit. The stamp in `.github/release-review` is a hash of every file. It proves the tree has not changed since the stamp was made, not that anyone reviewed it.
+3. Run `just release X.Y.Z` again on an up-to-date `main` to sign and push the tag. The tag script and the release workflow both refuse a tree that no longer matches its stamp.
+
+[Publishing](https://github.com/simonvanlierde/project-templates/blob/main/docs/setup.md#publishing) has the details and the one-time setup.
 {% if codspeed %}
 Before a release, list the entry points that take size-capped or user-sized input, or run hot,
 and verify each has a benchmark case.

@@ -30,6 +30,16 @@ grep -qF '](LICENSE)' d/README.md
 test -x a/.github/scripts/release-notes.sh
 test -x a/.github/scripts/tag-release.sh
 test -x a/.github/scripts/review-stamp.sh
+# Every release workflow checks the review stamp right after the tag signature, so a tag
+# pushed without tag-release.sh is refused too.
+# shellcheck disable=SC2016 # literal workflow text
+for f in ./*/.github/workflows/*release.yml; do
+  test "$(grep -A6 'scripts/verify-tag\.sh" --fetch' "$f" | grep -c 'run: bash "$GITHUB_WORKSPACE/.github/scripts/review-stamp.sh" --check "$GITHUB_SHA"$')" \
+    = "$(grep -c 'scripts/verify-tag\.sh" --fetch' "$f")" || {
+    echo "$f does not check the release review stamp after each tag check" >&2
+    exit 1
+  }
+done
 grep -q 'scripts/tag-release.sh' a/justfile
 cat >"$out/sample-changelog.md" <<'MD'
 # Changelog
@@ -140,7 +150,13 @@ cp -R k "$rel/w"
   git commit -q -s -am 'docs: change after the review'
   git push -q origin main
   (! just release 0.1.0 >release.log 2>&1)
-  grep -qxF "main changed after the release review: review git diff $stamped $(git rev-parse HEAD), then run just review-stamp and merge it" release.log
+  grep -qxF "the tree changed after the release review: review git diff $stamped $(git rev-parse HEAD), then run just review-stamp and merge it" release.log
+  # The release workflow runs the same check on its shallow checkout of a tag pushed by
+  # hand, where no history names the stamp commit.
+  rm -rf "$rel/shallow"
+  git clone -q --depth 1 "file://$rel/origin.git" "$rel/shallow"
+  (cd "$rel/shallow" && ! .github/scripts/review-stamp.sh --check HEAD) >release.log 2>&1
+  grep -qxF 'the tree changed after the release review stamp: review the change, then run just review-stamp and merge it' release.log
   # A stamp squash-merged onto a main that moved carries the other change in its own commit.
   .github/scripts/review-stamp.sh >.github/release-review
   echo '# merged beside the stamp' >>README.md
@@ -150,6 +166,10 @@ cp -R k "$rel/w"
   grep -qxF "the stamp commit $(git rev-parse --short HEAD) also holds changes the review did not see: review the whole release again, then run just review-stamp and merge it" release.log
   just review-stamp >/dev/null
   git push -q origin main
+  rm -rf "$rel/shallow"
+  git clone -q --depth 1 "file://$rel/origin.git" "$rel/shallow"
+  (cd "$rel/shallow" && .github/scripts/review-stamp.sh --check HEAD)
+  rm -rf "$rel/shallow"
   # A commit that changes only the stamp's own file, or nothing, keeps the stamp valid.
   test "$(.github/scripts/review-stamp.sh)" = "$(.github/scripts/review-stamp.sh HEAD~1)"
   # A path outside ASCII hashes the same whatever core.quotePath says.
