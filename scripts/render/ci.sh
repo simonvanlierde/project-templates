@@ -164,6 +164,15 @@ with TemporaryDirectory() as tmp:
             out.write_text("")
             run = subprocess.run(["bash", "-e", "-c", f"gh() {{ {fake}; }}\n{probe}"], env=env)
             assert run.returncode == status and out.read_text() == expected, (name, fake)
+
+# A job that reads the repository through the API asks for contents read, in the job or
+# the workflow: GitHub documents no access to a private repository without it.
+for path in Path().glob("*/.github/workflows/*.yml"):
+    workflow = yaml.safe_load(path.read_text())
+    for name, job in workflow["jobs"].items():
+        if any('gh api "repos/$REPO"' in step.get("run", "") for step in job.get("steps", [])):
+            permissions = job.get("permissions", workflow.get("permissions"))
+            assert isinstance(permissions, dict) and permissions.get("contents") in ("read", "write"), (str(path), name)
 PYTEST
 test ! -e b/.github/workflows/scorecard.yml
 (lacks -q -i scorecard b/README.md)

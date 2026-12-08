@@ -16,6 +16,10 @@ jobs:
   howfairis:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # The visibility probe reads the repository through the API. GitHub documents no
+    # access to a private repository for a token with no permissions, so ask for this one.
+    permissions:
+      contents: read
     env:
       # Filled dots required out of five. A new repo has three: raise this as you earn the rest.
       # At five, add the README badge whose snippet howfairis prints in the job summary.
