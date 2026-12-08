@@ -10,6 +10,10 @@ changes are marked **Breaking**.
 
 ## [Unreleased]
 
+### Fixed
+
+- The weekly `fair` job asks for `contents: read`, so its private-repository probe can read the repository while it is still private.
+
 ## [0.19.0] - 2026-12-02
 
 Upgrade steps:
