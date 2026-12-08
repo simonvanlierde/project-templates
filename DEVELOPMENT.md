@@ -75,7 +75,7 @@ The docs workflow deploys `docs/` to GitHub Pages on pushes to `main`. Enable Se
 2. Update `version` in `levels.toml` to `X.Y.Z` and run `just levels-doc` (the `levels-doc` hook fails until they match).
 3. Update `release` in `zensical.toml` to `X.Y.Z` for the docs site announcement bar.
 4. Fetch release tags so chooser checks use the newest stable tag.
-5. Review everything the release ships, fix any issues until a pass finds nothing, then run `just review-stamp` to commit `.github/release-review` (a hash of all reviewed files). Merge that PR to `main`.
+5. Review everything the release ships, fix any issues until a pass finds nothing, then run `just review-stamp` to commit `.github/release-review`, a hash of every file. It proves the tree has not changed since the stamp was made, not that anyone reviewed it. Merge that PR to `main`.
 6. Run `template/.github/scripts/tag-release.sh X.Y.Z`. It refuses `main` without a fresh stamp, signs `vX.Y.Z` on `origin/main` with your SSH key, and pushes it.
 
-The release workflow then creates an immutable GitHub release from that version's CHANGELOG section (do not create one by hand first). It refuses tags not signed by a key in `.github/allowed_signers` on `main` or missing a CHANGELOG section.
+The release workflow then creates an immutable GitHub release from that version's CHANGELOG section (do not create one by hand first). It refuses tags not signed by a key in `.github/allowed_signers` on `main`, a tree that no longer matches its review stamp, or a missing CHANGELOG section.

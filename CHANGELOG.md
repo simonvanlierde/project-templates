@@ -10,6 +10,10 @@ changes are marked **Breaking**.
 
 ## [Unreleased]
 
+### Fixed
+
+- The release workflows refuse a tree that changed since its release review stamp, so a tag pushed without `just release` no longer skips the check. `review-stamp.sh --check` holds the check for both. The docs now say what the stamp proves: the tree has not changed since it was made, not that anyone reviewed it.
+
 ## [0.19.0] - 2026-12-02
 
 Upgrade steps:
