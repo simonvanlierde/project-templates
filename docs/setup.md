@@ -100,9 +100,10 @@ gh api -X PUT repos/OWNER/REPO/actions/permissions -F enabled=true -f allowed_ac
    The stamp proves the tree has not changed since it was made, not that anyone reviewed it.
 4. Merge both commits to `main`, then run `just release X.Y.Z` again on up-to-date `main`.
    It refuses a `main` with no stamp or changes after the stamp, and names the diff to
-   review. The release workflow runs the same check, so a tag pushed by hand is refused too. It then signs the annotated tag `vX.Y.Z` on `origin/main`, verifies it against
-   `.github/allowed_signers`, and pushes it. See [Signed release tags](#signed-release-tags)
-   for the key setup.
+   review. Otherwise it signs the annotated tag `vX.Y.Z` on `origin/main`, verifies it
+   against `.github/allowed_signers`, and pushes it. See
+   [Signed release tags](#signed-release-tags) for the key setup. The release workflow runs
+   the same stamp check, so it also refuses a tag pushed by hand.
 
 ### Which workflow publishes
 

@@ -10,6 +10,11 @@ changes are marked **Breaking**.
 
 ## [Unreleased]
 
+Upgrade steps:
+
+- The release workflows now refuse a tag whose tree does not match `.github/release-review`. A project with no stamp yet, such as one rendered before v0.18.0 that has not released since, must run `just review-stamp` after its release review and merge that commit before the next tag.
+- If the workflow refused a tag you already pushed, nothing was published. Delete the tag (`git tag -d vX.Y.Z && git push origin :refs/tags/vX.Y.Z`, which needs a tags-ruleset bypass), review the release, run `just review-stamp`, merge it, then run `just release X.Y.Z` again.
+
 ### Fixed
 
 - An update no longer fails the `typos` hook on a word the template's own files use, such as `intoto` in the release workflows. Those words now live in `.github/typos-template.toml`, which updates replace; `_typos.toml` stays yours.
