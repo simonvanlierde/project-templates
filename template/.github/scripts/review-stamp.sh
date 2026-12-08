@@ -20,9 +20,22 @@ if [ "${1:-}" != --check ]; then
   exit 0
 fi
 
-rev=${2:?usage: review-stamp.sh --check REV}
+[ "$#" -eq 2 ] || {
+  echo "usage: review-stamp.sh --check REV" >&2
+  exit 2
+}
+rev=$2
+git rev-parse --quiet --verify "$rev^{commit}" >/dev/null || {
+  echo "$rev is not a commit here" >&2
+  exit 1
+}
 reviewed=$(git show "$rev:.github/release-review" 2>/dev/null) || {
   echo "no release review recorded: review the release, then run just review-stamp and merge it" >&2
+  exit 1
+}
+# The file holds one object id (SHA-1 or SHA-256) and a newline, as just review-stamp writes it.
+[[ $reviewed =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || {
+  echo ".github/release-review at $rev is not one hash on one line (an editor may have added a CR or spaces): run just review-stamp and merge it" >&2
   exit 1
 }
 current=$(stamp "$rev") || {

@@ -30,16 +30,35 @@ grep -qF '](LICENSE)' d/README.md
 test -x a/.github/scripts/release-notes.sh
 test -x a/.github/scripts/tag-release.sh
 test -x a/.github/scripts/review-stamp.sh
-# Every release workflow checks the review stamp right after the tag signature, so a tag
-# pushed without tag-release.sh is refused too.
-# shellcheck disable=SC2016 # literal workflow text
-for f in ./*/.github/workflows/*release.yml; do
-  test "$(grep -A6 'scripts/verify-tag\.sh" --fetch' "$f" | grep -c 'run: bash "$GITHUB_WORKSPACE/.github/scripts/review-stamp.sh" --check "$GITHUB_SHA"$')" \
-    = "$(grep -c 'scripts/verify-tag\.sh" --fetch' "$f")" || {
-    echo "$f does not check the release review stamp after each tag check" >&2
-    exit 1
-  }
-done
+# Every release workflow, this repo's own included, checks the review stamp after each tag
+# signature check, in the same job and under the same conditions, so a tag pushed without
+# tag-release.sh is refused too.
+uv run --no-project --with pyyaml python - ./*/.github/workflows/*release.yml "$repo/.github/workflows/release.yml" <<'PYTEST'
+import sys
+
+import yaml
+
+for path in sys.argv[1:]:
+    jobs = yaml.safe_load(open(path))["jobs"]
+    checked = 0
+    for name, job in jobs.items():
+        steps = job.get("steps", [])
+        for i, step in enumerate(steps):
+            if 'scripts/verify-tag.sh"' not in step.get("run", ""):
+                continue
+            checked += 1
+            assert "continue-on-error" not in job, (path, name, "job continue-on-error")
+            stamp = [
+                later
+                for later in steps[i + 1 :]
+                if 'scripts/review-stamp.sh" --check "$GITHUB_SHA"' in later.get("run", "")
+                and later.get("if") == step.get("if")
+                and later.get("continue-on-error") == step.get("continue-on-error")
+            ]
+            assert stamp, (path, name, "no unconditional review-stamp.sh --check after verify-tag.sh")
+    assert checked, (path, "no job runs verify-tag.sh")
+PYTEST
+bash "$repo/scripts/test-review-stamp.sh" a/.github/scripts/review-stamp.sh >/dev/null
 grep -q 'scripts/tag-release.sh' a/justfile
 cat >"$out/sample-changelog.md" <<'MD'
 # Changelog
