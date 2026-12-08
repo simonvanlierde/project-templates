@@ -10,6 +10,10 @@ changes are marked **Breaking**.
 
 ## [Unreleased]
 
+### Fixed
+
+- An update no longer fails the `typos` hook on a word the template's own files use, such as `intoto` in the release workflows. Those words now live in `.github/typos-template.toml`, which updates replace; `_typos.toml` stays yours.
+
 ## [0.19.0] - 2026-12-02
 
 Upgrade steps:

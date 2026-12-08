@@ -51,6 +51,15 @@ prek_hooks() {
   cp -R "$1" "$1-hooks"
   git -C "$1-hooks" init -q
   git -C "$1-hooks" add -A
+  # An update keeps a project's own _typos.toml, so the template's files pass typos with an
+  # empty one: their words belong in .github/typos-template.toml, which an update replaces.
+  mv "$1-hooks/_typos.toml" "$1-own-typos.toml"
+  : >"$1-hooks/_typos.toml"
+  (cd "$1-hooks" && quiet "${prek[@]}" typos) || {
+    echo "typos failed in the $1 render without its own _typos.toml words" >&2
+    return 1
+  }
+  mv "$1-own-typos.toml" "$1-hooks/_typos.toml"
   # The workflow linters too, which CI also runs over every render. zizmor runs offline,
   # as it does in a project with no GH_TOKEN; CI's own run has the token.
   (cd "$1-hooks" && ZIZMOR_OFFLINE=true quiet "${prek[@]}" typos lychee jsonvet zizmor jactionlint) || {
