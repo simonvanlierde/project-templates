@@ -479,6 +479,7 @@ git_t=(git -C "$sample_tpl")
   --data project_name=sample-me --data 'stacks=[python,ts]' --data python_kind=library \
   --data ts_dir=web --data ts_kind=web-app --data user_data=nothing --data worker=true \
   --data site=astro --data site_host=cloudflare --data decision_records=true --data 'extras=[docs_site]' \
+  --data robots_txt=true --data docs_deploy=false \
   "$sample_tpl" "$sample_up" >/dev/null
 # Every sample this render has: a missing one fails here, before the update can pass on it.
 samples=(src/sample_me/__init__.py tests/test_add.py
@@ -487,14 +488,18 @@ samples=(src/sample_me/__init__.py tests/test_add.py
   site/src/pages/index.astro site/src/pages/about.md site/worker/index.mjs site/worker/index.test.mjs)
 owned=(docs/decisions/0001-start-from-project-templates.md docs/og-card.html docs/assets/docs-tokens.css)
 (cd "$sample_up" && rm "${samples[@]}" "${owned[@]}")
+sed -i.bak 's|^Sitemap: .*|Sitemap: https://example.org/docs/sitemap.xml|' "$sample_up/docs/robots.txt"
+rm "$sample_up/docs/robots.txt.bak"
 git -C "$sample_up" init -q
 git -C "$sample_up" add -A
 git -C "$sample_up" commit -q --no-verify -m "replace the samples"
 # The Starlight docs' owned files come back the same way.
 "${copier[@]}" --vcs-ref=HEAD --data project_name=sample-docs --data 'stacks=[rust]' --data 'extras=[docs_site]' \
-  "$sample_tpl" "$sample_up-docs" >/dev/null
+  --data robots_txt=true --data docs_deploy=false "$sample_tpl" "$sample_up-docs" >/dev/null
 owned_docs=(docs-site/astro.config.mjs docs-site/public/favicon.svg)
 (cd "$sample_up-docs" && rm "${owned_docs[@]}")
+sed -i.bak 's|^Sitemap: .*|Sitemap: https://example.org/docs/sitemap-index.xml|' "$sample_up-docs/docs-site/public/robots.txt"
+rm "$sample_up-docs/docs-site/public/robots.txt.bak"
 git -C "$sample_up-docs" init -q
 git -C "$sample_up-docs" add -A
 git -C "$sample_up-docs" commit -q --no-verify -m "delete the owned docs files"
@@ -523,6 +528,8 @@ for f in "${owned[@]}"; do test -f "$sample_up/$f"; done
 # shellcheck disable=SC2031 # COPIER_VERSION is set at file top
 uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --defaults --vcs-ref=HEAD "$sample_up-docs" >"$out/sample-up-docs.log" 2>&1
 for f in "${owned_docs[@]}"; do test -f "$sample_up-docs/$f"; done
+grep -qxF 'Sitemap: https://example.org/docs/sitemap.xml' "$sample_up/docs/robots.txt"
+grep -qxF 'Sitemap: https://example.org/docs/sitemap-index.xml' "$sample_up-docs/docs-site/public/robots.txt"
 # shellcheck disable=SC2031 # COPIER_VERSION is set at file top
 uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --defaults --vcs-ref=HEAD "$sample_up-bin" >"$out/sample-up-bin.log" 2>&1
 grep -qx 'fn main() {}' "$sample_up-bin/src/main.rs"

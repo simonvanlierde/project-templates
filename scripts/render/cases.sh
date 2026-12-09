@@ -130,11 +130,16 @@ bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[platforms,property,mutation]' -
   --data python_kind=library --data publish_to_pypi=true --data site=plain \
   --data level=minimal . "$out/x"
 # w: a Python app, the one render no citation file is for.
-bg "${copier[@]}" --vcs-ref=HEAD --data project_name=app-me --data 'stacks=[python]' --data python_kind=app . "$out/w"
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=app-me --data 'stacks=[python]' --data python_kind=app --data docs_deploy=true . "$out/w"
 bg "${copier[@]}" --vcs-ref=HEAD --data project_name=minimal-extras --data level=minimal . "$out/minimal-extras"
 # ds: a command-line-only Python library with the docs site: no API reference.
 bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=docs-me --data 'stacks=[python]' \
   --data python_api=false . "$out/ds"
+# Build-only docs can feed a repo's own publisher or coexist with a template site on Pages.
+bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site]' --data project_name=docs-check --data 'stacks=[python]' \
+  --data docs_deploy=false . "$out/docs-check"
+bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site]' --data project_name=site-and-docs --data 'stacks=[rust]' \
+  --data docs_deploy=false --data site=plain . "$out/site-and-docs"
 # st: Starlight is the default docs engine for a Rust repo, built from its decision records too:
 # decision_records passed with --data must not read as an update.
 # sp: a Python library that picks it has no API reference. zt: a TypeScript repo picks Zensical,
