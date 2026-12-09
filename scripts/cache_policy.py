@@ -3,13 +3,24 @@
 
 import re
 from collections import Counter
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 DEFAULT_REF = "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
 OTHER_REF = DEFAULT_REF.replace(" == ", " != ", 1)
 OR = "||"
+PNPM_SETUP = "pnpm/setup"
+CLOSED = "closed"
 # These events point github.ref at what the job builds. A pull_request_target
 # event, for example, can expose the default ref while handling PR input.
 REF_EVENTS = {"push", "pull_request", "schedule", "workflow_dispatch"}
+# These revisions do not cache the pnpm executable independently of save-cache.
+PNPM_STORE_ONLY = {
+    "a0881977cd8ea73b1ed212236c99ca10dcc80cf4",  # 3.1.1
+    "fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e",  # 3.1.2
+}
 
 
 def _expression(value: object) -> str:
@@ -20,6 +31,12 @@ def _expression(value: object) -> str:
 
 def _disabled(value: object) -> bool:
     return value in (False, "false")
+
+
+def _input_expression(value: object) -> str:
+    if isinstance(value, str) and value.strip().startswith("${{") and value.strip().endswith("}}"):
+        return _expression(value)
+    return ""
 
 
 def _guarded(condition: object) -> bool:
@@ -33,13 +50,13 @@ def _literal_on_default(value: object) -> bool:
     return bool(
         re.fullmatch(
             f"(?:{push})?" + re.escape(DEFAULT_REF) + r" && '[^']+' \|\| ''",
-            _expression(value),
+            _input_expression(value),
         )
     )
 
 
 def _scoped_flag(with_: dict, name: str) -> bool:
-    return _disabled(with_.get(name)) or _guarded(with_.get(name))
+    return _disabled(with_.get(name)) or _guarded(_input_expression(with_.get(name)))
 
 
 _SAFE_ACTIONS = {
@@ -57,13 +74,14 @@ _SAFE_ACTIONS = {
     "golangci/golangci-lint-action": lambda w: (
         w.get("skip-cache") in (True, "true")
         or w.get("skip-save-cache") in (True, "true")
-        or _expression(w.get("skip-save-cache")) == OTHER_REF
+        or _input_expression(w.get("skip-save-cache")) == OTHER_REF
     ),
     "j178/prek-action": lambda w: _scoped_flag(w, "cache"),
     "pnpm/action-setup": lambda w: not w.get("cache") or _scoped_flag(w, "cache"),
     # The lockfile verification verdict is separately cached regardless of these inputs.
     # save-cache does not disable writes of the pnpm executable when cache is enabled.
-    "pnpm/setup": lambda w: not w.get("cache") or _scoped_flag(w, "cache"),
+    PNPM_SETUP: lambda w: not w.get("cache") or _scoped_flag(w, "cache"),
+    "withastro/action": lambda _w: False,  # Also caches the package manager with Astro cache disabled.
     "swatinem/rust-cache": lambda w: _scoped_flag(w, "save-if"),
 }
 
@@ -71,12 +89,16 @@ _SAFE_ACTIONS = {
 def audit(workflow: dict) -> tuple[list[tuple[str, str]], Counter[str]]:
     """Return unguarded actions and counts for the known action families."""
     events = workflow.get(True, workflow.get("on", {}))
+    pr = events.get("pull_request") if isinstance(events, dict) else None
+    has_closed_pr = isinstance(pr, dict) and CLOSED in pr.get("types", ())
     events = {events} if isinstance(events, str) else set(events)
+    # A merged pull_request: closed run can expose the base branch as github.ref.
+    ref_is_safe = events <= REF_EVENTS and not has_closed_pr
     checks: Counter[str] = Counter()
     problems = []
     for job_id, job in workflow["jobs"].items():
         for step in job.get("steps", []):
-            uses = step.get("uses", "").split("@")[0].lower()
+            uses, _, pin = step.get("uses", "").lower().partition("@")
             check = _SAFE_ACTIONS.get(uses)
             if check is None:
                 continue
@@ -84,7 +106,7 @@ def audit(workflow: dict) -> tuple[list[tuple[str, str]], Counter[str]]:
             guarded_ref = _guarded(job.get("if")) or _guarded(step.get("if"))
             inputs = step.get("with") or {}
             # Inputs that disable all writes also pass on a workflow with other events.
-            if events <= REF_EVENTS:
+            if ref_is_safe:
                 safe = guarded_ref or check(inputs)
             else:
                 # A nonempty input can still enable writes. Keep it nonempty while
@@ -97,6 +119,39 @@ def audit(workflow: dict) -> tuple[list[tuple[str, str]], Counter[str]]:
                         for key, value in inputs.items()
                     }
                 )
+            if uses == PNPM_SETUP and pin in PNPM_STORE_ONLY:
+                # This old store save gate does not suppress the small verdict record.
+                save = inputs.get("save-cache")
+                safe |= _disabled(save) or (ref_is_safe and _guarded(_input_expression(save)))
             if not safe:
                 problems.append((job_id, step["uses"]))
     return problems, checks
+
+
+CacheIdentity = tuple[str, str, str, str]
+
+
+def unseeded_restores(workflows: Iterable[tuple[str, dict]]) -> list[tuple[str, CacheIdentity]]:
+    """Find explicit restores without a matching write in the same project."""
+    restores: list[tuple[str, CacheIdentity]] = []
+    saved: set[CacheIdentity] = set()
+    for name, workflow in workflows:
+        for job in workflow["jobs"].values():
+            steps = job.get("steps", [])
+            context = (str(job.get("runs-on")), str(job.get("container")))
+            writes = {
+                (step["with"]["key"], step["with"]["path"], *context)
+                for step in steps
+                if step.get("uses", "").startswith("actions/cache/save@")
+            }
+            saved.update(cache for cache in writes if not cache[0].startswith("${{ steps."))
+            for step in steps:
+                if not step.get("uses", "").startswith("actions/cache/restore@"):
+                    continue
+                settings = step["with"]
+                cache = (settings["key"], settings["path"], *context)
+                restores.append((name, cache))
+                # Step outputs can resolve only within the job that ran the restore.
+                if (f"${{{{ steps.{step.get('id')}.outputs.cache-primary-key }}}}", *cache[1:]) in writes:
+                    saved.add(cache)
+    return [(name, cache) for name, cache in restores if cache not in saved]

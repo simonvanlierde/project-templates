@@ -40,14 +40,17 @@ run on a feature branch can also save a cache other branches cannot use.
 - Use `actions/cache/restore` in check jobs and guard `actions/cache/save` with
   `github.ref == format('refs/heads/{0}', github.event.repository.default_branch)`.
   This applies to workflows triggered by push, pull requests, schedules, or manual
-  runs. The job still needs a default-branch run to populate the key.
+  runs. Keep merged pull-request cleanup workflows restore-only too. GitHub can
+  report the base branch as their ref. The job still needs a default-branch run
+  to populate the key.
 - Check the setup actions too. Some save caches in a post-job step. Disable their
   implicit writers when using an explicit restore/save pair. Keep release jobs that
   run without shared caches separate.
 - The pinned `pnpm/setup` action caches its lockfile verification record even when the
   package store cache is off. This small record is separate from cached packages or
-  executables. Leave lockfile verification on. `save-cache: false` alone does not stop
-  the action from saving a pinned pnpm executable when its own cache is enabled.
+  executables. Leave lockfile verification on. In pnpm/setup 3.2,
+  `save-cache: false` alone does not stop the action from saving a pinned pnpm
+  executable when its own cache is enabled.
 
 Use the [Actions cache list](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#usage-limits-and-eviction-policy)
 to compare bytes by ref and key family before changing a workflow. Check a new PR run
