@@ -1,5 +1,5 @@
-// The docs site: the Markdown in docs/ as Starlight pages, built into _docs/ and deployed to GitHub
-// Pages by docs.yml. The sidebar follows the folders of docs/; to order or label it by hand, add a
+// The docs site: the Markdown in docs/ as Starlight pages, built into _docs/.
+// The sidebar follows the folders of docs/; to order or label it by hand, add a
 // `sidebar` array to the starlight() call (https://starlight.astro.build/guides/sidebar/).
 // docs/decisions/0012-docs-engine-per-toolchain.md says why the pages carry a hash-based policy.
 import { satteri } from "@astrojs/markdown-satteri";
@@ -10,6 +10,7 @@ import { docBoxes, docLinks } from "./markdown.mjs";
 
 const SITE = "https://{{ github_user | lower }}.github.io";
 const BASE = "/{{ slug }}";
+const basePath = BASE.replace(/\/$/, "");
 const REPO = "https://github.com/{{ github_user }}/{{ slug }}";
 // `just og-card` renders docs/og-card.html to public/og.png and puts its hash in this URL, since
 // link previews cache by URL.
@@ -21,7 +22,7 @@ const slash = `addEventListener("keydown",e=>{if(e.key!=="/"||e.ctrlKey||e.metaK
 
 export default defineConfig({
   site: SITE,
-  base: BASE,
+  base: basePath || "/",
   outDir: "../_docs",
   // Every page address ends in a slash, so the sitemap lists the canonical addresses.
   trailingSlash: "always",
@@ -29,7 +30,7 @@ export default defineConfig({
   markdown: {
     // Highlighting writes a `style` attribute on every token; the policy keeps those out.
     syntaxHighlight: false,
-    processor: satteri({ mdastPlugins: [docLinks({ base: BASE, repo: REPO })], hastPlugins: [docBoxes] }),
+    processor: satteri({ mdastPlugins: [docLinks({ base: basePath, repo: REPO })], hastPlugins: [docBoxes] }),
   },
   integrations: [
     starlight({
@@ -43,7 +44,7 @@ export default defineConfig({
       expressiveCode: false,
       customCss: ["../docs/assets/docs-tokens.css", "./src/styles/docs.css"],
       head: [
-        meta({ property: "og:image", content: `${SITE}${BASE}/${OG}` }),
+        meta({ property: "og:image", content: `${SITE}${basePath}/${OG}` }),
         meta({ property: "og:image:width", content: "1200" }),
         meta({ property: "og:image:height", content: "630" }),
         meta({ property: "og:image:alt", content: {{ (project_name ~ (': ' ~ project_description if project_description else '')) | to_json }} }),

@@ -130,9 +130,9 @@ CI fails when a page's first visit, gzipped, weighs over its budget: 200 kB unle
 {% endif %}{% if docs_site %}
 ### Documentation
 
-The documentation is the Markdown in [`docs/`]({{ tree }}docs), published at `https://{{ github_user | lower }}.github.io/{{ slug }}/`{% if docs_api %} with an API reference from the docstrings{% endif %}. `just docs` builds it into `_docs/` and fails on a broken link, and `just docs-serve` previews it.
+The documentation is the Markdown in [`docs/`]({{ tree }}docs){% if docs_deploy %}, published at `https://{{ github_user | lower }}.github.io/{{ slug }}/`{% endif %}{% if docs_api %} with an API reference from the docstrings{% endif %}. `just docs` builds it into `_docs/` and fails on a broken link, and `just docs-serve` previews it.
 
-Every push to `main` deploys it to GitHub Pages once `just repo-settings` has turned Pages on. A Pages site is public, even when the repo is private. CI fails when a page's first visit, gzipped, weighs over its budget: 200 kB unless [`.github/scripts/page-weight.mjs`]({{ blob }}.github/scripts/page-weight.mjs) sets another. `just docs-page-weight` runs the same check after `just docs`.
+{% if docs_deploy %}Every push to `main` deploys it to GitHub Pages once `just repo-settings` has turned Pages on. A Pages site is public, even when the repo is private. {% endif %}CI fails when a page's first visit, gzipped, weighs over its budget: 200 kB unless [`.github/scripts/page-weight.mjs`]({{ blob }}.github/scripts/page-weight.mjs) sets another. `just docs-page-weight` runs the same check after `just docs`.
 {% endif %}{% if web_app or site != 'none' %}
 ### Pull request previews
 

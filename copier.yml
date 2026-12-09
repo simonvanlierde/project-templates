@@ -648,8 +648,6 @@ extras:
     Platform tests need the python, ts, rust or go stack.
     {% elif ('property' in extras or 'mutation' in extras) and not library %}
     Property and mutation tests need a library kind.
-    {% elif 'docs_site' in extras and site != 'none' and not site_on_workers %}
-    The docs site and the `site` page would both deploy to this repo's one GitHub Pages site: answer site_host=cloudflare or site=none, or remove docs_site from extras.
     {% elif 'docs_site' in extras and web_app and ts_dir == '.' %}
     A web app at the repo root keeps its privacy and accessibility pages in docs/, and the docs site would publish a second copy: answer a ts_dir such as web, or remove docs_site from extras.
     {% endif %}
@@ -679,6 +677,17 @@ docs_site:
   type: bool
   when: false
   default: "{{ 'docs_site' in extras }}"
+
+docs_deploy:
+  type: bool
+  when: "{{ docs_site }}"
+  ask: "{{ customise }}"
+  help: Publish the documentation to GitHub Pages from docs.yml? Choose no if another workflow publishes the site.
+  default: "{{ docs_site }}"
+  validator: >-
+    {% if docs_site and docs_deploy and site != 'none' and not site_on_workers %}
+    The docs and the site would both deploy to this repo's one GitHub Pages site. Set docs_deploy=false to build the docs only, or site_host=cloudflare to publish the site on a Worker.
+    {% endif %}
 
 # Zensical is Python, so it needs no Node and gives a Python library its API reference.
 # Starlight is Node: it is the default for a repo with a ts or rust stack and no python one.
@@ -908,7 +917,7 @@ site_address:
 card_address:
   type: str
   when: false
-  default: "{{ (site_url | regex_replace('/$', '') ~ '/') if web_app else site_address if site != 'none' else ('https://' ~ github_user | lower ~ '.github.io/' ~ slug ~ '/' if docs_site else '') }}"
+  default: "{{ (site_url | regex_replace('/$', '') ~ '/') if web_app else site_address if site != 'none' else ('https://' ~ github_user | lower ~ '.github.io/' ~ slug ~ '/' if docs_site and docs_deploy else '') }}"
 
 # Computed, never asked: the Playwright a static site runs with `pnpm dlx` to render its
 # social card. A web app uses the one in its own devDependencies.
