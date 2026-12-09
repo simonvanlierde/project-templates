@@ -94,7 +94,7 @@ jobs:
         with:
           enable-cache: true
           # A pull request restores main's cache and saves none.
-          save-cache: {% raw %}${{ github.event_name != 'pull_request' }}{% endraw %}
+          save-cache: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}{% endraw %}
           version: "{{ uv_version }}"
 
       - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
@@ -135,6 +135,7 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
+          save-cache: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}{% endraw %}
           version: "{{ uv_version }}"
 
       - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
@@ -175,7 +176,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "{{ node_version }}"
-          # No cache: setup-node cannot skip the save on a pull request.
+          # setup-node cannot restore a cache without saving on a miss.
+          package-manager-cache: false
 
       - run: pnpm install --frozen-lockfile
 
@@ -212,7 +214,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "{{ node_version }}"
-          cache: pnpm
+          package-manager-cache: false
+          cache: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && 'pnpm' || '' }}{% endraw %}
 {%- if ts_dir != '.' %}
           cache-dependency-path: {{ ts_dir }}/pnpm-lock.yaml
 {%- endif %}
@@ -248,7 +251,7 @@ jobs:
 {%- if rust_dir != '.' %}
           workspaces: {{ rust_dir }}
 {%- endif %}
-          save-if: {% raw %}${{ github.event_name != 'pull_request' }}{% endraw %}
+          save-if: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}{% endraw %}
 
       - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
         with:
@@ -287,8 +290,9 @@ jobs:
           toolchain: stable
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-{%- if rust_dir != '.' %}
         with:
+          save-if: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}{% endraw %}
+{%- if rust_dir != '.' %}
           workspaces: {{ rust_dir }}
 {%- endif %}
 
@@ -351,6 +355,7 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: {{ gp }}go.mod
+          cache: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}{% endraw %}
           cache-dependency-path: {{ gp }}go.sum
 
       - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0

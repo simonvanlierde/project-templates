@@ -34,11 +34,10 @@ jobs:
           toolchain: stable
           components: clippy, rustfmt
 
-      # Saved off pull requests only: a cache a pull request saves is readable by that
-      # pull request alone, and it pushes main's entries out of the 10 GB per-repo limit.
+      # The default branch seeds a cache that every pull request can restore.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: {% raw %}${{ github.event_name != 'pull_request' }}{% endraw %}
+          save-if: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}{% endraw %}
 {%- if rust_dir != '.' %}
           workspaces: {{ rust_dir }}
 {%- endif %}
@@ -86,7 +85,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: {% raw %}${{ github.event_name != 'pull_request' }}{% endraw %}
+          save-if: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}{% endraw %}
 {%- if rust_dir != '.' %}
           workspaces: {{ rust_dir }}
 {%- endif %}

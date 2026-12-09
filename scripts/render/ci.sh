@@ -510,11 +510,15 @@ for job, recipe in (("python", "py-property"), ("ts", "ts-property"), ("rust", "
 # go-property runs in go_dir, so the failing inputs land under it.
 assert any(s.get("with", {}).get("path") == "svc/testdata/fuzz/" for s in wf["jobs"]["go"]["steps"])
 steps = wf["jobs"]["go"]["steps"]
-cache = next(s for s in steps if s.get("uses", "").startswith("actions/cache@"))
+cache = next(s for s in steps if s.get("id") == "fuzz-corpus")
+assert cache["uses"].startswith("actions/cache/restore@")
 assert cache["with"]["path"] == "${{ steps.fuzz-cache.outputs.path }}/fuzz"
 assert cache["with"]["key"] == "go-fuzz-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}"
 assert cache["with"]["restore-keys"] == "go-fuzz-${{ runner.os }}-"
-assert steps.index(cache) < next(i for i, s in enumerate(steps) if s.get("run") == "just go-property")
+save = next(s for s in steps if s.get("uses", "").startswith("actions/cache/save@"))
+assert save["with"] == {"path": cache["with"]["path"], "key": "${{ steps.fuzz-corpus.outputs.cache-primary-key }}"}
+assert save["if"] == "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
+assert steps.index(cache) < next(i for i, s in enumerate(steps) if s.get("run") == "just go-property") < steps.index(save)
 PY
 for stack in py ts rs go; do
   grep -q "^just $stack-property " m/DEVELOPMENT.md
