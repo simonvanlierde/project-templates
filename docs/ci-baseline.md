@@ -39,22 +39,26 @@ run on a feature branch can also save a cache other branches cannot use.
 
 - Use `actions/cache/restore` in check jobs and guard `actions/cache/save` with
   `github.ref == format('refs/heads/{0}', github.event.repository.default_branch)`.
-  This applies to workflows triggered by push, pull requests, schedules, or manual
-  runs. Keep merged pull-request cleanup workflows restore-only too. GitHub can
-  report the base branch as their ref. The job still needs a default-branch run
-  to populate the key.
-- Check the setup actions too. Some save caches in a post-job step. Disable their
-  implicit writers when using an explicit restore/save pair. Keep release jobs that
-  run without shared caches separate.
-- The pinned `pnpm/setup` action caches its lockfile verification record even when the
-  package store cache is off. This small record is separate from cached packages or
-  executables. Leave lockfile verification on. In pnpm/setup 3.2,
-  `save-cache: false` alone does not stop the action from saving a pinned pnpm
-  executable when its own cache is enabled.
+  This works for pushes, regular pull requests, schedules, and manual runs. Keep
+  `pull_request_target` and merged pull-request cleanup restore-only: their ref can
+  be the base branch. If you rename the default branch, review existing
+  `push.branches` filters too. The save condition follows the rename, but a workflow
+  still needs a run on the new default branch to fill the cache.
+- Check setup and composite actions for implicit saves. Turn those saves off when
+  you manage the same cache with an explicit restore/save pair. Leave clean registry
+  checks and release builds uncached where they already run cold. For example, Python
+  publishing disables uv caching, and Docker tag builds skip shared layer caches.
+- In repositories using `pnpm/setup`, keep lockfile verification on. The action
+  stores its small verification record separately from packages and executables.
+  With `pnpm/setup` 3.2, `save-cache: false` alone does not stop the pinned pnpm
+  executable from being cached when the action's cache is enabled.
 
-Use the [Actions cache list](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#usage-limits-and-eviction-policy)
-to compare bytes by ref and key family before changing a workflow. Check a new PR run
-for unintended writes and the next default-branch run for a populated key.
+Use **Actions → Caches** or [`gh cache list`](https://cli.github.com/manual/gh_cache_list)
+to compare cache keys and sizes. Pass `--ref refs/heads/main` for the default branch
+(substitute its name if it is not `main`) or `--ref refs/pull/42/merge` for PR 42.
+On a miss, check that the writer ran and compare its cache key, path, runner, and
+container with the restore job. After a change, check a PR run for unwanted saves
+and the next default-branch run of the writer for a populated key.
 
 ## Public repositories and citation
 
@@ -135,7 +139,7 @@ CI skips hooks that require the local runtime environment (`ruff`, `ty`, `biome`
 
 ## Path filters
 
-A path filter skips work a pull request cannot affect. It never applies to pushes to `main` or to scheduled runs, which refill the caches and give CodSpeed its base results. The one exception is `docker.yml` with a nested `python_dir`, which filters its push trigger too: a push that changes no build context has no image to build.
+A path filter skips work a pull request cannot affect. It never applies to pushes to `main` or to scheduled runs, which give CodSpeed its base results and let a configured cache writer fill a missing key. The one exception is `docker.yml` with a nested `python_dir`, which filters its push trigger too: a push that changes no build context has no image to build.
 
 - **Required checks:** a workflow that a ruleset requires takes no workflow-level `paths:`. A pull request it skips never reports the check, so the merge waits for it ([Protecting main](setup.md#protecting-main), "Requires pull requests").
 - **Optional single-purpose workflows** filter their `pull_request` trigger by path: `benchmarks.yml`, `cold-install.yml`, and `docker.yml` when the image builds from a subdirectory.
