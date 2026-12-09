@@ -834,7 +834,9 @@ jobs:
 
       # Not a cache-dependency-path: this scaffold has no lockfile yet.
       - id: pnpm-store
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+        run: |
+          store=$(pnpm store path --silent)
+          echo "path=$store" >> "$GITHUB_OUTPUT"
 
       # Saved only outside pull requests, after the install below fills it.
       - id: pnpm-cache
