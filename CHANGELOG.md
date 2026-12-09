@@ -10,6 +10,10 @@ changes are marked **Breaking**.
 
 ## [Unreleased]
 
+### Fixed
+
+- When the npm workflow creates a public repository's GitHub release, it verifies the tarball's attestation against the release tag before publishing to npm. See [release workflows](docs/tooling.md#release-workflows).
+
 ## [0.19.0] - 2026-12-02
 
 Upgrade steps:

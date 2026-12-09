@@ -24,7 +24,8 @@ name: ts release
 {%- if attach_assets %}
 #
 # The publish job also attests the tarball and a CycloneDX SBOM of its production
-# dependencies. The release job verifies both and attaches them with their bundles as
+# dependencies. It verifies the tarball before publishing to npm. The release job
+# verifies both files and attaches them with their bundles as
 # `<asset>.intoto.jsonl` (the name Scorecard's Signed-Releases check scores highest) to a
 # draft, then publishes the draft. Immutable releases accept no assets after publication.
 {%- endif %}
@@ -173,6 +174,16 @@ jobs:
           subject-path: |
             ./*.tgz
             sbom/*
+      - name: verify the npm tarball before publishing
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
+        env:
+          GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
+          GH_REPO: {% raw %}${{ github.repository }}{% endraw %}
+          BUNDLE: {% raw %}${{ steps.attest.outputs.bundle-path }}{% endraw %}
+        run: |
+          set -euo pipefail
+          gh attestation verify ./*.tgz --repo "$GH_REPO" --bundle "$BUNDLE" \
+            --signer-workflow "$GH_REPO/.github/workflows/ts-release.yml" --source-ref "$GITHUB_REF"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:

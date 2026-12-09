@@ -778,4 +778,40 @@ esac
 for path, attaches in (("t/.github/workflows/ts-release.yml", True), ("cn/.github/workflows/ts-release.yml", False)):
     text = (out / path).read_text()
     assert ("actions/attest@" in text) == attaches and ("pnpm sbom" in text) == attaches, path
+    steps = yaml.safe_load(text)["jobs"]["publish"]["steps"]
+    names = [step.get("name") for step in steps]
+    verify = "verify the npm tarball before publishing"
+    assert (verify in names) == attaches, path
+    if not attaches:
+        continue
+    pos = names.index(verify)
+    attest = next(i for i, step in enumerate(steps) if step.get("id") == "attest")
+    assert attest < pos < names.index("publish to npm")
+    assert steps[pos]["if"] == can_attest
+    assert steps[pos]["env"]["BUNDLE"] == "${{ steps.attest.outputs.bundle-path }}"
+    with tempfile.TemporaryDirectory() as tmp:
+        work = pathlib.Path(tmp)
+        artifact = work / "lib-me-1.2.3.tgz"
+        artifact.write_bytes(b"packed bytes")
+        bundle = work / "bundle.json"
+        bundle.write_bytes(artifact.read_bytes())
+        gh = work / "gh"
+        gh.write_text("""#!/bin/bash
+set -eu
+test "$#" -eq 11
+test "$1 $2 $4 $5 $6 $8 $9 ${10}" = 'attestation verify --repo example-org/lib-me --bundle --signer-workflow example-org/lib-me/.github/workflows/ts-release.yml --source-ref'
+[ "${11}" = refs/tags/v1.2.3 ] || { echo 'source ref does not match bundle' >&2; exit 1; }
+cmp -s "$3" "$7" || { echo 'tarball does not match bundle' >&2; exit 1; }
+""")
+        gh.chmod(0o755)
+        env = dict(PATH=f"{work}:/usr/bin:/bin", GH_REPO="example-org/lib-me",
+                   BUNDLE=str(bundle), GITHUB_REF="refs/tags/v1.2.3")
+        command = ["bash", "-c", steps[pos]["run"]]
+        subprocess.run(command, cwd=work, env=env, check=True)
+        wrong_ref = subprocess.run(command, cwd=work, env=dict(env, GITHUB_REF="refs/tags/v1.2.4"),
+                                   capture_output=True, text=True)
+        assert wrong_ref.returncode and "source ref does not match bundle" in wrong_ref.stderr
+        artifact.write_bytes(b"changed bytes")
+        mismatch = subprocess.run(command, cwd=work, env=env, capture_output=True, text=True)
+        assert mismatch.returncode and "tarball does not match bundle" in mismatch.stderr
 PYTEST

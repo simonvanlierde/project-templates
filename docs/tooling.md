@@ -152,4 +152,6 @@ Release workflows separate artifact build from artifact publication:
 1. **Build**: re-runs checks and tests the packaged artifact directly. Installs the Python wheel into a clean environment to run tests, or verifies npm packages with `publint`.
 2. **Publish**: downloads the built artifact and uploads it using OpenID Connect (`id-token: write`). This job runs no project code.
 
+When the npm workflow creates a public GitHub release, the publish job verifies the tarball against its attestation, signer workflow, and release tag before uploading to npm.
+
 A final job attaches the packages (wheels, the npm tarball, a Rust library's `.crate` or a binary's archives), a CycloneDX SBOM and provenance bundles to the GitHub release, after `gh attestation verify` passes on each. `release.yml` attaches the SBOMs and their bundles. Images pushed to GHCR include an SBOM and a signed provenance attestation.
