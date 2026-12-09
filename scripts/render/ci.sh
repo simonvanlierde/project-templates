@@ -376,8 +376,10 @@ uv run --no-project --with pyyaml python - <<'PYTEST'
 from pathlib import Path
 import yaml
 
-for render, lock in (("a", "uv.lock"), ("c", "api/uv.lock"), ("m", "py/uv.lock"), ("x", "uv.lock")):
+for render, lock in (("a", "uv.lock"), ("b", "svc/uv.lock"), ("c", "api/uv.lock"), ("m", "py/uv.lock"), ("x", "uv.lock")):
     workflows = Path(render, ".github/workflows")
+    primary = yaml.safe_load((workflows / "python.yml").read_text())["jobs"]["check"]
+    pin = Path(render, lock).with_name(".python-version").read_text().strip()
     for name in ("python", "mutation", "property", "benchmarks", "platforms", "advisories", "cold-install"):
         path = workflows / f"{name}.yml"
         if not path.exists():
@@ -391,10 +393,15 @@ for render, lock in (("a", "uv.lock"), ("c", "api/uv.lock"), ("m", "py/uv.lock")
                     assert inputs.get("enable-cache") is False, (path, job, inputs)
                 else:
                     assert inputs["cache-dependency-glob"] == lock, (path, job, inputs)
-                if name == "mutation" and job == "python-diff":
-                    assert inputs["save-cache"] is False
-                if name == "mutation" and job == "python":
-                    assert inputs["save-cache"].endswith(" && matrix.shard == '1/4' }}")
+                if name in ("mutation", "property", "benchmarks"):
+                    assert spec["runs-on"] == primary["runs-on"]
+                    assert inputs["save-cache"] is False and inputs["python-version"] == pin, (path, job)
+                if name == "python" and job == "check":
+                    matrix = spec.get("strategy", {}).get("matrix", {}).get("python")
+                    if matrix:
+                        assert pin in matrix and inputs["python-version"] == "${{ matrix.python }}"
+                    else:
+                        assert inputs["python-version"] == pin
 PYTEST
 # mutation.yml: only with the extra, one full job and one diff job per library stack. The
 # full jobs run weekly and by hand, the diff jobs on ready pull requests that touch source.

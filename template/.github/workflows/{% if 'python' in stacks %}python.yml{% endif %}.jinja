@@ -61,6 +61,8 @@ jobs:
           version: "{{ uv_version }}"
 {%- if python_kind == 'library' %}
           python-version: {% raw %}${{ matrix.python }}{% endraw %}
+{%- else %}
+          python-version: "{{ python_version }}"
 {%- endif %}
 
       - run: uv sync --locked
