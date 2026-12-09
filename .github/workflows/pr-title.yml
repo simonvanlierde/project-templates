@@ -31,6 +31,8 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
 
       - name: check the title
         env:
