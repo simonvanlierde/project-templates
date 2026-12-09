@@ -370,11 +370,39 @@ grep -qx '      - run: pnpm run test' a/.github/workflows/ts.yml
 (lacks -q '^test_extras:' d/.copier-answers.yml)
 (lacks -q '^test_extras:' a/.copier-answers.yml)
 (lacks -q -e proptest -e gremlins a/Cargo.toml a/go.mod)
+# Only project installs use the project's uv cache. A cold README install must fetch
+# its dependencies, and griffe and the lockfile audit do not install the project.
+uv run --no-project --with pyyaml python - <<'PYTEST'
+from pathlib import Path
+import yaml
+
+for render, lock in (("a", "uv.lock"), ("c", "api/uv.lock"), ("m", "py/uv.lock"), ("x", "uv.lock")):
+    workflows = Path(render, ".github/workflows")
+    for name in ("python", "mutation", "property", "benchmarks", "platforms", "advisories", "cold-install"):
+        path = workflows / f"{name}.yml"
+        if not path.exists():
+            continue
+        for job, spec in yaml.safe_load(path.read_text())["jobs"].items():
+            for step in spec.get("steps", []):
+                if not step.get("uses", "").startswith("astral-sh/setup-uv@"):
+                    continue
+                inputs = step["with"]
+                if name in ("advisories", "cold-install") or job == "api":
+                    assert inputs.get("enable-cache") is False, (path, job, inputs)
+                else:
+                    assert inputs["cache-dependency-glob"] == lock, (path, job, inputs)
+                if name == "mutation" and job == "python-diff":
+                    assert inputs["save-cache"] is False
+                if name == "mutation" and job == "python":
+                    assert inputs["save-cache"].endswith(" && matrix.shard == '1/4' }}")
+PYTEST
 # mutation.yml: only with the extra, one full job and one diff job per library stack. The
 # full jobs run weekly and by hand, the diff jobs on ready pull requests that touch source.
 test -f m/.github/workflows/mutation.yml
 test ! -e a/.github/workflows/mutation.yml
 uv run --no-project --with pyyaml python - <<'PY'
+import os
+import subprocess
 import yaml
 wf = yaml.safe_load(open("m/.github/workflows/mutation.yml"))
 full = ("python", "ts", "rust", "go")
@@ -386,6 +414,29 @@ assert wf[True]["pull_request"]["types"] == ["opened", "synchronize", "reopened"
 assert set(wf[True]["pull_request"]["paths"]) == {"py/src/**", "py/tests/mutation-baseline.txt", "just/mutation_patterns.py", "just/python.just", "web/src/**", "crates/lib/src/**", "svc/**/*.go"}, wf[True]["pull_request"]["paths"]
 assert wf["permissions"] == {"contents": "read"}, wf["permissions"]
 assert all("timeout-minutes" in j for k, j in wf["jobs"].items() if k != "notify")
+# The host and the working directory determine pnpm's store path. A cache miss
+# still runs the frozen install, and only the ts check populates this key.
+check = yaml.safe_load(open("m/.github/workflows/ts.yml"))["jobs"]["check"]
+store_commands = {
+    s["run"]
+    for spec in yaml.safe_load(open("d/.github/workflows/ts.yml"))["jobs"].values()
+    for s in spec.get("steps", []) if s.get("id") == "pnpm-store"
+}
+(store_cmd,) = store_commands
+assert subprocess.run(["bash", "-ec", "pnpm() { return 7; }\n" + store_cmd], env={"GITHUB_OUTPUT": os.devnull}).returncode == 7
+def action_step(job, action):
+    return next(s for s in job["steps"] if s.get("uses", "").startswith(action + "@"))
+for name in ("ts", "ts-diff"):
+    job = wf["jobs"][name]
+    assert job["runs-on"] == check["runs-on"] and "container" not in job and "container" not in check
+    assert job["defaults"] == check["defaults"]
+    for action in ("actions/setup-node", "pnpm/action-setup", "actions/cache/restore"):
+        assert action_step(job, action).get("with") == action_step(check, action).get("with"), (name, action)
+    store = next(s for s in job["steps"] if s.get("id") == "pnpm-store")
+    assert store == next(s for s in check["steps"] if s.get("id") == "pnpm-store")
+    install = next(s for s in job["steps"] if s.get("run") == "pnpm install --frozen-lockfile")
+    assert "if" not in install and job["steps"].index(action_step(job, "actions/cache/restore")) < job["steps"].index(install)
+    assert not any(s.get("uses", "").startswith("actions/cache/save@") for s in job["steps"])
 # A pull request never starts a full run; a draft never starts a diff run.
 for k in full:
     assert wf["jobs"][k]["if"] == "github.event_name != 'pull_request'", k

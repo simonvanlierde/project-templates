@@ -93,8 +93,8 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
-          # A pull request restores main's cache and saves none.
-          save-cache: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}{% endraw %}
+          cache-dependency-glob: {{ python_prefix }}uv.lock
+          save-cache: false
           version: "{{ uv_version }}"
 
       - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
@@ -135,7 +135,8 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
-          save-cache: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}{% endraw %}
+          cache-dependency-glob: {{ python_prefix }}uv.lock
+          save-cache: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && matrix.shard == '1/4' }}{% endraw %}
           version: "{{ uv_version }}"
 
       - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
@@ -176,8 +177,20 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "{{ node_version }}"
-          # setup-node cannot restore a cache without saving on a miss.
           package-manager-cache: false
+
+      # Both jobs restore the Linux store from ts.yml before installing.
+      - &pnpm-store
+        id: pnpm-store
+        run: |
+          store=$(pnpm store path --silent)
+          echo "path=$store" >> "$GITHUB_OUTPUT"
+      - &restore-pnpm
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: {% raw %}${{ steps.pnpm-store.outputs.path }}{% endraw %}
+          key: pnpm-check-{% raw %}${{ runner.os }}-${{ hashFiles('{% endraw %}{{ ts_prefix }}pnpm-lock.yaml{% raw %}') }}{% endraw %}
+          restore-keys: pnpm-check-{% raw %}${{ runner.os }}-{% endraw %}
 
       - run: pnpm install --frozen-lockfile
 
@@ -215,11 +228,9 @@ jobs:
         with:
           node-version: "{{ node_version }}"
           package-manager-cache: false
-          cache: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && 'pnpm' || '' }}{% endraw %}
-{%- if ts_dir != '.' %}
-          cache-dependency-path: {{ ts_dir }}/pnpm-lock.yaml
-{%- endif %}
 
+      - *pnpm-store
+      - *restore-pnpm
       - run: pnpm install --frozen-lockfile
 
       - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
