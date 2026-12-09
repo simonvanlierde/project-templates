@@ -32,11 +32,14 @@ is template-managed and three-way merged on update.
   sites from before v0.16.0 receive `docs/assets/docs-tokens.css` but must add
   `"assets/docs-tokens.css"` before `"assets/docs.css"` in `zensical.toml` `extra_css`
   ([Documentation site](usage.md#documentation-site)).
-- **Existing docs publisher:** if your publishing workflow uses the template's filename,
-  `.github/workflows/docs.yml`, save and commit it under another workflow name before
-  updating with `--data docs_deploy=false`. Give the publisher its own workflow name and
-  reserve the `docs: build` job name for the generated check. Review the merge and
-  resolve any `.rej` files. Keep the build in `docs.yml` and the publish job in your workflow.
+- **Existing docs publisher:** if `docs_site` already manages `.github/workflows/docs.yml`
+  and that file publishes your combined site, copy it on your local update branch:
+  `cp .github/workflows/docs.yml .github/workflows/publish-docs.yml`. Leave `docs.yml`
+  tracked and in place. Copier preserves a deletion if you move it. Give the copy a
+  distinct workflow name and reserve the `docs: build` job name for the generated check.
+  Commit the copy, then run `copier update --data docs_deploy=false --conflict rej`.
+  Resolve any `.rej` files. Before pushing, verify that `docs.yml` still runs `just docs`
+  and that only your publishing workflow uses `actions/deploy-pages`.
 - **Workflow uv pins:** when an update raises `required-version` under `[tool.uv]` in
   `pyproject.toml`, run `rg -n 'uses: astral-sh/setup-uv@' .github/workflows`.
   Check each matching step in workflows your repo maintains. Raise any `with.version` pin

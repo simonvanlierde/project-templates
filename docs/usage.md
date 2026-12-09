@@ -346,7 +346,7 @@ or `copier update`. Copier saves the answer. The `docs: build` check still runs 
 on pushes to `main`. Your publishing workflow can run `just docs` and place `_docs/` at
 its chosen path. Set that address in `zensical.toml` (`site_url`) or
 `docs-site/astro.config.mjs` (`SITE` and `BASE`). Existing Starlight configs that join
-`BASE` and page paths directly need a base without a trailing slash. Use `""` for the
+`BASE` and page paths directly need a leading slash on a nested path and no trailing slash. Use `""` for the
 host root in those configs. If you enabled `robots_txt`, update the `Sitemap:` URL
 in `docs/robots.txt` (Zensical) or `docs-site/public/robots.txt` (Starlight).
 

@@ -190,7 +190,7 @@ docs-check:
 
 # Serve docs/ at the base path in docs-site/astro.config.mjs, rebuilt on each save.
 docs-serve: docs-sync
-    @node --input-type=module -e 'import config from "./docs-site/astro.config.mjs"; console.log("Open http://localhost:4321" + (config.base ?? "").replace(/\/$/, "") + "/");'
+    @node --input-type=module -e 'import config from "./docs-site/astro.config.mjs"; const url = new URL("http://localhost:4321"); url.pathname = (config.base ?? "").replace(/\/?$/, "/"); console.log("Open " + url.href);'
     ASTRO_TELEMETRY_DISABLED=1 pnpm -C docs-site run dev
 {%- endif %}
 {%- if docs_site %}

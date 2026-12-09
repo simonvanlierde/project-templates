@@ -10,7 +10,7 @@ import { docBoxes, docLinks } from "./markdown.mjs";
 
 const SITE = "https://{{ github_user | lower }}.github.io";
 const BASE = "/{{ slug }}";
-const basePath = BASE.replace(/\/$/, "");
+const basePath = BASE.replace(/^\/*/, "/").replace(/\/+$/, "");
 const REPO = "https://github.com/{{ github_user }}/{{ slug }}";
 // `just og-card` renders docs/og-card.html to public/og.png and puts its hash in this URL, since
 // link previews cache by URL.

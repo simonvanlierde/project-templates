@@ -687,12 +687,14 @@ if command -v setsid >/dev/null && command -v fuser >/dev/null && command -v flo
   # astro dev prints the address without the Pages base, so the recipe prints it whole.
   grep -qxF 'Open http://localhost:4321/site-me/' "$out/y-site-serve.log"
   # Both Markdown links and the social card must use the mount the preview advertises.
-  for mount in /docs /custom/docs/ /; do
+  for mount in /docs /custom/docs/ / docs; do
     sed -i.bak "s|^const BASE = .*|const BASE = \"$mount\";|" st-build/docs-site/astro.config.mjs
-    preview=http://localhost:4321${mount%/}/
-    site_serve st-build "${preview}guide/" "href=\"${mount%/}/decisions/\">decisions</a>" docs-serve
+    path=${mount#/}
+    path=/${path%/}
+    preview=http://localhost:4321${path%/}/
+    site_serve st-build "${preview}guide/" "href=\"${path%/}/decisions/\">decisions</a>" docs-serve
     grep -qxF "Open $preview" "$out/st-build-docs-serve.log"
-    grep -qF "content=\"https://example-org.github.io${mount%/}/og.png\"" "$out/st-build-docs-serve.log.html"
+    grep -qF "content=\"https://example-org.github.io${path%/}/og.png\"" "$out/st-build-docs-serve.log.html"
     mv st-build/docs-site/astro.config.mjs.bak st-build/docs-site/astro.config.mjs
   done
   site_serve x http://localhost:4321/ '<script type="module" src="main.mjs"></script>'
