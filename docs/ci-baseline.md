@@ -13,7 +13,7 @@ Every rendered project has these. A piece that depends on the stack or the `lice
 | Minimal default permissions (`contents: read` or `{}`) | Every workflow | Implements least privilege; elevated permissions granted per job |
 | `concurrency` with `cancel-in-progress` | Non-release workflows | Cancels stale PR runs when new commits push. Excludes release, property, and copier-update workflows. `mutation.yml` cancels only its pull request runs, never the weekly one |
 | `timeout-minutes` on all jobs | Every workflow | Prevents hung jobs from consuming runner minutes |
-| Caches saved only from `main` | Caching workflows | PRs restore caches saved on `main` without saving new ones, preventing cache eviction within the 10 GB limit |
+| Shared caches saved only on the default branch | Caching workflows | PRs can restore shared caches without filling the repository quota with copies other PRs cannot reuse |
 | `persist-credentials: false` on checkout | Every workflow | Prevents subsequent job steps from reusing the runner checkout token |
 | Stack validation checks | `python.yml`, `ts.yml`, `rust.yml`, `go.yml` | Executes lint, format, type-check, test, and dependency audits matching `just check` |
 | Git hooks executed in CI | `checks.yml` | Enforces hook compliance even if local contributors omit `prek install` |
@@ -30,6 +30,28 @@ Every rendered project has these. A piece that depends on the stack or the `lice
 | Public API break detection | `python.yml` (griffe, with `publish_to_pypi`), `ts.yml` (API Extractor, with `publish_to_npm`), `rust.yml` (cargo-semver-checks, Rust libraries) | Compares the public API with the last release and fails on a break ([API-break check](usage.md#api-break-check)) |
 | Container security scans | `docker.yml` (`docker` stack with `docker_image`) | Trivy scans images for HIGH/CRITICAL vulnerabilities; weekly scheduled rebuilds check base updates |
 | Compose and shell lint | `compose.yml` (Compose-only repo) | Validates the Compose files against `.env.example`, then runs shellcheck and shfmt on the tracked shell scripts |
+
+## Cache writes
+
+GitHub isolates a pull request's cache entries under its merge ref. Other pull requests
+cannot reuse those entries, but they count against the same repository quota. A manual
+run on a feature branch can also save a cache other branches cannot use.
+
+- Use `actions/cache/restore` in check jobs and guard `actions/cache/save` with
+  `github.ref == format('refs/heads/{0}', github.event.repository.default_branch)`.
+  This applies to workflows triggered by push, pull requests, schedules, or manual
+  runs. The job still needs a default-branch run to populate the key.
+- Check the setup actions too. Some save caches in a post-job step. Disable their
+  implicit writers when using an explicit restore/save pair. Keep release jobs that
+  run without shared caches separate.
+- The pinned `pnpm/setup` action caches its lockfile verification record even when the
+  package store cache is off. This small record is separate from cached packages or
+  executables. Leave lockfile verification on. `save-cache: false` alone does not stop
+  the action from saving a pinned pnpm executable when its own cache is enabled.
+
+Use the [Actions cache list](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#usage-limits-and-eviction-policy)
+to compare bytes by ref and key family before changing a workflow. Check a new PR run
+for unintended writes and the next default-branch run for a populated key.
 
 ## Public repositories and citation
 

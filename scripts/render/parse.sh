@@ -1,10 +1,12 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154,SC2164 # check-render.sh sets out, repo, copier and set -e
-# Checks every render parses and every workflow keeps its caches off pull requests.
+# Check that renders parse and their shared cache writers run only on the default branch.
 # Runs from the repo root, after cases.sh.
 
 OUT=$out uv run --no-project --with pyyaml --with json5 python - <<'PY'
 import ast, collections, hashlib, itertools, json, json5, os, pathlib, subprocess, tempfile, tomllib, yaml
+
+from scripts.cache_policy import audit
 
 load = {".json": json.loads, ".json5": json5.loads, ".jsonc": json5.loads, ".toml": tomllib.loads,
         ".yml": yaml.safe_load, ".yaml": yaml.safe_load}
@@ -388,42 +390,14 @@ for checks in sorted(out.glob("*/.github/rulesets/main*.json")):
             required_by[render].append(required["context"])
 # Every render was checked, and each requires some check: an empty list passes the loop above.
 assert len(renders) >= 18 and set(required_by) == set(renders), sorted(map(str, set(renders) - set(required_by)))
-# A pull request saves no cache: only it could read one, and it evicts main's. Each
-# action that caches by default must carry its switch. CodSpeed's instrument cache has
-# no save switch and is left on. A job whose `if` excludes pull requests outright (an
-# `&&` chain with no `||`) is skipped, like docker.yml's push job.
-off_pr = "${{ github.event_name != 'pull_request' }}"
-def excludes_pr(cond):
-    return "github.event_name != 'pull_request'" in cond and "||" not in cond
-
-saves = {
-    "actions/cache": lambda w, cond: not excludes_pr(cond),
-    "actions/cache/save": lambda w, cond: not excludes_pr(cond),
-    "astral-sh/setup-uv": lambda w, cond: w.get("enable-cache") is not False and w.get("save-cache") != off_pr,
-    "Swatinem/rust-cache": lambda w, cond: w.get("save-if") != off_pr,
-    "actions/setup-node": lambda w, cond: bool(w.get("cache")),
-    "actions/setup-go": lambda w, cond: w.get("cache") is not False,
-    "golangci/golangci-lint-action": lambda w, cond: w.get("skip-cache") is not True and w.get("skip-save-cache") != "${{ github.event_name == 'pull_request' }}",
-    "j178/prek-action": lambda w, cond: w.get("cache") is not False,
-    "docker/build-push-action": lambda w, cond: bool(w.get("cache-to")) and "github.event_name == 'push'" not in w["cache-to"],
-}
+# Include manual/scheduled workflows, not only workflows with a pull_request trigger.
 checked = collections.Counter()
 for render in [*renders, pathlib.Path(".")]:
-    for wf in sorted((render / ".github/workflows").glob("*.yml")):
-        doc = yaml.safe_load(wf.read_text())
-        if "pull_request" not in doc[True]:
-            continue
-        for job_id, job in doc["jobs"].items():
-            job_if = str(job.get("if", ""))
-            if excludes_pr(job_if):
-                continue
-            for step in job.get("steps", []):
-                uses = step.get("uses", "").split("@")[0]
-                check = saves.get(uses)
-                if check and render in renders:
-                    checked[uses] += 1
-                if check and check(step.get("with") or {}, str(step.get("if", ""))):
-                    raise AssertionError(f"{render}/{wf.name}:{job_id}: {step['uses']} saves a cache on pull requests")
+    for wf in sorted((render / ".github/workflows").glob("*.y*ml")):
+        problems, actions = audit(yaml.safe_load(wf.read_text()))
+        assert not problems, f"{wf}: cache write outside the default branch possible: {problems}"
+        if render in renders:
+            checked.update(actions)
 # A restore whose key no job in the workflow saves leaves the cache cold while every check passes.
 # A save names the key itself (trivy-db) or its restore's primary-key output; a restore-only step
 # (a deploy job reusing the check job's pnpm store) passes when another job saves that key.
@@ -447,5 +421,6 @@ assert sum(checked.values()) >= 70, checked  # 75 when this was written
 PY
 
 # This repo lints its own YAML with the config a project with pnpm gets.
+uv run --no-project python -m unittest -q scripts.test_cache_policy
 diff .yamlfmt "$out/t/.yamlfmt"
 diff .yamllint.yml "$out/t/.yamllint.yml"

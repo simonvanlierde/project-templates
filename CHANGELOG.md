@@ -14,6 +14,10 @@ changes are marked **Breaking**.
 
 - Set `--data docs_deploy=false` when copying or updating to keep the docs build and checks when your own workflow publishes the site. See [Documentation site](docs/usage.md#documentation-site).
 
+### Fixed
+
+- Generated workflows save shared dependency, hook, build and instrument caches only on the default branch. Manually running checks on a feature branch no longer seeds branch-only copies. See [Cache writes](docs/ci-baseline.md#cache-writes).
+
 ## [0.19.0] - 2026-12-02
 
 Upgrade steps:
