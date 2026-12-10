@@ -14,6 +14,10 @@ changes are marked **Breaking**.
 
 - Set `--data docs_deploy=false` when copying or updating to keep the docs build and checks when your own workflow publishes the site. See [Documentation site](docs/usage.md#documentation-site).
 
+### Changed
+
+- `pnpm audit` runs in a job of its own in `ts.yml`, `site.yml` and `docs.yml`. No ruleset requires it and no deploy waits on it, so an advisory published upstream no longer blocks a merge or a production deploy. It still runs on every pull request and push, and `advisories.yml` still repeats it weekly.
+
 ### Fixed
 
 - The web-app e2e job retries `apt-get` downloads up to three times, so a short package mirror outage no longer fails it.

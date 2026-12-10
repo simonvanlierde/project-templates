@@ -62,10 +62,6 @@ jobs:
         with:
           node-version: "{{ node_version }}"
 
-      # The lockfile alone: advisories.yml repeats this weekly.
-      - run: pnpm audit --audit-level=moderate
-        working-directory: docs-site
-
       - run: just docs
 
       # Playwright's Chromium, whose version the lockfile pins. Saved off pull requests
@@ -132,4 +128,29 @@ jobs:
       - if: steps.gate.outputs.run == 'true'
         id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+{%- endif %}
+{%- if not docs_zensical %}
+
+  # The lockfile alone, as advisories.yml repeats weekly. A job of its own that no
+  # ruleset requires and no deploy needs: an advisory published upstream turns this
+  # red without any change here, and should not block unrelated work.
+  audit:
+    name: "docs: dependency audit"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: docs-site/package.json
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "{{ node_version }}"
+
+      - run: pnpm audit --audit-level=moderate
+        working-directory: docs-site
 {%- endif %}

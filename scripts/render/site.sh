@@ -598,8 +598,8 @@ for r in y t; do
   # The build job sets up node and pnpm from the site's own package.json.
   sed -n '/^  build:$/,/^  deploy:$/p' "$wf" | has -qx '          package_json_file: site/package.json'
   sed -n '/^  build:$/,/^  deploy:$/p' "$wf" | has -q 'uses: actions/setup-node@'
-  # Every push and pull request audits the site's dependencies, as each stack's CI job does.
-  sed -n '/^  build:$/,/^  deploy:$/p' "$wf" | grep -A1 -x '      - run: pnpm audit --audit-level=moderate' | has -qx '        working-directory: site'
+  # Every push and pull request audits the site's dependencies, in a job of its own (parse.sh).
+  sed -n '/^  audit:$/,$p' "$wf" | grep -A1 -x '      - run: pnpm audit --audit-level=moderate' | has -qx '        working-directory: site'
   # Pages serves the site under /<repo>/, and so does its preview.
   grep -qx "  base: \"/$([ "$r" = y ] && echo site-me || echo lib-me)\"," "$r/site/astro.config.mjs"
   # The lockfile it writes is skipped by the YAML hooks at any depth.

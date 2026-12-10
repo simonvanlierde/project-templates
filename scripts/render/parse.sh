@@ -388,6 +388,28 @@ for checks in sorted(out.glob("*/.github/rulesets/main*.json")):
             required_by[render].append(required["context"])
 # Every render was checked, and each requires some check: an empty list passes the loop above.
 assert len(renders) >= 18 and set(required_by) == set(renders), sorted(map(str, set(renders) - set(required_by)))
+# An advisory published upstream turns pnpm audit red with no change in the repo, so it
+# runs in a job of its own that no ruleset requires and no deploy or preview waits on.
+audits = 0
+for render in renders:
+    for wf in (render / ".github/workflows").glob("*.yml"):
+        if wf.name == "advisories.yml":
+            continue
+        jobs = yaml.safe_load(wf.read_text())["jobs"]
+        waited_on, todo = set(), [n for j in jobs.values() if j.get("environment") for n in [j.get("needs") or []]]
+        while todo:
+            need = todo.pop()
+            for n in [need] if isinstance(need, str) else need:
+                if n not in waited_on:
+                    waited_on.add(n)
+                    todo.append(jobs[n].get("needs") or [])
+        for job_id, job in jobs.items():
+            if any("pnpm audit" in str(s.get("run", "")) for s in job.get("steps", [])):
+                audits += 1
+                assert job_id not in waited_on, f"{wf}: a deploy waits on {job_id}, which runs pnpm audit"
+                assert job.get("name") not in required_by[render], f"{wf}: {job.get('name')!r} runs pnpm audit and is a required check"
+                assert len(job["steps"]) <= 4, f"{wf}: {job_id} runs pnpm audit beside other checks"
+assert audits >= 5, audits
 # A pull request saves no cache: only it could read one, and it evicts main's. Each
 # action that caches by default must carry its switch. CodSpeed's instrument cache has
 # no save switch and is left on. A job whose `if` excludes pull requests outright (an
