@@ -14,6 +14,10 @@ changes are marked **Breaking**.
 
 - Set `--data docs_deploy=false` when copying or updating to keep the docs build and checks when your own workflow publishes the site. See [Documentation site](docs/usage.md#documentation-site).
 
+### Fixed
+
+- The web-app e2e job retries `apt-get` downloads up to three times, so a short package mirror outage no longer fails it.
+
 ## [0.19.0] - 2026-12-02
 
 Upgrade steps:
