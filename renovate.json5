@@ -23,8 +23,12 @@
   // simonvanlierde packages skip it (the last package rule).
   minimumReleaseAge: "7 days",
   // A group PR can carry a release younger than the week above, and would then sit open
-  // with renovate/stability-days pending. Open it only once that and CI have passed.
+  // with renovate/stability-days pending. Open it only once that check has passed; CI then
+  // runs on the PR.
   prCreation: "not-pending",
+  // ci.yml does not run on branch pushes, so stability-days is a branch's only check.
+  // Renovate counts its own checks as pending unless this is set, and then never opens the PR.
+  internalChecksAsSuccess: true,
   // dco.yml skips a bot's commits only when GitHub links their author to a bot account;
   // signing off does not depend on that.
   commitBody: "Signed-off-by: {{{gitAuthor}}}",
