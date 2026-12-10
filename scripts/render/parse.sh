@@ -410,6 +410,25 @@ for render in renders:
                 assert job.get("name") not in required_by[render], f"{wf}: {job.get('name')!r} runs pnpm audit and is a required check"
                 assert len(job["steps"]) <= 4, f"{wf}: {job_id} runs pnpm audit beside other checks"
 assert audits >= 5, audits
+# A workflow that deploys from main reports a failed push run: a red main means no deploy,
+# and no one watches main's runs. Its notify job waits on every job a push runs.
+deploys = 0
+for render in renders:
+    for wf in (render / ".github/workflows").glob("*.yml"):
+        jobs = yaml.safe_load(wf.read_text())["jobs"]
+        if not any(j.get("environment") and "github.ref == 'refs/heads/main'" in str(j.get("if", "")) for j in jobs.values()):
+            continue
+        deploys += 1
+        def pr_only(job_id):
+            job = jobs[job_id]
+            needs = job.get("needs") or []
+            return str(job.get("if", "")).startswith("github.event_name == 'pull_request'") or any(pr_only(n) for n in ([needs] if isinstance(needs, str) else needs))
+        n = jobs.get("notify")
+        assert n, f"{wf}: deploys from main but reports no failure"
+        assert n["uses"] == "$/.github/workflows/report-failure.yml" and n["permissions"] == {"issues": "write"}, f"{wf}: {n}"
+        assert n["if"] == "always() && github.event_name == 'push' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))", f"{wf}: {n['if']}"
+        assert set(n["needs"]) == {k for k in jobs if k != "notify" and not pr_only(k)}, f"{wf}: notify needs {n['needs']}"
+assert deploys >= 3, deploys
 # A pull request saves no cache: only it could read one, and it evicts main's. Each
 # action that caches by default must carry its switch. CodSpeed's instrument cache has
 # no save switch and is left on. A job whose `if` excludes pull requests outright (an

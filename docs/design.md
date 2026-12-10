@@ -45,7 +45,7 @@ These rendered workflows publish. Most request `id-token: write` to exchange Ope
 | `docs.yml` (`deploy` job) | `docs_site` extra with `docs_deploy=true` | Pushes to `main`, manual dispatch on `main` | `pages: write` and `id-token: write`, on this job only: publishes to GitHub Pages | Deploys the `build` job's artifact from `main` and runs no repository code. The `build` job, with `contents: read` alone, runs `just docs` with dependencies from the docs site's lockfile. Starlight also runs `docs-site/check.mjs` and the browser checks, and a separate `audit` job, which the deploy does not wait on, runs `pnpm audit`. |
 | `scorecard.yml` | `public` | Pushes to `main`, weekly, branch rule changes | Publish OpenSSF Scorecard results | Runs approved actions on `main`; never triggered by pull requests |
 
-Scheduled workflows report a failure through `report-failure.yml`. Its one job holds `issues: write` and runs no repository code; the caller passes only an issue title.
+Scheduled workflows, and the workflows that deploy on a push to `main`, report a failure through `report-failure.yml`. Its one job holds `issues: write` and runs no repository code; the caller passes only an issue title.
 
 None of these workflows use `pull_request_target` or `workflow_run`, preventing untrusted fork code from running with write permissions. Actions pin full commit SHAs, and checkouts set `persist-credentials: false`.
 

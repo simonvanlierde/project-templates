@@ -321,3 +321,17 @@ jobs:
           "$GITHUB_WORKSPACE/.github/scripts/deploy-worker.sh" Preview "{{ worker_name }}-pr-$PR" --config wrangler.site.jsonc
 
 {{- preview_comment('site: preview link', 'Site preview') }}
+
+  # A failed push run means main did not deploy, and no one is watching main's runs. Opens
+  # an issue, or comments on the open one. The only job that may write issues.
+  notify:
+    name: "site: report failure"
+    needs: [build{% if site == 'astro' %}, audit{% endif %}, deploy]
+    # A job that runs past timeout-minutes ends cancelled, not failed. A push run on main
+    # is never cancelled by a newer one.
+    if: always() && github.event_name == 'push' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    permissions:
+      issues: write # opens or comments on the failure issue
+    uses: $/.github/workflows/report-failure.yml
+    with:
+      title: "site: run on main failed"

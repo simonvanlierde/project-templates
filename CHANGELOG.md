@@ -13,6 +13,7 @@ changes are marked **Breaking**.
 ### Added
 
 - Set `--data docs_deploy=false` when copying or updating to keep the docs build and checks when your own workflow publishes the site. See [Documentation site](docs/usage.md#documentation-site).
+- A failed push run on `main` in a workflow that deploys (`ts.yml` for a web app, `site.yml`, and `docs.yml` when it deploys) opens an issue through `report-failure.yml`, or comments on the open one. A red `main` used to skip the deploy with no notice.
 
 ### Changed
 
