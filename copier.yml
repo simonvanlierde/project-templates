@@ -184,6 +184,8 @@ project_name:
     The name needs a leading ASCII letter or digit: npm, PyPI and image tags are built from it.
     {% elif project_name|regex_search('[*~`\\[\\]<>\\\\]|(^|[^A-Za-z0-9])_|_($|[^A-Za-z0-9])') %}
     Leave out * ~ ` [ ] < > and \, and _ outside a word: the name is written into Markdown and HTML pages.
+    {% elif project_name|lower|replace(' ', '-')|regex_replace('[^a-z0-9._-]', '')|regex_replace('[._-]+$', '')|regex_replace('-+', '-')|regex_search('[._-]{2,}') %}
+    Leave out runs of separators such as `..` or `-.`: image tags are made from the name and refuse them.
     {% endif %}
 
 # Computed, not asked. npm, PyPI, compose and image tags need this normalized form.
@@ -957,6 +959,10 @@ node_version:
   ask: "{{ customise }}"
   help: Node.js major version
   default: "26"
+  validator: >-
+    {% if not node_version|regex_search('^[1-9][0-9]*$') %}
+    Give the Node.js major version as a number, such as `26`: package.json's engines range is made from it.
+    {% endif %}
 
 publish_to_npm:
   type: bool
@@ -1038,6 +1044,10 @@ go_version:
   ask: "{{ customise }}"
   help: Minimum Go version (go.mod `go` directive)
   default: "1.27"
+  validator: >-
+    {% if not go_version|regex_search('^1\\.[0-9]+(\\.[0-9]+)?$') %}
+    Give the minimum Go version as `1.27` or `1.27.1`, with no `go` prefix: go.mod's `go` directive takes it as written.
+    {% endif %}
 
 # Computed, never asked: the committed the pr-title workflow runs. The commit-msg hook
 # pins its own rev in .pre-commit-config.yaml, which the dependency bot moves.
