@@ -126,11 +126,19 @@ def allowed(expression: str) -> bool:  # noqa: C901 one recursive-descent parser
 
 
 def license_of(dist: metadata.Distribution) -> str:
-    """The SPDX expression a distribution's metadata gives, or what it says instead."""
+    """The SPDX expression a distribution's metadata gives, or what it says instead.
+
+    The package's own License-Expression wins; KNOWN fills in only where there is none. When
+    both are there and differ, the result names both and is no SPDX expression, so it is refused.
+    """
     meta = dist.metadata
     known = KNOWN.get(f"{canonical(dist.name)}=={dist.version}")
-    if expression := known or meta.get("License-Expression"):
+    if expression := meta.get("License-Expression"):
+        if known and known != expression:
+            return f"metadata says {expression} but KNOWN says {known}"
         return expression
+    if known:
+        return known
     classifiers = [
         c.rsplit(" :: ", 1)[-1]
         for c in meta.get_all("Classifier", [])

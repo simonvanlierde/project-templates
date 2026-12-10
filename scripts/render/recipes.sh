@@ -176,9 +176,16 @@ for native in GPL-3.0-only MIT; do
   grep -qxF 'ok  mixed-wheel==1.0: MIT' "$meta/out"
   grep -qxF 'NOT ALLOWED  mixed-wheel==1.0: GPL-3.0-only' "$meta/out"
 done
-# The explicit version override applies to each wheel and needs only one diagnostic.
+# A KNOWN entry that agrees with each wheel's metadata needs only one diagnostic.
 (cd "$meta" && UV="$meta/uv" MIXED_WINDOWS=MIT PYTHONPATH=site python3 -S known.py) >"$meta/out" 2>&1
 test "$(cat "$meta/out")" = 'ok  mixed-wheel==1.0: MIT'
+# The package's own License-Expression wins over KNOWN: a wheel that declares another license
+# is refused with both named, so a recorded entry cannot hide a change of license.
+rc=0
+(cd "$meta" && UV="$meta/uv" MIXED_WINDOWS=GPL-3.0-only PYTHONPATH=site python3 -S known.py) >"$meta/out" 2>&1 || rc=$?
+test "$rc" = 1
+grep -qxF 'ok  mixed-wheel==1.0: MIT' "$meta/out"
+grep -qxF 'NOT ALLOWED  mixed-wheel==1.0: metadata says GPL-3.0-only but KNOWN says MIT' "$meta/out"
 rm -rf "$meta"
 test -f c/api/scripts/check_licenses.py
 recipe_has a/just/ts.just ts-check '    pnpm run licenses'

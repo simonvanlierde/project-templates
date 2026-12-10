@@ -14,6 +14,10 @@ changes are marked **Breaking**.
 
 - Set `--data docs_deploy=false` when copying or updating to keep the docs build and checks when your own workflow publishes the site. See [Documentation site](docs/usage.md#documentation-site).
 
+### Fixed
+
+- **Breaking:** `scripts/check_licenses.py` reads a package's own `License-Expression` before `KNOWN`, which now fills in only where the metadata names none. A `KNOWN` entry that disagrees with the metadata is refused with both named, so a recorded `name==version` can no longer hide a release that changed its license. If `just py-check` now refuses a package this way, read its license and drop or correct the entry.
+
 ## [0.19.0] - 2026-12-02
 
 Upgrade steps:
