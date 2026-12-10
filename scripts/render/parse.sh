@@ -393,31 +393,34 @@ assert len(renders) >= 18 and set(required_by) == set(renders), sorted(map(str, 
 # no save switch and is left on. A job whose `if` excludes pull requests outright (an
 # `&&` chain with no `||`) is skipped, like docker.yml's push job.
 off_pr = "${{ github.event_name != 'pull_request' }}"
+def excludes_pr(cond):
+    return "github.event_name != 'pull_request'" in cond and "||" not in cond
+
 saves = {
-    "actions/cache": lambda w, cond: "github.event_name != 'pull_request'" not in cond,
-    "actions/cache/save": lambda w, cond: "github.event_name != 'pull_request'" not in cond,
+    "actions/cache": lambda w, cond: not excludes_pr(cond),
+    "actions/cache/save": lambda w, cond: not excludes_pr(cond),
     "astral-sh/setup-uv": lambda w, cond: w.get("enable-cache") is not False and w.get("save-cache") != off_pr,
     "Swatinem/rust-cache": lambda w, cond: w.get("save-if") != off_pr,
     "actions/setup-node": lambda w, cond: bool(w.get("cache")),
     "actions/setup-go": lambda w, cond: w.get("cache") is not False,
-    "golangci/golangci-lint-action": lambda w, cond: w.get("skip-save-cache") != "${{ github.event_name == 'pull_request' }}",
+    "golangci/golangci-lint-action": lambda w, cond: w.get("skip-cache") is not True and w.get("skip-save-cache") != "${{ github.event_name == 'pull_request' }}",
     "j178/prek-action": lambda w, cond: w.get("cache") is not False,
     "docker/build-push-action": lambda w, cond: bool(w.get("cache-to")) and "github.event_name == 'push'" not in w["cache-to"],
 }
 checked = collections.Counter()
-for render in renders:
+for render in [*renders, pathlib.Path(".")]:
     for wf in sorted((render / ".github/workflows").glob("*.yml")):
         doc = yaml.safe_load(wf.read_text())
         if "pull_request" not in doc[True]:
             continue
         for job_id, job in doc["jobs"].items():
             job_if = str(job.get("if", ""))
-            if "github.event_name != 'pull_request'" in job_if and "||" not in job_if:
+            if excludes_pr(job_if):
                 continue
             for step in job.get("steps", []):
                 uses = step.get("uses", "").split("@")[0]
                 check = saves.get(uses)
-                if check:
+                if check and render in renders:
                     checked[uses] += 1
                 if check and check(step.get("with") or {}, str(step.get("if", ""))):
                     raise AssertionError(f"{render}/{wf.name}:{job_id}: {step['uses']} saves a cache on pull requests")

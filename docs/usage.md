@@ -341,6 +341,15 @@ an optional git ref, e.g. `just py-mutation-diff main`):
 Enable `docs_site` in `extras` to build `docs/` into a search-indexed GitHub Pages site at
 `https://<user>.github.io/<repo>/` directly from the same Markdown files.
 
+The `docs_deploy` answer defaults to `true`. If another workflow publishes your docs, pass `--data docs_deploy=false` to `copier copy`
+or `copier update`. Copier saves the answer. The `docs: build` check still runs on PRs and
+on pushes to `main`. Your publishing workflow can run `just docs` and place `_docs/` at
+its chosen path. Set that address in `zensical.toml` (`site_url`) or
+`docs-site/astro.config.mjs` (`SITE` and `BASE`). Existing Starlight configs that join
+`BASE` and page paths directly need a leading slash on a nested path and no trailing slash. Use `""` for the
+host root in those configs. If you enabled `robots_txt`, update the `Sitemap:` URL
+in `docs/robots.txt` (Zensical) or `docs-site/public/robots.txt` (Starlight).
+
 `docs_engine` picks the builder ([decision 0012](decisions/0012-docs-engine-per-toolchain.md))
 and isn't asked interactively. New projects use these defaults:
 
@@ -371,7 +380,7 @@ fonts, local browser search, and no third-party requests.
 - `just docs` builds into `_docs/`; `just docs-serve` previews on port 8000;
   `just docs-page-weight` enforces the 200 kB gzipped first-visit budget.
 - `.github/workflows/docs.yml` builds and checks page weight on PRs (`docs: build` is
-  required in public repos) and deploys to Pages from `main`.
+  required in public repos) and, by default, deploys to Pages from `main`.
 - Strict builds: broken links and relative links outside `docs/` (like `../README.md`) fail
   the build. Use full GitHub URLs for files outside `docs/`.
 - `docs-overrides/main.html` adds Open Graph and Twitter meta tags from `zensical.toml`
@@ -411,7 +420,7 @@ render, then test navigation and search with keyboard at narrow widths.
 - `docs-site/package.json` & `pnpm-workspace.yaml`: pinned Astro, Starlight, and Sätteri
   with a 7-day cooldown. Run `just docs-sync` and commit `docs-site/pnpm-lock.yaml`.
 - `docs-site/astro.config.mjs`: yours after the first render; sets `site`, `base`
-  (`/<repo>`), `outDir` (`_docs/`), trailing slashes, and OG tags. Add a `sidebar` array to
+  (`/<repo>` by default), `outDir` (`_docs/`), trailing slashes, and OG tags. Add a `sidebar` array to
   order/label pages manually.
 - `docs-site/markdown.mjs`: rewrites repo links to GitHub, drops duplicate h1s, wraps wide
   tables/code in keyboard-scrollable boxes, and fails on broken links or `<script>` tags.
@@ -422,17 +431,17 @@ render, then test navigation and search with keyboard at narrow widths.
   reviewing.
 - Commands: `just docs` (builds + runs `check.mjs`), `just docs-check` (Chromium + axe + `/`
   search shortcut at 400 px and 1440 px, light and dark), `just docs-serve`
-  (`http://localhost:4321/<repo>/`), `just docs-page-weight`, and `just og-card`
+  (prints the preview URL for the configured base), `just docs-page-weight`, and `just og-card`
   (`docs-site/public/og.png`).
 - `.github/workflows/docs.yml` audits the lockfile (`advisories.yml` repeats weekly), runs
-  `just docs`, `just docs-check`, and `just docs-page-weight`, and deploys to Pages.
+  `just docs`, `just docs-check`, and `just docs-page-weight`, and deploys to Pages by default.
 
 Starlight does not generate a Python API reference; use Zensical if you need one.
 
 #### Constraints on `docs_site`
 
-- Cannot combine `docs_site` with a `site` on GitHub Pages (one Pages site per repo). Put the
-  `site` [on a Worker](hosting.md#hosting-on-a-worker), or add the page inside `docs/`.
+- To combine `docs_site` with a `site` on GitHub Pages, set `docs_deploy=false`. A repo
+  has one Pages site. To publish both separately, put the `site` [on a Worker](hosting.md#hosting-on-a-worker).
 - Cannot combine `docs_site` with a root-level web app (`ts_dir=.`), because the web app
   keeps its legal pages in `docs/`. Move the web app to a subfolder (e.g. `ts_dir=web`) to
   use both.

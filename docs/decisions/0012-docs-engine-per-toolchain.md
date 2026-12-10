@@ -40,8 +40,8 @@ leaves `_copier_operation` unset while defaults render, so the default tells an 
 copy by the stored answers it can see; a `_migrations` entry would need `--trust` on every
 update, which the template does not ask for.
 
-This supersedes only the engine rule of 0006: the requirements, the Pages deployment, the
-`docs_site` and `site` conflict and the `--strict` build remain. The API reference stays
+This supersedes only the engine rule of 0006: the requirements, the default Pages deployment, the
+single-publisher rule and the `--strict` build remain. The API reference stays
 Zensical's, since only mkdocstrings reads a Python docstring.
 
 Each docs engine keeps its build dependencies in `docs-site/` with its own lockfile. Starlight
@@ -81,7 +81,7 @@ without a change to the question.
 What both engines share: `docs/` as the only source, `docs/assets/docs-tokens.css` (paper, ink,
 accent and fonts, mapped by each engine's own stylesheet), `docs/og-card.html` and `just
 og-card`, the `just docs` and `docs-serve` recipe names, `_docs/` as the output, and the
-`docs.yml` deploy job. The checks are not shared: Zensical's build is `--strict` and its pages
+optional `docs.yml` deploy job. The checks are not shared: Zensical's build is `--strict` and its pages
 need no policy, while `check.mjs` and `axe.mjs` test what only Starlight's pages carry. Neither
 `site/` nor the web app has a static-HTML check to share them with.
 

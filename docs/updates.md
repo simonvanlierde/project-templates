@@ -32,6 +32,18 @@ is template-managed and three-way merged on update.
   sites from before v0.16.0 receive `docs/assets/docs-tokens.css` but must add
   `"assets/docs-tokens.css"` before `"assets/docs.css"` in `zensical.toml` `extra_css`
   ([Documentation site](usage.md#documentation-site)).
+- **Existing docs publisher:** if `docs_site` already manages `.github/workflows/docs.yml`
+  and that file publishes your combined site, copy it on your local update branch:
+  `cp .github/workflows/docs.yml .github/workflows/publish-docs.yml`. Leave `docs.yml`
+  tracked and in place. Copier preserves a deletion if you move it. Give the copy a
+  distinct workflow name and reserve the `docs: build` job name for the generated check.
+  Commit the copy, then run `copier update --data docs_deploy=false --conflict rej`.
+  Resolve any `.rej` files. Before pushing, verify that `docs.yml` still runs `just docs`
+  and that only your publishing workflow uses `actions/deploy-pages`.
+- **Workflow uv pins:** when an update raises `required-version` under `[tool.uv]` in
+  `pyproject.toml`, run `rg -n 'uses: astral-sh/setup-uv@' .github/workflows`.
+  Check each matching step in workflows your repo maintains. Raise any `with.version` pin
+  below the new minimum. The version after `@` pins the action itself.
 - **Lockfiles:** after an update, refresh and commit lockfiles (`uv lock`, `pnpm install`,
   `just go-sync`). For Zensical's separate lockfile, see
   [Documentation site](usage.md#documentation-site).

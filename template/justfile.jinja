@@ -170,7 +170,7 @@ docs-serve:
 docs-sync:
     pnpm -C docs-site install
 
-# Build docs/ into _docs/, which docs.yml deploys, then check its links, anchors, origins and script hashes.
+# Build docs/ into _docs/, then check its links, anchors, origins and script hashes.
 docs:
     pnpm -C docs-site install --frozen-lockfile
     ASTRO_TELEMETRY_DISABLED=1 pnpm -C docs-site run build
@@ -188,9 +188,9 @@ docs-check:
     pnpm -C docs-site exec playwright install chromium
     pnpm -C docs-site run axe
 
-# Serve docs/ at http://localhost:4321/{{ slug }}/, rebuilt on each save.
+# Serve docs/ at the base path in docs-site/astro.config.mjs, rebuilt on each save.
 docs-serve: docs-sync
-    @echo "Open http://localhost:4321/{{ slug }}/"
+    @node --input-type=module -e 'import config from "./docs-site/astro.config.mjs"; const url = new URL("http://localhost:4321"); url.pathname = (config.base ?? "").replace(/\/?$/, "/"); console.log("Open " + url.href);'
     ASTRO_TELEMETRY_DISABLED=1 pnpm -C docs-site run dev
 {%- endif %}
 {%- if docs_site %}
@@ -410,7 +410,7 @@ repo-settings:
     echo "Configured environment 'copier-update'. For template updates that change workflows, add the update App: https://github.com/simonvanlierde/project-templates/blob/main/docs/updates.md#the-update-app"
 {%- endif %}
 {%- set site_on_pages = site != 'none' and not site_on_workers %}
-{%- if site_on_pages or docs_site %}
+{%- if site_on_pages or (docs_site and docs_deploy) %}
     # Configure GitHub Pages to deploy from Actions. GitHub answers
     # 409 when Pages is already on, and then the PUT switches its source instead. A 403 or
     # 422 means this repo cannot have Pages, such as a private repo on the free plan.
@@ -445,8 +445,8 @@ repo-settings:
     if [ -f .github/first-release.md ]; then echo "First-release checklist: gh issue create --title 'First release' --body-file .github/first-release.md"; fi
 {%- endif %}
 
-{%- set homepage = site_url if web_app or site_on_workers else (site_address if site != 'none' else ('https://' ~ github_user | lower ~ '.github.io/' ~ slug ~ '/' if docs_site else '')) %}
-{%- set zensical_homepage = docs_zensical and not web_app and site == 'none' %}
+{%- set homepage = site_url if web_app or site_on_workers else (site_address if site != 'none' else ('https://' ~ github_user | lower ~ '.github.io/' ~ slug ~ '/' if docs_site and docs_deploy else '')) %}
+{%- set zensical_homepage = docs_zensical and docs_deploy and not web_app and site == 'none' %}
 # Set the GitHub About description and topics from your answers{% if zensical_homepage %} and the homepage from zensical.toml{% elif homepage %}, including the homepage{% endif %}. Keeps existing topics.
 repo-about:
 {%- if zensical_homepage %}
