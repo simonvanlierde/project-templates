@@ -14,8 +14,8 @@ check: hooks docs docs-page-weight chooser render
 hooks:
     prek run -a
 
-# The render includes uncommitted edits. Its tag is named after the worktree, so runs in
-# separate worktrees can overlap, but not two in one worktree.
+# The render includes uncommitted edits. It tags HEAD only in a private clone, so runs can
+# overlap in one worktree or many.
 
 # Render the answer sets in scripts/render/cases.sh and check the output.
 render:
