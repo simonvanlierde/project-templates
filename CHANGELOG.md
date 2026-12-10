@@ -14,6 +14,10 @@ changes are marked **Breaking**.
 
 - Set `--data docs_deploy=false` when copying or updating to keep the docs build and checks when your own workflow publishes the site. See [Documentation site](docs/usage.md#documentation-site).
 
+### Changed
+
+- The Rust workflows install the toolchain with `rustup` instead of `dtolnay/rust-toolchain`. That action's moving `v1` tag failed zizmor's `ref-version-mismatch` audit in the `git hooks` check each time the tag moved.
+
 ## [0.19.0] - 2026-12-02
 
 Upgrade steps:
