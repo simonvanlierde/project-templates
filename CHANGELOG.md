@@ -16,7 +16,7 @@ changes are marked **Breaking**.
 
 ### Fixed
 
-- **Breaking:** `scripts/check_licenses.py` reads a package's own `License-Expression` before `KNOWN`, which now fills in only where the metadata names none. A `KNOWN` entry that disagrees with the metadata is refused with both named, so a recorded `name==version` can no longer hide a release that changed its license. If `just py-check` now refuses a package this way, read its license and drop or correct the entry.
+- **Breaking:** `scripts/check_licenses.py` reads a package's own `License-Expression` before `KNOWN`, which now fills in only where the metadata has none. `KNOWN` is keyed by `name==version`, so what this catches is a wrong entry, or another wheel of the same version that declares a different license: an entry that differs from the metadata is refused with both named. If `just py-check` now refuses a package this way, read its license and correct or drop the entry. When the metadata's expression is one the check cannot read, such as a `LicenseRef-` id, there is no override: the package stays refused until you replace it or widen `ALLOWED`.
 
 ## [0.19.0] - 2026-12-02
 

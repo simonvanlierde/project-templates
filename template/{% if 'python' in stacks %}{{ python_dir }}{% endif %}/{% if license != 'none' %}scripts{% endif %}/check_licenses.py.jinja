@@ -29,9 +29,13 @@ ALLOWED = frozenset(
     )
 )
 
-# Packages whose metadata names no license this check can read, by normalized
-# `name==version`, so a new release is checked again. Read the package's license file, then
-# record its SPDX expression here.
+# Packages whose metadata has no License-Expression, by normalized `name==version`, so a new
+# release is checked again. Read the package's license file, then record its SPDX expression
+# here. An entry only fills that gap: where the metadata has an expression, it wins, and an
+# entry that differs from it is refused, with no per-package override. That includes an
+# expression this check cannot read, such as a `LicenseRef-` id, and an equivalent one written
+# differently (`MIT OR Apache-2.0` against `Apache-2.0 OR MIT`): the comparison is a plain
+# string match.
 KNOWN: dict[str, str] = {}
 
 # What a package without a License-Expression field says instead, in its classifiers or
@@ -215,8 +219,8 @@ def main() -> int:
     if refused:
         print(
             "A dependency's license is not allowed. Add it to ALLOWED in scripts/check_licenses.py only if"
-            " {{ license }} can take it; for a package whose metadata names no license, record it under KNOWN"
-            " as name==version.",
+            " {{ license }} can take it; for a package whose metadata has no License-Expression, record it under"
+            " KNOWN as name==version. KNOWN cannot override an expression the metadata gives.",
             file=sys.stderr,
         )
     return int(refused > 0)
