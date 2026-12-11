@@ -398,7 +398,7 @@ grep -A3 'lockFileMaintenance: {' d/renovate.json5 | has -q 'minimumReleaseAge: 
 grep -qx '  platformAutomerge: false,' d/renovate.json5
 grep -qx "  prCreation: 'not-pending'," d/renovate.json5
 grep -qx '  prNotPendingHours: 1,' d/renovate.json5
-(lacks -q internalChecksAsSuccess d/renovate.json5)
+(lacks -qE '^ *internalChecksAsSuccess:' d/renovate.json5)
 grep -A4 'lockFileMaintenance: {' d/renovate.json5 | has -qx '    automerge: true,'
 grep -B3 'automerge: true' d/renovate.json5 | has -q "groupName: 'runtime'"
 test "$(grep -c 'automerge: true' d/renovate.json5)" = 2
