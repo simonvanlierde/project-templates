@@ -1,13 +1,16 @@
-{%- if docker_image %}# `docker compose up --watch` rebuilds on source changes. There is no live reload:
+{%- if docker_image and python_kind == 'web-service' %}# `docker compose up --watch` rebuilds on source changes. There is no live reload:
 # a runtime image ships the built artifact, not ./src.
+{%- elif docker_image %}# The app service builds the image and runs its command once.
 {%- else %}# Starter stack: replace the example service with your own. Pin every image by digest
 # (`docker buildx imagetools inspect <image:tag>` prints it); the dependency bot moves the
 # tag and the digest together.
 {%- endif %}
+{%- if not docker_image or python_kind == 'web-service' %}
 #
 # Ports bind to loopback because Docker's iptables rules run ahead of the host
 # firewall. A bare "{{ app_port if docker_image else 8080 }}:{{ app_port if docker_image else 80 }}" reaches the LAN even on a deny-by-default
 # machine. Drop the 127.0.0.1 to publish a service.
+{%- endif %}
 name: {{ slug }}
 
 services:
@@ -34,8 +37,10 @@ services:
       context: {{ python_dir }}
       args:
         BUILD_REVISION: ${BUILD_REVISION:-unknown}
+{%- if python_kind == 'web-service' %}
     ports:
       - "127.0.0.1:{{ app_port }}:{{ app_port }}"
+{%- endif %}
     env_file:
       - path: .env
         required: false
@@ -50,17 +55,31 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_SERVICE_NAME: {{ slug }}
       OTEL_RESOURCE_ATTRIBUTES: ${OTEL_RESOURCE_ATTRIBUTES:-project={{ slug }},env=dev}
-{%- endif %}
     restart: unless-stopped
+{%- else %}
+{%- if python_kind == 'data-pipeline' %}
+    # Fetched and built data outlive the container. `docker compose cp app:/app/data .` copies it out.
+    volumes:
+      - data:/app/data
+{%- endif %}
+    # The command runs once and exits on purpose: a restart policy would loop it.
+    restart: "no"
+{%- endif %}
     # The image already runs as a non-root uid. These options stop it regaining what
-    # it dropped, at no cost: the entrypoint needs no capability to bind {{ app_port }}.
+    # it dropped, at no cost: the entrypoint needs no capability{{ ' to bind ' ~ app_port if python_kind == 'web-service' else '' }}.
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]
+{%- if python_kind == 'web-service' %}
     develop:
       watch:
         - action: rebuild
           path: {{ python_dir }}/src
         - action: rebuild
           path: {{ python_dir }}/uv.lock
+{%- elif python_kind == 'data-pipeline' %}
+
+volumes:
+  data:
+{%- endif %}
 {%- endif %}

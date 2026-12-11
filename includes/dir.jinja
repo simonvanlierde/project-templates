@@ -5,5 +5,7 @@
 An empty value is not a path: use `.` for the repo root.
 {% elif value != '.' and (value.startswith(('.', '/')) or value.endswith('/') or '//' in value or '..' in value) %}
 Give a plain relative path such as `{{ example }}`: no leading `./` or `/`, no trailing `/`, no `//`, no `..`.
+{% elif value != '.' and not value|regex_search('^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$') %}
+Use only letters, digits, `_`, `.` and `-`, and start each part of the path with a letter, digit or `_`: recipes and hooks name the directory unquoted.
 {% endif %}
 {%- endmacro %}

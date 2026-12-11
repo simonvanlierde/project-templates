@@ -46,6 +46,8 @@ just chooser     # verify every chooser recommendation against the template
 
 A failed `just render` keeps its renders and prints the command to rerun one area against them (`scripts/check-render.sh <out> <area>`). It refuses once you edit `template/`, `includes/`, `copier.yml`, `scripts/render/cases.sh`, or the CI Copier settings: render the cases into a new directory then.
 
+A change that must not alter output: `just render-diff main`. It renders every case's answers at `main` and at your working tree, and prints any difference.
+
 The render script checks which files each answer set produces, not the generated projects' own checks (CI runs those for each stack and kind). To run a generated project's checks locally, render into a directory and check it there:
 
 ```sh

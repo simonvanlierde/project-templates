@@ -64,7 +64,7 @@ Choose what you want to make to get a Copier command. Copier asks for the other 
 <p>Install the tools listed in the <a href="https://github.com/simonvanlierde/project-templates#quick-start">GitHub quick start</a>. Create a new, empty directory and initialise Git there:</p>
 <pre><code>mkdir my-project
 cd my-project
-git init</code></pre>
+git init -b main</code></pre>
 <p>Run this command inside that directory, in bash or zsh. In PowerShell, remove the backslashes and put the command on one line:</p>
 <pre class="chooser-command"><code data-chooser-command></code></pre>
 <button type="button" data-chooser-copy>Copy Copier command</button>
@@ -72,6 +72,13 @@ git init</code></pre>
 <p>The command uses the latest released template. Copier asks for the remaining details, including the project owner and author. A web app also asks what user data it keeps. Choose advanced settings in Copier if you need different defaults.</p>
 <h3>Run the first checks</h3>
 <p>Follow Set up in the generated DEVELOPMENT.md to install dependencies, extra tools, and git hooks, then run <code>just check</code>. On older renders without DEVELOPMENT.md, see Development in the generated README.</p>
+<h3>Commit and push</h3>
+<p>The git hooks accept a <a href="https://www.conventionalcommits.org/">Conventional Commits</a> subject in the imperative, with a sign-off (<code>-s</code>). Commit the files and lockfiles, create the GitHub repo, and protect <code>main</code>:</p>
+<pre><code>git add -A
+git commit -s -m "chore: add project scaffold"
+gh repo create --source . --push --private   # or --public
+just repo-settings</code></pre>
+<p>Set up <a href="updates.md#the-update-app">the update App</a> once for all your repos. Without it, a template update that changes <code>.github/workflows/</code> arrives as an issue, not a pull request.</p>
 <p>To deploy a web app, follow the Cloudflare setup under Maintainer tasks in the generated DEVELOPMENT.md.</p>
 </section>
 </div>

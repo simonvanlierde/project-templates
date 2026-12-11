@@ -19,6 +19,7 @@ How to set up the project, run its checks and look after it. [The README](README
   ('Docker', 'docker' in stacks),
 ] | selectattr('1') | map(attribute='0') | list -%}
 You need {{ tools[:-1] | join(', ') }} and {{ tools[-1] }}.
+A project fresh from the template needs a git repository on `main` first: `git init -b main`.
 
 ```sh
 {% if 'python' in stacks %}uv sync{% if python_dir != '.' %} --directory {{ python_dir }}{% endif %}
@@ -37,6 +38,19 @@ prek install     # git hooks
 {% if 'docker' in stacks and docker_image %}
 The hadolint hook runs from its Docker image, so the git hooks need Docker running.
 {% endif %}
+A new project then makes its first commit and push.
+The git hooks want a Conventional Commits subject in the imperative, signed off (`-s`):
+
+```sh
+git add -A
+git commit -s -m "chore: add project scaffold"
+gh repo create --source . --push --{{ 'public' if public else 'private' }}
+just repo-settings   # protects main
+```
+
+Set up [the update App](https://simonvanlierde.com/project-templates/updates/#the-update-app) once for all your repos.
+Without it, a template update that changes `.github/workflows/` arrives as an issue, not a pull request.
+
 ## Check
 
 ```sh
@@ -52,7 +66,7 @@ just ts-shots    # full-page screenshots at 390 and 1440 px, light and dark, in 
 just serve       # run the HTTP service locally outside Docker{% endif %}{% if 'python' in stacks and python_kind == 'data-pipeline' %}
 just pipeline    # fetch, build and validate every source in sources.toml{% if citable %}
 just data-release   # write the folder to publish: redistributable data, datapackage.json, SHA256SUMS{% endif %}{% endif %}{% if 'docker' in stacks %}
-just up          # {{ 'run each service in its container, rebuilt on source changes' if docker_image else 'start the stack in the background (docker compose up -d --wait)' }}{% endif %}
+just up          # {{ ('run each service in its container, rebuilt on source changes' if python_kind == 'web-service' else 'build the image and run it once') if docker_image else 'start the stack in the background (docker compose up -d --wait)' }}{% endif %}
 ```
 
 `just` lists every local task. CI workflows in [.github/workflows/]({{ tree }}.github/workflows/) run additional checks beyond `just check`.
@@ -82,7 +96,13 @@ Run `just release X.Y.Z` to cut a release. [Publishing](https://github.com/simon
 {% if codspeed %}
 Before a release, list the entry points that take size-capped or user-sized input, or run hot,
 and verify each has a benchmark case.
-{% endif %}{% if web_app %}{% set d = ts_prefix %}
+{% endif %}
+### Template updates
+
+Each Monday, [`.github/workflows/copier-update.yml`]({{ blob }}.github/workflows/copier-update.yml) opens a pull request on `chore/copier-update` once a template release is a week old. Its body links the template's changelog: do its upgrade steps, refresh the lockfiles, then merge. A conflict keeps your file and puts the template's side in a `.rej` file next to it, and the pull request stays a draft until you resolve it ([how](https://simonvanlierde.com/project-templates/updates/#when-an-update-does-not-merge)).
+
+Without the [update App](https://simonvanlierde.com/project-templates/updates/#the-update-app), an update that changes a workflow arrives as an issue instead. Update locally with `copier update --conflict rej`. Unlike the weekly pull request, it puts the template's version in the file and your lines in the `.rej` file, so copy yours back.
+{% if web_app %}{% set d = ts_prefix %}
 ### Deploy
 
 `pnpm{% if ts_dir != '.' %} -C {{ ts_dir }}{% endif %} dev` serves the app with live reload.{% if worker %} `pnpm{% if ts_dir != '.' %} -C {{ ts_dir }}{% endif %} exec wrangler dev` serves the last build and the Worker together.{% endif %}

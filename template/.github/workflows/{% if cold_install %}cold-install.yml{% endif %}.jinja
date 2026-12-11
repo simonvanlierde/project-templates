@@ -63,9 +63,7 @@ jobs:
           package-manager-cache: false
 {%- endif %}
 {%- if publish_to_crates %}
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
-        with:
-          toolchain: stable
+      - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
 {%- endif %}
 
       - name: Run the README's usage blocks

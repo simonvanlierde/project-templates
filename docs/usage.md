@@ -357,11 +357,12 @@ and isn't asked interactively. New projects use these defaults:
 - **Starlight** (default for TS or Rust repos without Python): runs via `pnpm` and Node
   ([Starlight docs engine](#starlight-docs-engine)).
 
-Updates keep the saved engine. An older site without a saved `docs_engine` normally stays
-on Zensical. To choose a different engine when copying or updating, pass
-`--data docs_engine=zensical` or `--data docs_engine=starlight`. To keep Zensical on an
-older site while passing `--data decision_records=...`, set `docs_engine=zensical`
-explicitly in the same update.
+Updates keep the saved engine. A site from before v0.16.0, which saved no `docs_engine`,
+stays on Zensical. A site added later with `copier update --data 'extras=[...,docs_site]'`
+gets the same default as a new project. To choose a different engine when copying or
+updating, pass `--data docs_engine=zensical` or `--data docs_engine=starlight`. To keep
+Zensical on a site from before v0.16.0 while passing `--data extras=...`, set
+`docs_engine=zensical` in the same update.
 
 Both engines use `docs/assets/docs-tokens.css` (yours to edit to match `DESIGN.md`), system
 fonts, local browser search, and no third-party requests.
