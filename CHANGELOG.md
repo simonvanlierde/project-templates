@@ -47,6 +47,7 @@ Upgrade steps:
 
 - On a phone, a Zensical docs site stacks two-column tables, so their text no longer wraps one word per line.
 - The generated `.github/CONTRIBUTING.md` says `just check` runs the local checks and CI runs more. It used to say they were the same.
+- A `web-service` project's tests no longer stop at collection: FastAPI imports `opentelemetry._logs`, which OpenTelemetry 1.46 deprecated, and pytest turns warnings into errors. That one warning is ignored by its text.
 - A project that deleted any rendered file no longer gets `.rej` conflicts on update in its own root-level `compose.yaml`, `.env.example`, Python samples, `tests/test_benchmarks.py` or TypeScript API report.
 - A TypeScript or Rust project that turns on `docs_site` with `copier update --data extras=...` gets Starlight, as a new project does, instead of Zensical.
 - The web-app e2e job retries `apt-get` downloads up to three times, so a short package mirror outage no longer fails it.
