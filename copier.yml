@@ -1310,7 +1310,7 @@ has_pnpm:
 
 app_port:
   type: int
-  when: "{{ 'docker' in stacks and docker_image }}"
+  when: "{{ 'docker' in stacks and docker_image and python_kind == 'web-service' }}"
   ask: "{{ customise }}"
   help: Port the service listens on
   default: 8000

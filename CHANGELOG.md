@@ -17,7 +17,6 @@ Upgrade steps:
 ### Added
 
 - `DEVELOPMENT.md` has a "Template updates" section, and the update PR body links each template's changelog and diff. The no-App issue links the update App's setup in full.
-
 - Set `--data docs_deploy=false` when copying or updating to keep the docs build and checks when your own workflow publishes the site. See [Documentation site](docs/usage.md#documentation-site).
 
 ### Changed
@@ -32,6 +31,8 @@ Upgrade steps:
 - Copier refuses answers that rendered broken files: `*_dir` paths with spaces or glob characters, project names with `..` or `-.`, a `go`-prefixed `go_version` and a non-numeric `node_version`. Fix a stored one before `copier update`.
 - A fresh project passes its `git hooks` check on the first push. The README wraps its site and docs URLs in `<...>` (rumdl MD034), and headings drop a project name's trailing punctuation (MD026).
 - The quick start, after-copy message and `DEVELOPMENT.md` give first commands that pass the hooks: `git init -b main`, `git commit -s -m "chore: add project scaffold"`, `gh repo create --source . --push`, and the update App link.
+- A Python image of a kind other than `web-service` no longer pretends to be a service: no `EXPOSE`, `HEALTHCHECK`, published port or restart loop. It runs once and exits.
+- The `data-pipeline` image runs the pipeline: it copies `sources.toml` in and runs fetch, build and validate, with `data/` in a named volume.
 
 ## [0.19.0] - 2026-12-02
 

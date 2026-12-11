@@ -2,8 +2,9 @@
 # shellcheck disable=SC2154,SC2164 # check-render.sh sets out, repo, copier and set -e
 # The image stub, the tests per kind, the check recipes and the workflow run lines.
 
-# PID 1 ignores SIGTERM without a handler, so the image stub installs one.
-grep -q SIGTERM a/src/render_me/__main__.py
+# The stub of an image that is not a service runs once: no server to stop or probe.
+grep -qF 'Build revision' a/src/render_me/__main__.py
+(lacks -q http.server a/src/render_me/__main__.py)
 
 # Each kind gets its own tests and no other kind's. Dropping a filename condition
 # renders nothing, which no parse or CI row notices.

@@ -336,7 +336,7 @@ jobs:
           uv run pytest tests/test_published.py
           ls data/raw/*.fetch.json
 
-      # The runner's default builder loads the image so the web-service row can run it.
+      # The runner's default builder loads the image so the pipeline and web-service rows can run it.
       - if: contains(matrix.answers.stacks, 'docker')
         name: docker build
         env:
@@ -358,6 +358,13 @@ jobs:
           done
           docker inspect -f '{{.State.Health.Status}}' svc | grep -qx healthy
           curl -fsS http://127.0.0.1:8000/health | grep -q '"status":"ok"'
+
+      # The image runs the whole pipeline against the live sources and exits 0.
+      - if: matrix.answers.python_kind == 'data-pipeline'
+        name: container pipeline
+        env:
+          IMAGE: ${{ matrix.answers.project_name }}:ci
+        run: docker run --rm "$IMAGE"
 
   render:
     # Renders the answer sets the jobs above skip, with the checks that must see a render
@@ -958,7 +965,7 @@ jobs:
         run: |
           uvx "copier@$COPIER_VERSION" copy --vcs-ref=HEAD --defaults --overwrite \
             --data project_name=ci-fullstack --data 'stacks=[python,ts,docker]' \
-            --data python_dir=api --data ts_dir=web \
+            --data python_kind=web-service --data python_dir=api --data ts_dir=web \
             --data app_port=9000 . "$RUNNER_TEMP/proj"
 
       - *ts-versions

@@ -130,8 +130,25 @@ grep -qxF '**/*.key' c/api/.dockerignore
 grep -qxF '**/.npmrc' c/api/.dockerignore
 # A local .env stays out of git, and compose publishes each port on loopback only.
 grep -qxF '.env' c/.gitignore
-test "$(grep -c '^      - "127.0.0.1:' c/compose.yaml)" = 1
-(lacks -qE '^ +- +["'\'']?([0-9]+:|0\.0\.0\.0)' c/compose.yaml)
+test "$(grep -c '^      - "127.0.0.1:' b/compose.yaml)" = 1
+(lacks -qE '^ +- +["'\'']?([0-9]+:|0\.0\.0\.0)' b/compose.yaml)
+# Only the web service (b) is a service. The other kinds (a research, c library,
+# d data-pipeline) run once and exit: no port, healthcheck, watch or restart loop.
+grep -qx 'EXPOSE 8000' b/svc/Dockerfile
+grep -q '^HEALTHCHECK ' b/svc/Dockerfile
+grep -qx '    restart: unless-stopped' b/compose.yaml
+grep -qx 'app_port: 8000' b/.copier-answers.yml
+(lacks -qE '^(EXPOSE|HEALTHCHECK) ' a/Dockerfile c/api/Dockerfile d/pipe/Dockerfile)
+(lacks -qE '^    (ports|healthcheck|develop):|unless-stopped' a/compose.yaml c/compose.yaml d/compose.yaml)
+(lacks -q '^app_port:' a/.copier-answers.yml c/.copier-answers.yml d/.copier-answers.yml)
+for r in a c d; do grep -qx '    restart: "no"' "$r/compose.yaml"; done
+# The pipeline image runs the pipeline on its manifest and keeps data/ in a volume.
+grep -qxF 'COPY pyproject.toml sources.toml ./' d/pipe/Dockerfile
+grep -qxF '      - data:/app/data' d/compose.yaml
+grep -qxF 'from pipe_me.pipeline import main' d/pipe/src/pipe_me/__main__.py
+if [ -n "${CI:-}" ] || docker compose version >/dev/null 2>&1; then
+  for r in a b c d; do docker compose -f "$r/compose.yaml" config -q; done
+fi
 # Every workflow that publishes from a tag checks it against .github/allowed_signers on the
 # default branch, and every render that has one gets that file. e renders the last commit,
 # without uncommitted edits.
@@ -279,7 +296,8 @@ test "$(grep -cxF '          build-args: BUILD_REVISION=${{ github.sha }}' c/.gi
 grep -qxF 'ARG BUILD_REVISION=unknown' c/api/Dockerfile
 # shellcheck disable=SC2016 # Docker expands the build argument in the runtime image
 grep -qF 'org.opencontainers.image.revision="${BUILD_REVISION}"' c/api/Dockerfile
-grep -qF 'docker compose up --build --watch' c/just/docker.just
+grep -qF 'docker compose up --build --watch' b/just/docker.just
+grep -qx '    BUILD_REVISION=.* docker compose up --build' c/just/docker.just
 # docker.yml filters by path only when every build context is nested (c), not with a
 # root context (a).
 grep -qF 'paths: ["api/**", ".github/workflows/docker.yml"]' c/.github/workflows/docker.yml
