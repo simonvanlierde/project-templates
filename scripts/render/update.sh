@@ -6,15 +6,20 @@
 
 # copier-update pushes with the update App's token when it is set up; GITHUB_TOKEN can't push workflow
 # changes, so without it a workflow change becomes an issue, not a failed push.
+# Both bots get the workflow: a (Dependabot, example-org) and own-renovate (Renovate, the author's
+# own project) run the same harness, each from its own render's steps in $cuh and $cuh/own-renovate.
 cu=a/.github/workflows/copier-update.yml
 publisher=.github/scripts/publish-copier-update.sh
-test -x "a/$publisher"
-test ! -e "d/$publisher"
+for r in a d own-renovate; do test -x "$r/$publisher"; done
+cmp "a/$publisher" "own-renovate/$publisher"
 uv run --no-project python "$repo/scripts/test_copier_push.py" "a/$publisher"
-# Copier dependencies and the push token must run on separate workers.
 cuh=$out/copier-update
-mkdir -p "$cuh"
-uv run --no-project --with pyyaml python - "$cu" "$cuh/push.sh" <<'PYTEST'
+for r in a own-renovate; do
+  sd=$cuh
+  if [ "$r" = own-renovate ]; then sd=$cuh/own-renovate; fi
+  mkdir -p "$sd"
+  # Copier dependencies and the push token must run on separate workers.
+  uv run --no-project --with pyyaml python - "$r/.github/workflows/copier-update.yml" "$sd/push.sh" <<'PYTEST'
 import os, subprocess, sys, yaml
 from pathlib import Path
 jobs = yaml.safe_load(open(sys.argv[1]))["jobs"]
@@ -43,9 +48,16 @@ publish = next(s for s in jobs["push"]["steps"] if s.get("name") == "Push the up
 assert "git show HEAD^:.github/scripts/publish-copier-update.sh" in publish["run"]
 Path(sys.argv[2]).write_text(publish["run"])
 PYTEST
-awk -v d="$cuh" '/^      - /{n++} n{print >(d "/step" n)}' "$cu"
-grep -l 'copier@' "$cuh"/step* | has -q .
-(! grep -l 'copier@' "$cuh"/step* | xargs grep -q COPIER_UPDATE_PRIVATE_KEY)
+  awk -v d="$sd" '/^      - /{n++} n{print >(d "/step" n)}' "$r/.github/workflows/copier-update.yml"
+  grep -l 'copier@' "$sd"/step* | has -q .
+  (! grep -l 'copier@' "$sd"/step* | xargs grep -q COPIER_UPDATE_PRIVATE_KEY)
+  # Test the two inline steps and the launch of the standalone publisher.
+  for n in copier apply; do
+    case $n in copier) name=Update ;; apply) name=Apply ;; esac
+    f=$(grep -l "^      - name: $name" "$sd"/step*)
+    awk '/^        run: \|-$/{f=1;next} f&&NF&&!/^          /{exit} f{sub(/^          /,"");print}' "$f" >"$sd/$n.sh"
+  done
+done
 # shellcheck disable=SC2016 # literal workflow text, not shell expansions
 grep -qF 'GH_TOKEN: ${{ steps.app.outputs.token || github.token }}' "$cu"
 # The token never sits in a command line: git asks gh's credential helper for it.
@@ -56,12 +68,6 @@ grep -qF "HAS_TOKEN: \${{ steps.app.outputs.token != '' }}" "$cu"
 # Run the step's script against a fake gh, a fake uvx that changes one file, a template
 # repo with two tags and a bare repo standing in for GitHub. GIT_ALLOW_PROTOCOL=file makes
 # a push that misses the rewrite fail instead of reaching github.com.
-# Test the two inline steps and the launch of the standalone publisher.
-for n in copier apply; do
-  case $n in copier) name=Update ;; apply) name=Apply ;; esac
-  f=$(grep -l "^      - name: $name" "$cuh"/step*)
-  awk '/^        run: \|-$/{f=1;next} f&&NF&&!/^          /{exit} f{sub(/^          /,"");print}' "$f" >"$cuh/$n.sh"
-done
 # The fake gh keeps only the --json fields a list asks for and applies --jq, as gh does,
 # so a filter on a field the call does not request finds nothing. gh prints null as an empty line.
 cat >"$cuh/gh" <<'FAKE'
@@ -137,7 +143,8 @@ chmod +x "$cuh/gh" "$cuh/uvx"
       src=$cuh/tpl-mixed
       commit=v0.8.0
     fi
-    if [ "$name" = own-young ]; then src=gh:simonvanlierde/project-templates; fi
+    # org-young is a project of example-org on the author's template, so it waits like any other.
+    if [ "$name" = own-young ] || [ "$name" = org-young ]; then src=gh:simonvanlierde/project-templates; fi
     if [ "$name" = own-young-https ]; then src=https://github.com/simonvanlierde/project-templates; fi
     # Another owner whose repo name merely contains simonvanlierde gets no exemption.
     if [ "$name" = lookalike ]; then src=gh:evil/simonvanlierde-templates; fi
@@ -171,7 +178,7 @@ chmod +x "$cuh/gh" "$cuh/uvx"
       export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$p.git.insteadOf" \
         GIT_CONFIG_VALUE_0="https://github.com/$REPO.git"
       # A simonvanlierde template, as gh: names it, is the young template here.
-      if [ "$name" = own-young ] || [ "$name" = own-young-https ]; then
+      if [ "$name" = own-young ] || [ "$name" = own-young-https ] || [ "$name" = org-young ]; then
         export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_1="url.$cuh/tpl-young.insteadOf" \
           GIT_CONFIG_VALUE_1=https://github.com/simonvanlierde/project-templates
       fi
@@ -215,7 +222,10 @@ chmod +x "$cuh/gh" "$cuh/uvx"
       : >"$p.gho"
       : >"$p.log"
       # The copier step gets neither token variable.
-      env -u GH_TOKEN -u HAS_TOKEN GITHUB_OUTPUT="$p.gho" bash --noprofile --norc -eo pipefail "$cuh/copier.sh" >"$p.out" 2>&1 || {
+      # The own-* cases run own-renovate's steps: the author's projects, under Renovate.
+      sd=$cuh
+      case $name in own-*) sd=$cuh/own-renovate ;; esac
+      env -u GH_TOKEN -u HAS_TOKEN GITHUB_OUTPUT="$p.gho" bash --noprofile --norc -eo pipefail "$sd/copier.sh" >"$p.out" 2>&1 || {
         cat "$p.out" >&2
         exit 1
       }
@@ -225,11 +235,11 @@ chmod +x "$cuh/gh" "$cuh/uvx"
       export LATEST WORKFLOWS CONFLICTS
       if [ -n "$LATEST" ]; then
         cd "$p-clean"
-        bash --noprofile --norc -eo pipefail "$cuh/apply.sh" >>"$p.out" 2>&1 || {
+        bash --noprofile --norc -eo pipefail "$sd/apply.sh" >>"$p.out" 2>&1 || {
           cat "$p.out" >&2
           exit 1
         }
-        bash --noprofile --norc -eo pipefail "$cuh/push.sh" >>"$p.out" 2>&1 || {
+        bash --noprofile --norc -eo pipefail "$sd/push.sh" >>"$p.out" 2>&1 || {
           cat "$p.out" >&2
           exit 1
         }
@@ -267,6 +277,7 @@ young true - -
 mixed true - -
 own-young true - -
 own-young-https true - -
+org-young true - -
 lookalike true - -
 CASES
   cd "$cuh"
@@ -378,11 +389,20 @@ CASES
   grep -q 'under a week old' lookalike.out
   # The newest tag that is a week old is the one it updates to, not none.
   grep -qx "uvx --exclude-newer 1 week copier@$copier_pin update --answers-file .copier-answers.yml --defaults --vcs-ref v0.9.0" mixed.log
-  # A simonvanlierde template is not held back.
+  # In the author's own projects his template is not held back; in anyone else's it waits.
   for r in own-young own-young-https; do
     grep -q '^pr create --head chore/copier-update --base main ' "$r.log"
     (lacks -q 'under a week old' "$r.out")
   done
+  (lacks -q '^uvx\|^pr create\|^pr edit' org-young.log)
+  grep -q 'under a week old' org-young.out
+  # A github.com source links the changelog at the new tag and the diff from the old one.
+  # shellcheck disable=SC2016 # Markdown backticks
+  grep -qxF -- '- This template: `v0.9.0` to `v0.10.0` ([changelog](https://github.com/simonvanlierde/project-templates/blob/v0.10.0/CHANGELOG.md), [diff](https://github.com/simonvanlierde/project-templates/compare/v0.9.0...v0.10.0))' own-young-runner/copier-update/body.md
+  # shellcheck disable=SC2016 # Markdown backticks
+  grep -qxF -- '- This template: `v0.9.0` to `v0.10.0`' push-runner/copier-update/body.md
+  # The no-App issue links the App's setup in full.
+  grep -qF 'https://simonvanlierde.com/project-templates/updates/#the-update-app' issue-runner/copier-update-issue.md
   # An older declined tag or a merged PR does not suppress a newer update.
   for r in older-declined merged fork-declined fork-open; do
     grep -q '^pr create --head chore/copier-update --base main ' "$r.log"
@@ -704,9 +724,9 @@ PYTEST
 )
 
 # Where rulesets fail for the plan, repo-settings also says the update App's key is readable
-# from any branch. Renovate projects have no App key.
+# from any branch, under either bot.
 grep -qF 'cannot limit branches either' "$out/a/justfile"
-(lacks -F 'cannot limit branches either' "$out/d/justfile")
+grep -qF 'cannot limit branches either' "$out/d/justfile"
 
 # A v0.17.1 extras list that names python_windows fails validation on update, so copier
 # falls back to the extras default, which keeps the rest and maps python_windows to platforms.

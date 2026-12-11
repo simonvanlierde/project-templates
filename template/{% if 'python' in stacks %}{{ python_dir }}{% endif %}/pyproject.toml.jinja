@@ -109,9 +109,9 @@ build-backend = "uv_build"
 [tool.uv]
 required-version = ">={{ uv_version }}"
 exclude-newer = "1 week"
-{%- if python_kind == 'data-pipeline' %}
-# The template requires a sourceledger release that may be under a week old, so sourceledger
-# skips the wait here: a template release can need its newest version on the day it ships.
+{%- if python_kind == 'data-pipeline' and github_user | lower == 'simonvanlierde' %}
+# The template requires a sourceledger release that may be under a week old, so the author's
+# own sourceledger skips the wait here: a template release can need it on the day it ships.
 exclude-newer-package = { sourceledger = false }
 {%- endif %}
 

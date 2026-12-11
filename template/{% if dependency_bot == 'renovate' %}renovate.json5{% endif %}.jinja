@@ -10,8 +10,7 @@
 {%- endif %}
 // Renovate does the merge. In a public repo the `main` ruleset asks for an approval,
 // which Renovate's app may skip, and `main-checks` holds the required checks, which it
-// may not. Majors, copier template releases, and the actions and hooks group stay for
-// you to merge: the release and scheduled workflows run their actions only after the
+// may not. Majors and the actions and hooks group stay for you to merge: the release and scheduled workflows run their actions only after the
 // merge, so CI cannot test them first.
 //
 // `minimumReleaseAge` holds a version update back until the release has been public for
@@ -77,17 +76,10 @@
       matchUpdateTypes: ['minor', 'patch'],
       groupName: 'dev tooling',
     },
-    // Template releases, from .copier-answers.yml. Their tags carry no release date,
-    // so the week's wait above would hold them back for good.
-    { matchManagers: ['copier'], minimumReleaseAge: null },
-    // The answers file's `_src_path` is the Copier shorthand `gh:...`, which Renovate hands to
-    // `git ls-remote` as it is: "Failed to look up git-tags package gh:... no-result". The
-    // override only changes the lookup. `copier update` still reads `_src_path` itself.
-    {
-      matchManagers: ['copier'],
-      matchPackageNames: ['gh:simonvanlierde/project-templates'],
-      overridePackageName: 'https://github.com/simonvanlierde/project-templates',
-    },
+    // Template releases come from .github/workflows/copier-update.yml, which keeps your side
+    // of a conflict and puts the template's in a .rej file. Renovate's copier manager
+    // commits conflict markers instead.
+    { matchManagers: ['copier'], enabled: false },
 {%- if github_user | lower == 'simonvanlierde' %}
     { matchPackageNames: ['simonvanlierde/**'{{ ", 'sourceledger'" if pipeline else '' }}], minimumReleaseAge: null },
 {%- endif %}

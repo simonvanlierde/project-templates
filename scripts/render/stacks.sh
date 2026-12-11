@@ -57,9 +57,18 @@ grep -qx "  minimumReleaseAge: '7 days'," d/renovate.json5
 # dependency_bot: Dependabot by default, Renovate in d, never both.
 test ! -e a/renovate.json5
 test -f d/renovate.json5
-# Only Dependabot repos need the workflow that hears about template releases.
-test -f a/.github/workflows/copier-update.yml
-test ! -e d/.github/workflows/copier-update.yml
+# One template updater for both bots: Renovate's copier manager writes conflict markers, so it is off.
+for r in a d own-renovate; do test -f $r/.github/workflows/copier-update.yml; done
+for r in d own-renovate; do
+  grep -qxF "    { matchManagers: ['copier'], enabled: false }," $r/renovate.json5
+  test "$(grep -c "matchManagers: \['copier'\]" $r/renovate.json5)" = 1
+  (lacks -q overridePackageName $r/renovate.json5)
+done
+# DEVELOPMENT.md says what the weekly PR is and where the update App is set up.
+for r in a d; do
+  grep -qx '### Template updates' $r/DEVELOPMENT.md
+  grep -qF 'updates/#the-update-app' $r/DEVELOPMENT.md
+done
 test ! -e d/.github/dependabot.yml
 (lacks -q working-directory a/just/go.just)
 # public=false defaults the license to none: no file and no license key.

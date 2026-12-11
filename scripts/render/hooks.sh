@@ -394,10 +394,7 @@ grep -q "groupName: 'actions and hooks'" d/renovate.json5
 # Lock refreshes carry transitive security fixes, and the week's wait would block them.
 grep -A3 'lockFileMaintenance: {' d/renovate.json5 | has -q 'minimumReleaseAge: null'
 # Minor and patch updates and the relock merge themselves, by Renovate, so the merge uses
-# its app's bypass. Nothing else does: majors, copier and the actions group stay manual.
-# Renovate cannot look up the `gh:` shorthand in `_src_path`: the rule hands it the https URL.
-grep -qx "      matchPackageNames: \['gh:simonvanlierde/project-templates']," d/renovate.json5
-grep -qx "      overridePackageName: 'https://github.com/simonvanlierde/project-templates'," d/renovate.json5
+# its app's bypass. Nothing else does: majors and the actions group stay manual.
 grep -qx '  platformAutomerge: false,' d/renovate.json5
 grep -qx "  prCreation: 'not-pending'," d/renovate.json5
 grep -qx '  internalChecksAsSuccess: true,' d/renovate.json5
