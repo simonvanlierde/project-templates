@@ -568,10 +568,19 @@ uv_pins=$(find . -path '*/.github/workflows/*.yml' -exec awk -v pin="$(pin uv_ve
     uv = 0
     version = ""
   }
-  FNR == 1 { finish() }
-  /^      - / { finish() }
-  /uses: astral-sh\/setup-uv@/ { uv = 1; file = FILENAME; seen++ }
-  /^ +version: / { version = $2; gsub(/"/, "", version) }
+  function indent() { match($0, /^ */); return RLENGTH }
+  FNR == 1 { finish(); steps = 0 }
+  /^ *(#|$)/ { next }
+  # A step starts at the indentation of the first item under `steps:`, whatever that is, and
+  # a line indented less ends the list.
+  steps && indent() < at { finish(); steps = 0 }
+  /^ *steps: *$/ { finish(); steps = 1; at = -1; next }
+  steps && /^ *- / {
+    if (at < 0) at = indent()
+    if (indent() == at) finish()
+  }
+  steps && /^ *(- )?uses: *["\047]?astral-sh\/setup-uv@/ { uv = 1; file = FILENAME; seen++ }
+  steps && /^ *version: / { version = $2; gsub(/["\047]/, "", version) }
   END { finish(); if (!seen) print "no setup-uv step found" }
 ' {} +)
 test -z "$uv_pins" || {
