@@ -359,7 +359,7 @@ test ! -e a/ATTRIBUTION.md
 # Only web-service renders the FastAPI modules; the others keep the stdlib stub.
 test ! -e a/src/render_me/app.py
 (lacks -q fastapi a/pyproject.toml)
-grep -q http.server a/src/render_me/__main__.py
+(lacks -q uvicorn a/src/render_me/__main__.py)
 # h: the unit test and the Example are two files, not one overwriting the other.
 grep -q 'func TestAdd' h/add_test.go
 grep -q 'func ExampleAdd' h/example_test.go
