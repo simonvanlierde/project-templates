@@ -10,16 +10,24 @@ changes are marked **Breaking**.
 
 ## [Unreleased]
 
+Upgrade steps:
+
+- **Breaking:** In a Renovate project, close the open Renovate template PR. Run `copier update --conflict rej` once locally, rerun `just repo-settings`, and set up the [update App](docs/updates.md#the-update-app).
+
 ### Added
+
+- `DEVELOPMENT.md` has a "Template updates" section, and the update PR body links each template's changelog and diff. The no-App issue links the update App's setup in full.
 
 - Set `--data docs_deploy=false` when copying or updating to keep the docs build and checks when your own workflow publishes the site. See [Documentation site](docs/usage.md#documentation-site).
 
 ### Changed
 
+- **Breaking:** Renovate projects get template updates from `copier-update.yml`, as Dependabot projects do, and Renovate's Copier manager is off: it committed conflict markers into project files. See [decision 0014](docs/decisions/0014-one-template-updater-for-both-bots.md).
 - The Rust workflows install the toolchain with `rustup` instead of `dtolnay/rust-toolchain`. That action's moving `v1` tag failed zizmor's `ref-version-mismatch` audit in the `git hooks` check each time the tag moved.
 
 ### Fixed
 
+- The update workflow's week-old-tag wait and the data pipeline's `sourceledger` exemption from uv's week now skip only in the author's own projects. Every other project took this template's tags and sourceledger releases on day one.
 - Renovate opens pull requests again. With no CI on its branches, Renovate treated its own stability check as pending and never opened a PR; `renovate.json5` now sets `internalChecksAsSuccess: true`.
 - Copier refuses answers that rendered broken files: `*_dir` paths with spaces or glob characters, project names with `..` or `-.`, a `go`-prefixed `go_version` and a non-numeric `node_version`. Fix a stored one before `copier update`.
 
