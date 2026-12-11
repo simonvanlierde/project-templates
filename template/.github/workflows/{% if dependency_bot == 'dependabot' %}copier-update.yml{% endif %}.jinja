@@ -149,17 +149,22 @@ jobs:
             # Copier's own markers are in .rej files by now. A marker line the update still adds has a
             # label the resolver does not know, from another Copier version say. Committed, it would
             # break its file, so the update stops here.
-            # File by file, so no line of content can pass for a diff header. `:(literal)` keeps a
-            # name with `*` or a leading `:` from reading as a pattern.
+            # One diff of the whole update, then file by file to name them, so no line of content
+            # can pass for a diff header. Each diff goes to a file first: in an `if` pipeline a
+            # failed diff would read as no markers. `:(literal)` keeps a name with `*` or a leading
+            # `:` from reading as a pattern.
+            marker=$'^\\+(<<<<<<<|>>>>>>>)([ \r]|$)'
             changed=$(mktemp)
-            git diff --cached --no-renames --name-only -z "$before" -- . ':!*.rej' >"$changed"
+            diff=$(mktemp)
+            git diff --cached --no-renames -U0 "$before" -- . ':!*.rej' >"$diff"
             marked=()
-            while IFS= read -r -d '' name; do
-              if git diff --cached --no-renames -U0 "$before" -- ":(literal)$name" |
-                grep -E $'^\\+(<<<<<<<|>>>>>>>)([ \r]|$)' >/dev/null; then
-                marked+=("$name")
-              fi
-            done <"$changed"
+            if grep -E "$marker" "$diff" >/dev/null; then
+              git diff --cached --no-renames --name-only -z "$before" -- . ':!*.rej' >"$changed"
+              while IFS= read -r -d '' name; do
+                git diff --cached --no-renames -U0 "$before" -- ":(literal)$name" >"$diff"
+                if grep -E "$marker" "$diff" >/dev/null; then marked+=("$name"); fi
+              done <"$changed"
+            fi
             if [ ${#marked[@]} -gt 0 ]; then
               printf -v list '%s, ' "${marked[@]}"
               list=${list%, }

@@ -90,7 +90,7 @@ case "$1 $2" in
     esac
     ;;
   # The repo itself: only has_issues is read.
-  "api repos/"*) printf '%s\n' "${FAKE_HAS_ISSUES:-true}" && exit 0 ;;
+  "api repos/"*) [ "${FAKE_REPO_FAILS:-}" != true ] && printf '%s\n' "${FAKE_HAS_ISSUES:-true}" && exit 0 || exit 1 ;;
   # The authors of the branch's commits since the base, one per line.
   "api "*) printf '%s\n' "${FAKE_AUTHORS:-}" && exit 0 ;;
   *) exit 0 ;;
@@ -113,7 +113,10 @@ if [ "${FAKE_LARGE_UPDATE:-}" = true ]; then
   done
 fi
 FAKE
-chmod +x "$cuh/gh" "$cuh/uvx"
+# A git whose -U0 diffs fail, for the marker guard.
+mkdir -p "$cuh/git-fails"
+printf '#!/usr/bin/env bash\ncase " $* " in *" -U0 "*) exit 1 ;; esac\nexec %q "$@"\n' "$(command -v git)" >"$cuh/git-fails/git"
+chmod +x "$cuh/gh" "$cuh/uvx" "$cuh/git-fails/git"
 (
   # A subshell drops the ERR trap; set -E would fire it in every (! ...) below.
   trap 'echo "check-render: failed at ${BASH_SOURCE[0]}:$LINENO" >&2' ERR
@@ -222,7 +225,7 @@ chmod +x "$cuh/gh" "$cuh/uvx"
       # Open issues: this workflow's for v0.9.0 and for this run's v0.10.0, and one that only looks like them.
       # shellcheck disable=SC2089 # JSON data, never evaluated as shell code.
       case $name in
-      issue-older | push-older | no-issues | rerun | list-fails)
+      issue-older | push-older | no-issues | rerun | list-fails | repo-fails)
         FAKE_OPEN_ISSUES='[{"number":4,"title":"Update from template v0.9.0 by hand"},{"number":5,"title":"Update from template v0.10.0 by hand"},{"number":6,"title":"Update from template notes"}]'
         ;;
       esac
@@ -244,13 +247,16 @@ chmod +x "$cuh/gh" "$cuh/uvx"
       no-issues) export FAKE_HAS_ISSUES=false ;;
       rerun) export GITHUB_RUN_ATTEMPT=2 ;;
       list-fails) export FAKE_LIST_FAILS=true ;;
+      repo-fails) export FAKE_REPO_FAILS=true ;;
       esac
       : >"$p.gho"
       : >"$p.log"
       # The copier step gets neither token variable.
-      env -u GH_TOKEN -u ISSUES_TOKEN -u HAS_TOKEN GITHUB_OUTPUT="$p.gho" bash --noprofile --norc -eo pipefail "$cuh/copier.sh" >"$p.out" 2>&1 || {
+      guard_path=$PATH
+      if [ "$name" = diff-fails ]; then guard_path=$cuh/git-fails:$PATH; fi
+      env -u GH_TOKEN -u ISSUES_TOKEN -u HAS_TOKEN PATH="$guard_path" GITHUB_OUTPUT="$p.gho" bash --noprofile --norc -eo pipefail "$cuh/copier.sh" >"$p.out" 2>&1 || {
         # The checks below read why it stopped.
-        if [ "$name" = foreign-markers ]; then : >"$p.failed" && exit 0; fi
+        if [ "$name" = foreign-markers ] || [ "$name" = diff-fails ]; then : >"$p.failed" && exit 0; fi
         cat "$p.out" >&2
         exit 1
       }
@@ -265,7 +271,7 @@ chmod +x "$cuh/gh" "$cuh/uvx"
           exit 1
         }
         bash --noprofile --norc -eo pipefail "$cuh/push.sh" >>"$p.out" 2>&1 || {
-          if [ "$name" = list-fails ]; then : >"$p.failed" && exit 0; fi
+          if [ "$name" = list-fails ] || [ "$name" = repo-fails ]; then : >"$p.failed" && exit 0; fi
           cat "$p.out" >&2
           exit 1
         }
@@ -279,6 +285,8 @@ foreign-markers true - - README.md
 no-issues true - -
 rerun true - -
 list-fails true - -
+repo-fails true - -
+diff-fails true - - README.md
 issue-large false - -
 asked false - 3
 push true - -
@@ -408,9 +416,15 @@ CASES
     test ! -e "$r.failed"
   done
   # A failed listing fails the job after the PR, and closes nothing.
-  test -e list-fails.failed
-  grep -q '^pr create --head chore/copier-update --base main ' list-fails.log
-  (lacks -q '^issue close' list-fails.log)
+  # So does a failed has_issues read.
+  for r in list-fails repo-fails; do
+    test -e "$r.failed"
+    grep -q '^pr create --head chore/copier-update --base main ' "$r.log"
+    (lacks -q '^issue close' "$r.log")
+  done
+  # A failed diff in the marker guard stops the update, not reads as no markers.
+  test -e diff-fails.failed
+  (! git -C diff-fails.git rev-parse --verify refs/heads/chore/copier-update 2>/dev/null)
   # A marker the resolver does not know stops the update before it is committed or pushed.
   test -e foreign-markers.failed
   grep -qxF '::error::.copier-answers.yml: the update adds conflict markers to mark ed.md' foreign-markers.out

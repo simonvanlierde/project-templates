@@ -80,8 +80,9 @@ If a hunk differs only in a pinned 40-character action SHA and its version comme
 weekly update keeps your pin and lets your dependency bot update it. Check the hunk only if
 CI fails after a major version or input change.
 
-If the update adds any other conflict marker, one with labels Copier does not normally write,
-the weekly run fails and opens no PR. Its log names the files. Run the update locally.
+If the update adds any other conflict marker to a text file, one with labels Copier does not
+normally write, the weekly run fails and opens no PR. Its log names the files. Run the update
+locally.
 This also stops a template change that adds a line starting with `<<<<<<<` or `>>>>>>>` on
 purpose, as in a doc or test fixture. There is no override: update those files by hand.
 
@@ -104,7 +105,8 @@ project file and your lines in the `.rej` file as a diff hunk.)
   unmerged skips that tag until a newer release arrives.
 
 When it opens or updates the PR, with or without the App, it closes the open update issues
-it opened before. It skips this when the repo has Issues turned off.
+it opened before. It skips this when the repo has Issues turned off, and on a re-run. Issues
+left open then close on the next run that opens or updates the PR.
 
 Without [the update App](#the-update-app), `copier-update.yml` uses `GITHUB_TOKEN`:
 
