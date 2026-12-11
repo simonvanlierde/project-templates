@@ -6,11 +6,16 @@
 # ANSWERS_DIR is a pristine cases output (scripts/check-render.sh DIR cases); without it, the
 # cases area runs first into OUT/cases.
 set -euo pipefail
-base_ref=${1:?usage: render-diff.sh BASE_REF OUT [ANSWERS_DIR]}
-out=${2:?usage: render-diff.sh BASE_REF OUT [ANSWERS_DIR]}
+usage() {
+  echo "usage: render-diff.sh BASE_REF OUT [ANSWERS_DIR]${1:+: $1}" >&2
+  exit 2
+}
+[ $# -ge 2 ] || usage
+base_ref=$1
+out=$2
 answers_dir=${3:-}
 repo=$PWD
-base_sha=$(git rev-parse --verify "$base_ref^{commit}")
+base_sha=$(git rev-parse --verify -q "$base_ref^{commit}") || usage "no commit named $base_ref"
 [ ! -e "$out/base" ] || {
   echo "render-diff: $out holds an earlier run; pass a new directory" >&2
   exit 2
