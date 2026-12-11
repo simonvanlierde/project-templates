@@ -42,7 +42,7 @@ A `data-pipeline` project includes:
   issue ("Source data revised upstream") if a source changed. Run `just pipeline` locally
   and commit `data/fetches.jsonl` to accept the new version, or inspect diffs with
   `uv run <slug> revisions <older-log>`.
-- Docker stub: with the `docker` stack, the image holds the installed package and a `/health` stub, not `sources.toml` or `data/`. To run the stages in the container, copy the manifest into the image and adjust `CMD`.
+- Docker image: with the `docker` stack, the image holds the installed package and `sources.toml`, and runs fetch, build and validate once. `just up` keeps `data/` in a named volume; `docker compose cp app:/app/data .` copies it out.
 
 Replace the example source in `sources.toml`, and its sample tests, with your own sources.
 

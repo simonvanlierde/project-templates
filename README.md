@@ -33,7 +33,7 @@ git hooks (`prek`). If you have `uv` but not Copier, use `uvx copier` instead of
 Create an empty repo and run Copier:
 
 ```sh
-mkdir myproject && cd myproject && git init
+mkdir myproject && cd myproject && git init -b main
 copier copy gh:simonvanlierde/project-templates "$PWD"
 ```
 
@@ -45,9 +45,22 @@ After Copier finishes:
 
 1. Follow `## Set up` in the generated `DEVELOPMENT.md` to install dependencies, git hooks, and any stack tools. On older renders without that file, see Development in the generated README.
 2. Run `just check` to verify the scaffold.
-3. Commit the files and lockfiles. CI needs lockfiles to install dependencies.
-4. Push to GitHub, then run `just repo-settings` to protect `main`
+3. Commit the files and lockfiles, then create the GitHub repo and push.
+   CI needs the lockfiles to install dependencies.
+   The git hooks accept a [Conventional Commits](https://www.conventionalcommits.org/) subject
+   in the imperative, with a sign-off (`-s`):
+
+   ```sh
+   git add -A
+   git commit -s -m "chore: add project scaffold"
+   gh repo create --source . --push --private   # or --public
+   just repo-settings
+   ```
+
+   `just repo-settings` protects `main`
    ([what it sets](https://simonvanlierde.com/project-templates/setup/#protecting-main)).
+4. Set up [the update App](https://simonvanlierde.com/project-templates/updates/#the-update-app) once for all your repos.
+   Without it, a template update that changes `.github/workflows/` arrives as an issue, not a pull request.
 
 ### Updating
 

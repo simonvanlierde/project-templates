@@ -32,12 +32,10 @@ the site needs one small `zensical.toml`. mkdocstrings reads the source with gri
 so the package needs no install. `just docs` runs both with `uvx` at the versions
 `copier.yml` pins, so it works the same in every stack. The build runs with `--strict`.
 
-The site deploys to GitHub Pages, like the `site` option on its default host. A repo has
-one Pages site, so the validator refuses `docs_site` beside a `site` on Pages. A `site` on
-a Worker (`site_host=cloudflare`, [decision 0005](0005-workers-hosting-with-an-optional-script.md)) leaves Pages free, so the two can sit
-together. Building the docs into a path under the
-`site` page would share one Pages artifact between two workflows; that waits until a
-project needs both.
+By default the docs deploy to GitHub Pages. A repo has one Pages site, so the validator
+refuses two Pages publishers. A `site` [on a Worker](0005-workers-hosting-with-an-optional-script.md)
+leaves Pages free for docs. With `docs_deploy=false`, CI only builds and checks the docs.
+A project can then publish `_docs/` under its own site's path.
 
 TypeScript, Rust and Go projects get the site without an API reference: docs.rs and
 pkg.go.dev publish one, and the template has no TypeScript handler.
@@ -55,7 +53,7 @@ pkg.go.dev publish one, and the template has no TypeScript handler.
 ### Confirmation
 
 `scripts/check-render.sh` renders the docs site with and without the API reference,
-refuses it beside a `site` on Pages, and runs a strict `just docs` on two renders. CI also checks this repository's site and a generated site with Playwright and axe, including narrow-screen keyboard navigation and external requests.
+refuses two Pages publishers, and runs a strict `just docs` on two renders. CI also checks this repository's site and a generated site with Playwright and axe, including narrow-screen keyboard navigation and external requests.
 
 ## Pros and Cons of the Options
 

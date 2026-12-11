@@ -388,36 +388,81 @@ for checks in sorted(out.glob("*/.github/rulesets/main*.json")):
             required_by[render].append(required["context"])
 # Every render was checked, and each requires some check: an empty list passes the loop above.
 assert len(renders) >= 18 and set(required_by) == set(renders), sorted(map(str, set(renders) - set(required_by)))
+# An advisory published upstream turns pnpm audit red with no change in the repo, so it
+# runs in a job of its own that no ruleset requires and no deploy or preview waits on.
+audits = 0
+for render in renders:
+    for wf in (render / ".github/workflows").glob("*.yml"):
+        if wf.name == "advisories.yml":
+            continue
+        jobs = yaml.safe_load(wf.read_text())["jobs"]
+        waited_on, todo = set(), [n for j in jobs.values() if j.get("environment") for n in [j.get("needs") or []]]
+        while todo:
+            need = todo.pop()
+            for n in [need] if isinstance(need, str) else need:
+                if n not in waited_on:
+                    waited_on.add(n)
+                    todo.append(jobs[n].get("needs") or [])
+        for job_id, job in jobs.items():
+            if any("pnpm audit" in str(s.get("run", "")) for s in job.get("steps", [])):
+                audits += 1
+                assert job_id not in waited_on, f"{wf}: a deploy waits on {job_id}, which runs pnpm audit"
+                assert job.get("name") not in required_by[render], f"{wf}: {job.get('name')!r} runs pnpm audit and is a required check"
+                assert len(job["steps"]) <= 4, f"{wf}: {job_id} runs pnpm audit beside other checks"
+assert audits >= 5, audits
+# A workflow that deploys from main reports a failed push run: a red main means no deploy,
+# and no one watches main's runs. Its notify job waits on every job a push runs but the
+# audit, which advisories.yml reports weekly and which blocks no deploy.
+deploys = 0
+for render in renders:
+    for wf in (render / ".github/workflows").glob("*.yml"):
+        jobs = yaml.safe_load(wf.read_text())["jobs"]
+        if not any(j.get("environment") and "github.ref == 'refs/heads/main'" in str(j.get("if", "")) for j in jobs.values()):
+            continue
+        deploys += 1
+        def pr_only(job_id):
+            job = jobs[job_id]
+            needs = job.get("needs") or []
+            return str(job.get("if", "")).startswith("github.event_name == 'pull_request'") or any(pr_only(n) for n in ([needs] if isinstance(needs, str) else needs))
+        n = jobs.get("notify")
+        assert n, f"{wf}: deploys from main but reports no failure"
+        assert n["uses"] == "$/.github/workflows/report-failure.yml" and n["permissions"] == {"issues": "write"}, f"{wf}: {n}"
+        assert n["if"] == "always() && github.event_name == 'push' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))", f"{wf}: {n['if']}"
+        assert set(n["needs"]) == {k for k in jobs if k not in ("notify", "audit") and not pr_only(k)}, f"{wf}: notify needs {n['needs']}"
+assert deploys >= 3, deploys
 # A pull request saves no cache: only it could read one, and it evicts main's. Each
 # action that caches by default must carry its switch. CodSpeed's instrument cache has
 # no save switch and is left on. A job whose `if` excludes pull requests outright (an
 # `&&` chain with no `||`) is skipped, like docker.yml's push job.
 off_pr = "${{ github.event_name != 'pull_request' }}"
+def excludes_pr(cond):
+    return "github.event_name != 'pull_request'" in cond and "||" not in cond
+
 saves = {
-    "actions/cache": lambda w, cond: "github.event_name != 'pull_request'" not in cond,
-    "actions/cache/save": lambda w, cond: "github.event_name != 'pull_request'" not in cond,
+    "actions/cache": lambda w, cond: not excludes_pr(cond),
+    "actions/cache/save": lambda w, cond: not excludes_pr(cond),
     "astral-sh/setup-uv": lambda w, cond: w.get("enable-cache") is not False and w.get("save-cache") != off_pr,
     "Swatinem/rust-cache": lambda w, cond: w.get("save-if") != off_pr,
     "actions/setup-node": lambda w, cond: bool(w.get("cache")),
     "actions/setup-go": lambda w, cond: w.get("cache") is not False,
-    "golangci/golangci-lint-action": lambda w, cond: w.get("skip-save-cache") != "${{ github.event_name == 'pull_request' }}",
+    "golangci/golangci-lint-action": lambda w, cond: w.get("skip-cache") is not True and w.get("skip-save-cache") != "${{ github.event_name == 'pull_request' }}",
     "j178/prek-action": lambda w, cond: w.get("cache") is not False,
     "docker/build-push-action": lambda w, cond: bool(w.get("cache-to")) and "github.event_name == 'push'" not in w["cache-to"],
 }
 checked = collections.Counter()
-for render in renders:
+for render in [*renders, pathlib.Path(".")]:
     for wf in sorted((render / ".github/workflows").glob("*.yml")):
         doc = yaml.safe_load(wf.read_text())
         if "pull_request" not in doc[True]:
             continue
         for job_id, job in doc["jobs"].items():
             job_if = str(job.get("if", ""))
-            if "github.event_name != 'pull_request'" in job_if and "||" not in job_if:
+            if excludes_pr(job_if):
                 continue
             for step in job.get("steps", []):
                 uses = step.get("uses", "").split("@")[0]
                 check = saves.get(uses)
-                if check:
+                if check and render in renders:
                     checked[uses] += 1
                 if check and check(step.get("with") or {}, str(step.get("if", ""))):
                     raise AssertionError(f"{render}/{wf.name}:{job_id}: {step['uses']} saves a cache on pull requests")

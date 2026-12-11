@@ -29,7 +29,9 @@ for r in x r d; do
   grep -q '^      id-token: write' <<<"$deploy_job"
   grep -qx '      name: github-pages' <<<"$deploy_job"
   grep -qxF "    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'" <<<"$deploy_job"
-  test "$(grep -c '^    timeout-minutes:' "$wf")" = 4
+  # Every job on a runner has a timeout. notify calls a reusable workflow, which takes none.
+  test "$(grep -c '^    timeout-minutes:' "$wf")" = "$(grep -c '^    runs-on:' "$wf")"
+  test "$(grep -c '^    runs-on:' "$wf")" -ge 4
   test "$(grep -c 'uses: actions/checkout@' "$wf")" = "$(grep -c 'persist-credentials: false' "$wf")"
   grep -qx '      - run: just site' "$wf"
   grep -qx '          path: _site' "$wf"
@@ -98,6 +100,22 @@ jq -e '.rules[0].parameters.required_status_checks | any(.context == "site: buil
 (lacks -q '"site: build"' c/.github/rulesets/main-checks.json)
 sed -n '/^check:/,/^$/p' y/justfile | has -qx '    @just site'
 (sed -n '/^check:/,/^$/p' x/justfile | lacks -q 'just site')
+
+# A second workflow can publish the checked docs. Only the publisher needs Pages rights.
+for r in docs-check site-and-docs; do
+  wf=$r/.github/workflows/docs.yml
+  grep -qx 'docs_deploy: false' "$r/.copier-answers.yml"
+  grep -qx '      - run: just docs' "$wf"
+  grep -qx '      - run: just docs-page-weight' "$wf"
+  (lacks -qE 'deploy-pages|upload-pages-artifact|pages: write|id-token: write|^  deploy:' "$wf")
+  jq -e '.rules[0].parameters.required_status_checks | any(.context == "docs: build")' "$r/.github/rulesets/main-checks.json" >/dev/null
+done
+(lacks -qF 'repos/{owner}/{repo}/pages' docs-check/justfile)
+# A stored deployment preference has no effect after removing the docs extra.
+(lacks -qF '[documentation](docs)' w/README.md)
+grep -qx '      - run: just docs-check' site-and-docs/.github/workflows/docs.yml
+grep -qF 'uses: actions/deploy-pages@' site-and-docs/.github/workflows/site.yml
+grep -qF 'build_type=workflow' site-and-docs/justfile
 
 # Docs site: m (nested src), k (flat) and h (Go) select docs_site in extras; ds is a library
 # without python_api. Built from docs/ with the pinned Zensical, deployed like the site.
@@ -582,8 +600,8 @@ for r in y t; do
   # The build job sets up node and pnpm from the site's own package.json.
   sed -n '/^  build:$/,/^  deploy:$/p' "$wf" | has -qx '          package_json_file: site/package.json'
   sed -n '/^  build:$/,/^  deploy:$/p' "$wf" | has -q 'uses: actions/setup-node@'
-  # Every push and pull request audits the site's dependencies, as each stack's CI job does.
-  sed -n '/^  build:$/,/^  deploy:$/p' "$wf" | grep -A1 -x '      - run: pnpm audit --audit-level=moderate' | has -qx '        working-directory: site'
+  # Every push and pull request audits the site's dependencies, in a job of its own (parse.sh).
+  sed -n '/^  audit:$/,$p' "$wf" | grep -A1 -x '      - run: pnpm audit --audit-level=moderate' | has -qx '        working-directory: site'
   # Pages serves the site under /<repo>/, and so does its preview.
   grep -qx "  base: \"/$([ "$r" = y ] && echo site-me || echo lib-me)\"," "$r/site/astro.config.mjs"
   # The lockfile it writes is skipped by the YAML hooks at any depth.
@@ -639,14 +657,15 @@ grep -q '^about/index.html ' y-page-weight.log
 test -f y/site/pnpm-lock.yaml
 # just site-serve serves each starter at the address its comment names. The port must be
 # free first: astro dev leaves the process group, so the cleanup kills what holds the port.
-site_serve() { # render, URL, text the page holds
-  local log=$out/$1-site-serve.log pid rc=0
-  grep -qF "at $2" "$1/justfile"
+site_serve() { # render, URL, text the page holds, recipe
+  local recipe=${4:-site-serve} pid rc=0
+  local log=$out/$1-$recipe.log
+  if [ "$recipe" = site-serve ]; then grep -qF "at $2" "$1/justfile"; fi
   (! fuser -s -n tcp 4321) || {
     echo "check-render: port 4321 is in use; stop what serves it" >&2
     return 1
   }
-  (cd "$1" && exec setsid just site-serve) >"$log" 2>&1 &
+  (cd "$1" && exec setsid just "$recipe") >"$log" 2>&1 &
   pid=$!
   curl -fsS --retry 60 --retry-connrefused --retry-delay 1 --max-time 10 -o "$log.html" "$2" && grep -qF "$3" "$log.html" || rc=$?
   kill -- "-$pid" 2>/dev/null || true
@@ -669,6 +688,17 @@ if command -v setsid >/dev/null && command -v fuser >/dev/null && command -v flo
   site_serve y http://localhost:4321/site-me/ 'href="/site-me/about/"'
   # astro dev prints the address without the Pages base, so the recipe prints it whole.
   grep -qxF 'Open http://localhost:4321/site-me/' "$out/y-site-serve.log"
+  # Both Markdown links and the social card must use the mount the preview advertises.
+  for mount in /docs /custom/docs/ / docs; do
+    sed -i.bak "s|^const BASE = .*|const BASE = \"$mount\";|" st-build/docs-site/astro.config.mjs
+    path=${mount#/}
+    path=/${path%/}
+    preview=http://localhost:4321${path%/}/
+    site_serve st-build "${preview}guide/" "href=\"${path%/}/decisions/\">decisions</a>" docs-serve
+    grep -qxF "Open $preview" "$out/st-build-docs-serve.log"
+    grep -qF "content=\"https://example-org.github.io${path%/}/og.png\"" "$out/st-build-docs-serve.log.html"
+    mv st-build/docs-site/astro.config.mjs.bak st-build/docs-site/astro.config.mjs
+  done
   site_serve x http://localhost:4321/ '<script type="module" src="main.mjs"></script>'
   # A busy port is an error, not a silent move to 4322.
   # Astro listens on ::1 and the plain recipe on 127.0.0.1, so hold both.
@@ -843,7 +873,9 @@ for r in cfp cfa; do
   grep -qxF "          WRANGLER: pnpm --config.minimum-release-age=10080 dlx wrangler@$wrangler_pin" <<<"$deploy_job"
   (lacks -qE 'pages: write|id-token|deploy-pages|_redirects' "$wf")
   (lacks -qF 'repos/{owner}/{repo}/pages' "$r/justfile")
-  test "$(grep -c '^    timeout-minutes:' "$wf")" = 4
+  # Every job on a runner has a timeout. notify calls a reusable workflow, which takes none.
+  test "$(grep -c '^    timeout-minutes:' "$wf")" = "$(grep -c '^    runs-on:' "$wf")"
+  test "$(grep -c '^    runs-on:' "$wf")" -ge 4
   test "$(grep -c 'uses: actions/checkout@' "$wf")" = "$(grep -c 'persist-credentials: false' "$wf")"
 done
 grep -qxF "        run: '\"\$GITHUB_WORKSPACE/.github/scripts/deploy-worker.sh\" Production \"\" --config wrangler.site.jsonc --domain demo.example.org'" cfp/.github/workflows/site.yml

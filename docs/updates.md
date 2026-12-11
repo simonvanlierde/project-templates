@@ -24,14 +24,27 @@ is template-managed and three-way merged on update.
   from the starter template even when you replaced `src/main.rs`. Remove them if your binary
   does not use them.
 - **Known Copier 9.19.1 limit:** if you delete any rendered file, a later update may report
-  conflicts on `compose.yaml`, `.env.example`, or owned files under `ts_dir` / `go_dir`
-  (Copier reads the skip list before loading answers). Keep your side.
+  conflicts on owned files under a package directory that is not the repo root, such as
+  `web/index.html` with `ts_dir=web` (Copier reads the skip list before loading answers).
+  Keep your side.
 - **Moving a package directory:** run `copier update` with the new path, then delete the old
   directory yourself.
 - **Older projects:** repos from before v0.12.0 move `docs/adr/` to `docs/decisions/`. Docs
   sites from before v0.16.0 receive `docs/assets/docs-tokens.css` but must add
   `"assets/docs-tokens.css"` before `"assets/docs.css"` in `zensical.toml` `extra_css`
   ([Documentation site](usage.md#documentation-site)).
+- **Existing docs publisher:** if `docs_site` already manages `.github/workflows/docs.yml`
+  and that file publishes your combined site, copy it on your local update branch:
+  `cp .github/workflows/docs.yml .github/workflows/publish-docs.yml`. Leave `docs.yml`
+  tracked and in place. Copier preserves a deletion if you move it. Give the copy a
+  distinct workflow name and reserve the `docs: build` job name for the generated check.
+  Commit the copy, then run `copier update --data docs_deploy=false --conflict rej`.
+  Resolve any `.rej` files. Before pushing, verify that `docs.yml` still runs `just docs`
+  and that only your publishing workflow uses `actions/deploy-pages`.
+- **Workflow uv pins:** when an update raises `required-version` under `[tool.uv]` in
+  `pyproject.toml`, run `rg -n 'uses: astral-sh/setup-uv@' .github/workflows`.
+  Check each matching step in workflows your repo maintains. Raise any `with.version` pin
+  below the new minimum. The version after `@` pins the action itself.
 - **Lockfiles:** after an update, refresh and commit lockfiles (`uv lock`, `pnpm install`,
   `just go-sync`). For Zensical's separate lockfile, see
   [Documentation site](usage.md#documentation-site).
@@ -68,23 +81,27 @@ If a hunk differs only in a pinned 40-character action SHA and its version comme
 weekly update keeps your pin and lets your dependency bot update it. Check the hunk only if
 CI fails after a major version or input change.
 
-Older `copier-update.yml` workflows commit conflict markers directly into project files. If
-that happens, close the PR, run `copier update --conflict rej` locally, resolve the rejects,
-and merge to pick up the new workflow. (A local update puts the template's version in the
-project file and your lines in the `.rej` file as a diff hunk.)
+Older `copier-update.yml` workflows, and Renovate's Copier manager before 0.20.0, commit
+conflict markers directly into project files. If that happens, close the PR, run
+`copier update --conflict rej` locally, resolve the rejects, and merge to pick up the new
+workflow.
+
+**Local update:** a plain `copier update` writes conflict markers into the project file and
+leaves it unmerged (`UU` in `git status`). Edit out the markers, `git add` the file, and run
+`just check`. With `copier update --conflict rej` there are no markers: the project file
+gets the template's version, and your lines go to a `.rej` file as a diff hunk. That is the
+reverse of the weekly PR, so copy your lines back from the `.rej` file.
 
 ### Hearing about new releases
 
-- **Renovate:** opens update PRs automatically via `copier update --skip-answered --defaults`.
-  Review diffs before merging. The rendered `renovate.json5` maps `gh:simonvanlierde/project-templates`
-  to `https://github.com/simonvanlierde/project-templates`, because Renovate cannot resolve
-  `gh:` shorthand. Older `renovate.json5` files show a lookup error on the Dependency
-  Dashboard until `copier update` brings in that rule.
-- **Dependabot:** `.github/workflows/copier-update.yml` runs weekly and on demand, opening a
-  PR on `chore/copier-update`. It picks the newest tag at least a week old (based on tag
-  date, catching careless tags though not forged ones); templates under `simonvanlierde/`
-  skip the wait. It updates every `.copier-answers*.yml` in the same PR. Closing that PR
-  unmerged skips that tag until a newer release arrives.
+`.github/workflows/copier-update.yml` runs weekly and on demand, with either dependency bot,
+and opens a PR on `chore/copier-update`. It picks the newest tag that is at least a week old.
+The age comes from the tag date, so it catches a careless tag but not a forged one. It updates
+every `.copier-answers*.yml` in the same PR, and the PR body links each template's changelog
+and diff. Closing the PR unmerged skips that tag until a newer release arrives.
+
+Renovate's own Copier manager is off in the rendered `renovate.json5`: it commits conflict
+markers into project files, and it has no setting to stop that.
 
 Without [the update App](#the-update-app), `copier-update.yml` uses `GITHUB_TOKEN`:
 

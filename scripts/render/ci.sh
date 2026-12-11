@@ -343,7 +343,7 @@ grep -q 'working-directory: api' c/.github/workflows/benchmarks.yml
 # Every workflow that installs Python packages with uv (uv sync, uvx, or `just docs`) checks
 # them for malware first, as python.yml does. The sweep must see these runs to count. The
 # Starlight renders' docs.yml runs `just docs` with pnpm, so it has no uv to check.
-starlight=(st sp nw zs cr)
+starlight=(st sp nw zs cr site-and-docs)
 for r in "${starlight[@]}"; do (lacks -qE 'uv|zensical' "$r/.github/workflows/docs.yml"); done
 mapfile -t synced < <(grep -rl --include='*.yml' -e '- run: uv sync' -e 'uvx ' -e '- run: just docs' ./*/.github/workflows |
   grep -vxF "$(printf './%s/.github/workflows/docs.yml\n' "${starlight[@]}")")
@@ -533,3 +533,9 @@ for answers in */.copier-answers.yml; do
     }
   done < <(sed -n 's|^ *uses: \$/||p' "$r"/.github/workflows/*.yml)
 done
+# Rust workflows install the toolchain with rustup, not an action pinned to a moving `v1`
+# tag: zizmor's ref-version-mismatch audit fails every time that tag moves.
+(lacks -rq --include='*.yml' 'dtolnay/rust-toolchain' ./*/.github/workflows)
+grep -qF -- '- run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update && rustup default stable' cb/.github/workflows/rust.yml
+# shellcheck disable=SC2016 # literal $TARGET: the workflow step expands it
+grep -qF -- '--target "$TARGET" --no-self-update' cb/.github/workflows/rust-release.yml

@@ -1,8 +1,10 @@
 name: docs
 
 # The documentation site that `just docs` builds from docs/ into _docs/. Every pull request
-# and push builds it{{ ' with --strict, so a broken link or a warning fails the check' if docs_zensical else ' and checks its links, anchors, script hashes and accessibility' }}. A push to
+# and push builds it{{ ' with --strict, so a broken link or a warning fails the check' if docs_zensical else ' and checks its links, anchors, script hashes and accessibility' }}.
+{%- if docs_deploy %} A push to
 # main deploys that build to GitHub Pages.
+{%- endif %}
 on:
   push:
     branches: [main]
@@ -14,7 +16,9 @@ permissions:
 
 concurrency:
   group: {% raw %}${{ github.workflow }}-${{ github.ref }}{% endraw %}
+{%- if docs_deploy %}
   # Pull requests only: a newer push to main must not cancel a deploy in flight.
+{%- endif %}
   cancel-in-progress: {% raw %}${{ github.event_name == 'pull_request' }}{% endraw %}
 
 jobs:
@@ -58,10 +62,6 @@ jobs:
         with:
           node-version: "{{ node_version }}"
 
-      # The lockfile alone: advisories.yml repeats this weekly.
-      - run: pnpm audit --audit-level=moderate
-        working-directory: docs-site
-
       - run: just docs
 
       # Playwright's Chromium, whose version the lockfile pins. Saved off pull requests
@@ -84,6 +84,7 @@ jobs:
       # Each page's first-visit weight, gzipped, against the budget in .github/scripts/page-weight.mjs.{% if docs_zensical %}
       # It needs only Node, which the runner has.{% endif %}
       - run: just docs-page-weight
+{%- if docs_deploy %}
 
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
@@ -127,3 +128,46 @@ jobs:
       - if: steps.gate.outputs.run == 'true'
         id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+{%- endif %}
+{%- if not docs_zensical %}
+
+  # The lockfile alone, as advisories.yml repeats weekly. A job of its own that no
+  # ruleset requires and no deploy needs: an advisory published upstream turns this
+  # red without any change here, and should not block unrelated work.
+  audit:
+    name: "docs: dependency audit"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: docs-site/package.json
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "{{ node_version }}"
+
+      - run: pnpm audit --audit-level=moderate
+        working-directory: docs-site
+{%- endif %}
+{%- if docs_deploy %}
+
+  # A failed push run means main did not deploy, and no one is watching main's runs. Opens
+  # an issue, or comments on the open one. The only job that may write issues. A failed
+  # audit blocks no deploy and advisories.yml reports it weekly, so it is left out.
+  notify:
+    name: "docs: report failure"
+    needs: [build, deploy]
+    # A job that runs past timeout-minutes ends cancelled, not failed. A push run on main
+    # is never cancelled by a newer one.
+    if: always() && github.event_name == 'push' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    permissions:
+      issues: write # opens or comments on the failure issue
+    uses: $/.github/workflows/report-failure.yml
+    with:
+      title: "docs: run on main failed"
+{%- endif %}

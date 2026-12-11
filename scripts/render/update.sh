@@ -6,15 +6,20 @@
 
 # copier-update pushes with the update App's token when it is set up; GITHUB_TOKEN can't push workflow
 # changes, so without it a workflow change becomes an issue, not a failed push.
+# Both bots get the workflow: a (Dependabot, example-org) and own-renovate (Renovate, the author's
+# own project) run the same harness, each from its own render's steps in $cuh and $cuh/own-renovate.
 cu=a/.github/workflows/copier-update.yml
 publisher=.github/scripts/publish-copier-update.sh
-test -x "a/$publisher"
-test ! -e "d/$publisher"
+for r in a d own-renovate; do test -x "$r/$publisher"; done
+cmp "a/$publisher" "own-renovate/$publisher"
 uv run --no-project python "$repo/scripts/test_copier_push.py" "a/$publisher"
-# Copier dependencies and the push token must run on separate workers.
 cuh=$out/copier-update
-mkdir -p "$cuh"
-uv run --no-project --with pyyaml python - "$cu" "$cuh/push.sh" <<'PYTEST'
+for r in a own-renovate; do
+  sd=$cuh
+  if [ "$r" = own-renovate ]; then sd=$cuh/own-renovate; fi
+  mkdir -p "$sd"
+  # Copier dependencies and the push token must run on separate workers.
+  uv run --no-project --with pyyaml python - "$r/.github/workflows/copier-update.yml" "$sd/push.sh" <<'PYTEST'
 import os, subprocess, sys, yaml
 from pathlib import Path
 jobs = yaml.safe_load(open(sys.argv[1]))["jobs"]
@@ -43,9 +48,16 @@ publish = next(s for s in jobs["push"]["steps"] if s.get("name") == "Push the up
 assert "git show HEAD^:.github/scripts/publish-copier-update.sh" in publish["run"]
 Path(sys.argv[2]).write_text(publish["run"])
 PYTEST
-awk -v d="$cuh" '/^      - /{n++} n{print >(d "/step" n)}' "$cu"
-grep -l 'copier@' "$cuh"/step* | has -q .
-(! grep -l 'copier@' "$cuh"/step* | xargs grep -q COPIER_UPDATE_PRIVATE_KEY)
+  awk -v d="$sd" '/^      - /{n++} n{print >(d "/step" n)}' "$r/.github/workflows/copier-update.yml"
+  grep -l 'copier@' "$sd"/step* | has -q .
+  (! grep -l 'copier@' "$sd"/step* | xargs grep -q COPIER_UPDATE_PRIVATE_KEY)
+  # Test the two inline steps and the launch of the standalone publisher.
+  for n in copier apply; do
+    case $n in copier) name=Update ;; apply) name=Apply ;; esac
+    f=$(grep -l "^      - name: $name" "$sd"/step*)
+    awk '/^        run: \|-$/{f=1;next} f&&NF&&!/^          /{exit} f{sub(/^          /,"");print}' "$f" >"$sd/$n.sh"
+  done
+done
 # shellcheck disable=SC2016 # literal workflow text, not shell expansions
 grep -qF 'GH_TOKEN: ${{ steps.app.outputs.token || github.token }}' "$cu"
 # The token never sits in a command line: git asks gh's credential helper for it.
@@ -56,12 +68,6 @@ grep -qF "HAS_TOKEN: \${{ steps.app.outputs.token != '' }}" "$cu"
 # Run the step's script against a fake gh, a fake uvx that changes one file, a template
 # repo with two tags and a bare repo standing in for GitHub. GIT_ALLOW_PROTOCOL=file makes
 # a push that misses the rewrite fail instead of reaching github.com.
-# Test the two inline steps and the launch of the standalone publisher.
-for n in copier apply; do
-  case $n in copier) name=Update ;; apply) name=Apply ;; esac
-  f=$(grep -l "^      - name: $name" "$cuh"/step*)
-  awk '/^        run: \|-$/{f=1;next} f&&NF&&!/^          /{exit} f{sub(/^          /,"");print}' "$f" >"$cuh/$n.sh"
-done
 # The fake gh keeps only the --json fields a list asks for and applies --jq, as gh does,
 # so a filter on a field the call does not request finds nothing. gh prints null as an empty line.
 cat >"$cuh/gh" <<'FAKE'
@@ -137,7 +143,8 @@ chmod +x "$cuh/gh" "$cuh/uvx"
       src=$cuh/tpl-mixed
       commit=v0.8.0
     fi
-    if [ "$name" = own-young ]; then src=gh:simonvanlierde/project-templates; fi
+    # org-young is a project of example-org on the author's template, so it waits like any other.
+    if [ "$name" = own-young ] || [ "$name" = org-young ]; then src=gh:simonvanlierde/project-templates; fi
     if [ "$name" = own-young-https ]; then src=https://github.com/simonvanlierde/project-templates; fi
     # Another owner whose repo name merely contains simonvanlierde gets no exemption.
     if [ "$name" = lookalike ]; then src=gh:evil/simonvanlierde-templates; fi
@@ -171,7 +178,7 @@ chmod +x "$cuh/gh" "$cuh/uvx"
       export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$p.git.insteadOf" \
         GIT_CONFIG_VALUE_0="https://github.com/$REPO.git"
       # A simonvanlierde template, as gh: names it, is the young template here.
-      if [ "$name" = own-young ] || [ "$name" = own-young-https ]; then
+      if [ "$name" = own-young ] || [ "$name" = own-young-https ] || [ "$name" = org-young ]; then
         export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_1="url.$cuh/tpl-young.insteadOf" \
           GIT_CONFIG_VALUE_1=https://github.com/simonvanlierde/project-templates
       fi
@@ -215,7 +222,10 @@ chmod +x "$cuh/gh" "$cuh/uvx"
       : >"$p.gho"
       : >"$p.log"
       # The copier step gets neither token variable.
-      env -u GH_TOKEN -u HAS_TOKEN GITHUB_OUTPUT="$p.gho" bash --noprofile --norc -eo pipefail "$cuh/copier.sh" >"$p.out" 2>&1 || {
+      # The own-* cases run own-renovate's steps: the author's projects, under Renovate.
+      sd=$cuh
+      case $name in own-*) sd=$cuh/own-renovate ;; esac
+      env -u GH_TOKEN -u HAS_TOKEN GITHUB_OUTPUT="$p.gho" bash --noprofile --norc -eo pipefail "$sd/copier.sh" >"$p.out" 2>&1 || {
         cat "$p.out" >&2
         exit 1
       }
@@ -225,11 +235,11 @@ chmod +x "$cuh/gh" "$cuh/uvx"
       export LATEST WORKFLOWS CONFLICTS
       if [ -n "$LATEST" ]; then
         cd "$p-clean"
-        bash --noprofile --norc -eo pipefail "$cuh/apply.sh" >>"$p.out" 2>&1 || {
+        bash --noprofile --norc -eo pipefail "$sd/apply.sh" >>"$p.out" 2>&1 || {
           cat "$p.out" >&2
           exit 1
         }
-        bash --noprofile --norc -eo pipefail "$cuh/push.sh" >>"$p.out" 2>&1 || {
+        bash --noprofile --norc -eo pipefail "$sd/push.sh" >>"$p.out" 2>&1 || {
           cat "$p.out" >&2
           exit 1
         }
@@ -267,6 +277,7 @@ young true - -
 mixed true - -
 own-young true - -
 own-young-https true - -
+org-young true - -
 lookalike true - -
 CASES
   cd "$cuh"
@@ -337,7 +348,8 @@ CASES
   grep -qxF 'issue list --state all --author app/github-actions --search "Update from template v0.10.0 by hand" in:title --json number --jq .[0].number' issue.log
   grep -c '^issue create --title Update from template v0.10.0 by hand ' issue.log | has -qx 1
   grep -qF -- "--body-file $cuh/issue-runner/copier-update-issue.md" issue.log
-  grep -qF 'Run `copier update --answers-file' issue-runner/copier-update-issue.md
+  # shellcheck disable=SC2016 # Markdown backticks
+  grep -qF 'Run `copier update --answers-file <file> --vcs-ref <tag> --conflict rej`' issue-runner/copier-update-issue.md
   grep -qxF 'project issue notes' issue-clean/issue.md
   (lacks -q '^pr close' issue.log)
   grep -q 'Pull request #7 is still open for an older template version' issue.out
@@ -378,11 +390,20 @@ CASES
   grep -q 'under a week old' lookalike.out
   # The newest tag that is a week old is the one it updates to, not none.
   grep -qx "uvx --exclude-newer 1 week copier@$copier_pin update --answers-file .copier-answers.yml --defaults --vcs-ref v0.9.0" mixed.log
-  # A simonvanlierde template is not held back.
+  # In the author's own projects his template is not held back; in anyone else's it waits.
   for r in own-young own-young-https; do
     grep -q '^pr create --head chore/copier-update --base main ' "$r.log"
     (lacks -q 'under a week old' "$r.out")
   done
+  (lacks -q '^uvx\|^pr create\|^pr edit' org-young.log)
+  grep -q 'under a week old' org-young.out
+  # A github.com source links the changelog at the new tag and the diff from the old one.
+  # shellcheck disable=SC2016 # Markdown backticks
+  grep -qxF -- '- This template: `v0.9.0` to `v0.10.0` ([changelog](https://github.com/simonvanlierde/project-templates/blob/v0.10.0/CHANGELOG.md), [diff](https://github.com/simonvanlierde/project-templates/compare/v0.9.0...v0.10.0))' own-young-runner/copier-update/body.md
+  # shellcheck disable=SC2016 # Markdown backticks
+  grep -qxF -- '- This template: `v0.9.0` to `v0.10.0`' push-runner/copier-update/body.md
+  # The no-App issue links the App's setup in full.
+  grep -qF 'https://simonvanlierde.com/project-templates/updates/#the-update-app' issue-runner/copier-update-issue.md
   # An older declined tag or a merged PR does not suppress a newer update.
   for r in older-declined merged fork-declined fork-open; do
     grep -q '^pr create --head chore/copier-update --base main ' "$r.log"
@@ -462,6 +483,22 @@ assert not want - have, f"samples not excluded on update: {sorted(want - have)}"
 assert not have - want, f"update-only excludes outside the samples group: {sorted(have - want)}"
 PY
 
+# In a project that deleted any rendered file, copier 9.19.1 renders both lists before the
+# answers load (copier.yml says more). Rendered with no answers, every entry must still match
+# the path it names for a project at the root, or that update patches the project's own file.
+uv run --no-project --with pyyaml --with jinja2 python - "$repo/copier.yml" <<'PY'
+import fnmatch, sys, yaml
+from jinja2 import Environment
+conf = yaml.safe_load(open(sys.argv[1]))
+env = Environment()
+root = dict(python_dir=".", ts_dir=".", rust_dir=".", go_dir=".", python_layout="src",
+            module_name="sample_me", slug="sample-me", compose_only=True)
+for entry in conf["_skip_if_exists"] + conf["_exclude"]:
+    t = env.from_string(entry)
+    named, bare = t.render(_copier_operation="update", **root), t.render(_copier_operation="update")
+    assert named == bare or fnmatch.fnmatchcase(named, bare), f"{entry!r}: {bare!r} without answers, {named!r} with them"
+PY
+
 # A sample the project deleted stays deleted on copier update; an owned file it deleted comes
 # back. The update must cross a template commit that changes those files: from an unchanged
 # template, copier keeps a project's own deletions even without the skip and exclude rules. A
@@ -479,6 +516,7 @@ git_t=(git -C "$sample_tpl")
   --data project_name=sample-me --data 'stacks=[python,ts]' --data python_kind=library \
   --data ts_dir=web --data ts_kind=web-app --data user_data=nothing --data worker=true \
   --data site=astro --data site_host=cloudflare --data decision_records=true --data 'extras=[docs_site]' \
+  --data robots_txt=true --data docs_deploy=false \
   "$sample_tpl" "$sample_up" >/dev/null
 # Every sample this render has: a missing one fails here, before the update can pass on it.
 samples=(src/sample_me/__init__.py tests/test_add.py
@@ -487,14 +525,18 @@ samples=(src/sample_me/__init__.py tests/test_add.py
   site/src/pages/index.astro site/src/pages/about.md site/worker/index.mjs site/worker/index.test.mjs)
 owned=(docs/decisions/0001-start-from-project-templates.md docs/og-card.html docs/assets/docs-tokens.css)
 (cd "$sample_up" && rm "${samples[@]}" "${owned[@]}")
+sed -i.bak 's|^Sitemap: .*|Sitemap: https://example.org/docs/sitemap.xml|' "$sample_up/docs/robots.txt"
+rm "$sample_up/docs/robots.txt.bak"
 git -C "$sample_up" init -q
 git -C "$sample_up" add -A
 git -C "$sample_up" commit -q --no-verify -m "replace the samples"
 # The Starlight docs' owned files come back the same way.
 "${copier[@]}" --vcs-ref=HEAD --data project_name=sample-docs --data 'stacks=[rust]' --data 'extras=[docs_site]' \
-  "$sample_tpl" "$sample_up-docs" >/dev/null
+  --data robots_txt=true --data docs_deploy=false "$sample_tpl" "$sample_up-docs" >/dev/null
 owned_docs=(docs-site/astro.config.mjs docs-site/public/favicon.svg)
 (cd "$sample_up-docs" && rm "${owned_docs[@]}")
+sed -i.bak 's|^Sitemap: .*|Sitemap: https://example.org/docs/sitemap-index.xml|' "$sample_up-docs/docs-site/public/robots.txt"
+rm "$sample_up-docs/docs-site/public/robots.txt.bak"
 git -C "$sample_up-docs" init -q
 git -C "$sample_up-docs" add -A
 git -C "$sample_up-docs" commit -q --no-verify -m "delete the owned docs files"
@@ -523,6 +565,8 @@ for f in "${owned[@]}"; do test -f "$sample_up/$f"; done
 # shellcheck disable=SC2031 # COPIER_VERSION is set at file top
 uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --defaults --vcs-ref=HEAD "$sample_up-docs" >"$out/sample-up-docs.log" 2>&1
 for f in "${owned_docs[@]}"; do test -f "$sample_up-docs/$f"; done
+grep -qxF 'Sitemap: https://example.org/docs/sitemap.xml' "$sample_up/docs/robots.txt"
+grep -qxF 'Sitemap: https://example.org/docs/sitemap-index.xml' "$sample_up-docs/docs-site/public/robots.txt"
 # shellcheck disable=SC2031 # COPIER_VERSION is set at file top
 uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --defaults --vcs-ref=HEAD "$sample_up-bin" >"$out/sample-up-bin.log" 2>&1
 grep -qx 'fn main() {}' "$sample_up-bin/src/main.rs"
@@ -697,9 +741,9 @@ PYTEST
 )
 
 # Where rulesets fail for the plan, repo-settings also says the update App's key is readable
-# from any branch. Renovate projects have no App key.
+# from any branch, under either bot.
 grep -qF 'cannot limit branches either' "$out/a/justfile"
-(lacks -F 'cannot limit branches either' "$out/d/justfile")
+grep -qF 'cannot limit branches either' "$out/d/justfile"
 
 # A v0.17.1 extras list that names python_windows fails validation on update, so copier
 # falls back to the extras default, which keeps the rest and maps python_windows to platforms.
@@ -773,4 +817,61 @@ grep -qF 'cannot limit branches either' "$out/a/justfile"
     test -f "$p/docs-site/pyproject.toml"
     test ! -e "$p/docs-site/package.json"
   done
+)
+
+# The same, end to end: a project that deleted an unrelated rendered file keeps the compose
+# file and Python tests it owns across an update that changes them; ctl deleted nothing. A
+# TypeScript project that adds docs_site by update gets Starlight, as a copy would.
+# shellcheck disable=SC2030,SC2031 # each test subshell sets its own environment
+(
+  while IFS= read -r git_var; do unset "$git_var"; done < <(git rev-parse --local-env-vars)
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  skip_tpl=$out/skip-tpl
+  mkdir -p "$skip_tpl"
+  cp -R "$repo/copier.yml" "$repo/includes" "$repo/template" "$skip_tpl/"
+  git_skip=(git -C "$skip_tpl" -c core.hooksPath=/dev/null)
+  "${git_skip[@]}" init -q
+  "${git_skip[@]}" add -A
+  "${git_skip[@]}" commit -qm base
+  for p in compose-ctl compose-del py-del ts-docs; do
+    case $p in
+    compose-*) flags=(--data 'stacks=[docker]') ;;
+    py-*) flags=(--data 'stacks=[python]' --data python_kind=library --data 'extras=[codspeed]') ;;
+    ts-*) flags=(--data 'stacks=[ts]') ;;
+    esac
+    "${copier[@]}" --vcs-ref=HEAD --quiet --data "project_name=$p" "${flags[@]}" "$skip_tpl" "$out/$p"
+    case $p in
+    compose-*)
+      sed -i.bak -e 's/^  example:$/  mine:/' -e 's/nginx:[^ ]*/httpd:2.4/' "$out/$p/compose.yaml"
+      rm "$out/$p/compose.yaml.bak"
+      ;;
+    py-*) for f in test_add test_benchmarks; do echo '# Edited by the project.' >>"$out/$p/tests/$f.py"; done ;;
+    esac
+    case $p in *-del) rm "$out/$p/.editorconfig" ;; esac
+    git -C "$out/$p" -c core.hooksPath=/dev/null init -q
+    git -C "$out/$p" add -A
+    git -C "$out/$p" -c core.hooksPath=/dev/null commit -qm own
+  done
+  grep -qx '  mine:' "$out/compose-del/compose.yaml"
+  sed -i.bak 's/      interval: 30s/      interval: 20s/' "$skip_tpl/template/{% if 'docker' in stacks %}compose.yaml{% endif %}.jinja"
+  rm "$skip_tpl/template/{% if 'docker' in stacks %}compose.yaml{% endif %}.jinja.bak"
+  find "$skip_tpl/template" -type f \( -name '*test_add.py*' -o -name '*test_benchmarks.py*' \) -exec sh -c 'echo "# changed upstream" >>"$1"' _ {} \;
+  "${git_skip[@]}" commit -qam change
+  for p in compose-ctl compose-del py-del ts-docs; do
+    flags=(--conflict rej)
+    if [ "$p" = ts-docs ]; then flags+=(--data 'extras=[docs_site]'); fi
+    (cd "$out/$p" && uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --vcs-ref=HEAD --defaults --quiet "${flags[@]}")
+    (! git -C "$out/$p" diff --quiet -- .copier-answers.yml)
+    rej=$(find "$out/$p" -name '*.rej')
+    test -z "$rej" || {
+      echo "check-render: copier update patched files the project owns: $rej" >&2
+      exit 1
+    }
+  done
+  git -C "$out/compose-ctl" diff --quiet -- compose.yaml .env.example
+  git -C "$out/compose-del" diff --quiet -- compose.yaml .env.example
+  git -C "$out/py-del" diff --quiet -- tests/test_add.py tests/test_benchmarks.py
+  grep -qx 'docs_engine: starlight' "$out/ts-docs/.copier-answers.yml"
+  test -f "$out/ts-docs/docs-site/package.json"
+  test ! -e "$out/ts-docs/docs-site/pyproject.toml"
 )

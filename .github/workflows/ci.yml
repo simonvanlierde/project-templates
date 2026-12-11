@@ -65,11 +65,19 @@ jobs:
         with:
           persist-credentials: false
 
+      # Both hook steps share one cache. Pull requests can restore the copy saved on main.
+      - id: prek-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/prek
+          key: prek-hooks-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.pre-commit-config.yaml') }}
+
       # prek is the action author's own binary, so the digest pin is the trust anchor.
       # Hook revs are pinned in .pre-commit-config.yaml.
       - uses: j178/prek-action@44924fe9ef4a6f88253c4b6b1bf11c689d3ce53d # v3.1.0
         with:
           prek-version: ${{ env.PREK_VERSION }}
+          cache: false
         env:
           # betterleaks scans staged changes only and CI stages nothing. GitHub secret
           # scanning covers the server side.
@@ -82,8 +90,16 @@ jobs:
         with:
           prek-version: ${{ env.PREK_VERSION }}
           extra-args: zizmor --all-files
+          cache: false
         env:
           GH_TOKEN: ${{ github.token }}
+
+      - &save-prek-cache
+        if: github.event_name != 'pull_request' && steps.prek-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/prek
+          key: ${{ steps.prek-cache.outputs.cache-primary-key }}
 
   renovate:
     # The regex managers in renovate.json5 match nothing when a pattern drifts. Run the
@@ -320,7 +336,7 @@ jobs:
           uv run pytest tests/test_published.py
           ls data/raw/*.fetch.json
 
-      # The runner's default builder loads the image so the web-service row can run it.
+      # The runner's default builder loads the image so the pipeline and web-service rows can run it.
       - if: contains(matrix.answers.stacks, 'docker')
         name: docker build
         env:
@@ -342,6 +358,13 @@ jobs:
           done
           docker inspect -f '{{.State.Health.Status}}' svc | grep -qx healthy
           curl -fsS http://127.0.0.1:8000/health | grep -q '"status":"ok"'
+
+      # The image runs the whole pipeline against the live sources and exits 0.
+      - if: matrix.answers.python_kind == 'data-pipeline'
+        name: container pipeline
+        env:
+          IMAGE: ${{ matrix.answers.project_name }}:ci
+        run: docker run --rm "$IMAGE"
 
   render:
     # Renders the answer sets the jobs above skip, with the checks that must see a render
@@ -392,11 +415,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - if: github.event_name != 'pull_request' && steps.prek-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/prek
-          key: ${{ steps.prek-cache.outputs.cache-primary-key }}
+      - *save-prek-cache
 
   render-refusals:
     # Answers each validator must refuse. Needs no render, so it runs beside render.
@@ -597,11 +616,7 @@ jobs:
           uvx --from "check-jsonschema==$CHECK_JSONSCHEMA_VERSION" check-jsonschema \
             --builtin-schema vendor.github-issue-config "$RUNNER_TEMP"/renders/a/.github/ISSUE_TEMPLATE/config.yml
 
-      - if: github.event_name != 'pull_request' && steps.prek-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/prek
-          key: ${{ steps.prek-cache.outputs.cache-primary-key }}
+      - *save-prek-cache
 
   update:
     # Scaffolds from the last tag, then runs `copier update` to the pushed commit, as a
@@ -950,7 +965,7 @@ jobs:
         run: |
           uvx "copier@$COPIER_VERSION" copy --vcs-ref=HEAD --defaults --overwrite \
             --data project_name=ci-fullstack --data 'stacks=[python,ts,docker]' \
-            --data python_dir=api --data ts_dir=web \
+            --data python_kind=web-service --data python_dir=api --data ts_dir=web \
             --data app_port=9000 . "$RUNNER_TEMP/proj"
 
       - *ts-versions
@@ -1004,11 +1019,8 @@ jobs:
 
       - *scaffold
 
-      # The toolchain the generated rust.yml installs, at the same pins.
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
-        with:
-          toolchain: stable
-          components: clippy, rustfmt
+      # The toolchain the generated rust.yml installs, with the same command.
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update && rustup default stable
 
       - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
         with:
