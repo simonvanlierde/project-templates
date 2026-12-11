@@ -36,7 +36,7 @@ Upgrade steps:
 - Copier refuses answers that rendered broken files: `*_dir` paths with spaces or glob characters, project names with `..` or `-.`, a `go`-prefixed `go_version` and a non-numeric `node_version`. Fix a stored one before `copier update`.
 - A fresh project passes its `git hooks` check on the first push. The README wraps its site and docs URLs in `<...>` (rumdl MD034), and headings drop a project name's trailing punctuation (MD026).
 - The quick start, after-copy message and `DEVELOPMENT.md` give first commands that pass the hooks: `git init -b main`, `git commit -s -m "chore: add project scaffold"`, `gh repo create --source . --push`, and the update App link.
-- A Python image of a kind other than `web-service` no longer pretends to be a service: no `EXPOSE`, `HEALTHCHECK`, published port or restart loop. It runs once and exits.
+- A Python image of a kind other than `web-service` no longer pretends to be a service: no `EXPOSE`, `HEALTHCHECK`, published port or restart loop. It runs once and exits, and the `docker` workflow checks that instead of waiting for `/health`.
 - The `data-pipeline` image runs the pipeline: it copies `sources.toml` in and runs fetch, build and validate, with `data/` in a named volume.
 
 ## [0.19.0] - 2026-12-02

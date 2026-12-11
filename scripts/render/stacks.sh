@@ -146,8 +146,31 @@ for r in a c d; do grep -qx '    restart: "no"' "$r/compose.yaml"; done
 grep -qxF 'COPY pyproject.toml sources.toml ./' d/pipe/Dockerfile
 grep -qxF '      - data:/app/data' d/compose.yaml
 grep -qxF 'from pipe_me.pipeline import main' d/pipe/src/pipe_me/__main__.py
+# docker.yml's smoke test waits for /health only on the web service; the pipeline's
+# reads its manifest offline, since the image's own command fetches.
+grep -qF '/health' b/.github/workflows/docker.yml
+(lacks -qF '/health' a/.github/workflows/docker.yml c/.github/workflows/docker.yml d/.github/workflows/docker.yml)
+# Nothing in a non-service render names the port it no longer publishes.
+(lacks -rqw --exclude=uv.lock --exclude=pnpm-lock.yaml --exclude-dir=node_modules --exclude-dir=.venv 8000 a c d)
+# shellcheck disable=SC2016 # literal $TAG in the rendered workflow
+grep -qxF '        run: docker run --rm "$TAG"' c/.github/workflows/docker.yml
+# shellcheck disable=SC2016 # the same literal
+smoke_d=$(sed -n 's/^        run: docker run --rm "$TAG" //p' d/.github/workflows/docker.yml | sort -u)
+test "$smoke_d" = 'pipe-me status'
 if [ -n "${CI:-}" ] || docker compose version >/dev/null 2>&1; then
   for r in a b c d; do docker compose -f "$r/compose.yaml" config -q; done
+  # The pipeline image builds and passes docker.yml's smoke test.
+  img="$out/d-image"
+  rm -rf "$img"
+  cp -R d/pipe "$img"
+  uv lock --quiet --directory "$img"
+  tag="check-render-pipe-me:$$"
+  docker build -q -t "$tag" "$img" >/dev/null
+  rc=0
+  # shellcheck disable=SC2086 # the smoke test's words, as docker.yml passes them
+  docker run --rm "$tag" $smoke_d || rc=$?
+  docker rmi -f "$tag" >/dev/null
+  test "$rc" -eq 0
 fi
 # Every workflow that publishes from a tag checks it against .github/allowed_signers on the
 # default branch, and every render that has one gets that file. e renders the last commit,
