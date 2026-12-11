@@ -778,8 +778,43 @@ esac
 for path, attaches in (("t/.github/workflows/ts-release.yml", True), ("cn/.github/workflows/ts-release.yml", False)):
     text = (out / path).read_text()
     assert ("actions/attest@" in text) == attaches and ("pnpm sbom" in text) == attaches, path
-    steps = yaml.safe_load(text)["jobs"]["publish"]["steps"]
+    # publish refuses a tarball or SBOM changed after build, before it signs or uploads anything.
+    jobs = yaml.safe_load(text)["jobs"]
+    record = next(step for step in jobs["build"]["steps"] if step.get("id") == "digest")
+    assert jobs["build"]["outputs"]["digest"] == "${{ steps.digest.outputs.value }}", path
+    steps = jobs["publish"]["steps"]
     names = [step.get("name") for step in steps]
+    refuse = names.index("refuse a package that changed after the build")
+    assert steps[refuse]["env"]["EXPECTED"] == "${{ needs.build.outputs.digest }}", path
+    assert refuse < names.index("publish to npm"), path
+    assert all(refuse < i for i, step in enumerate(steps) if step.get("id") == "attest"), path
+    with tempfile.TemporaryDirectory() as tmp:
+        build, publish = pathlib.Path(tmp, "build"), pathlib.Path(tmp, "publish")
+        (build / "dist-pack").mkdir(parents=True)
+        (build / "dist-pack/lib-me-1.2.3.tgz").write_bytes(b"packed bytes")
+        if attaches:
+            (build / "sbom").mkdir()
+            (build / "sbom/lib-me-1.2.3.tgz.cdx.json").write_bytes(b"{}")
+        output = pathlib.Path(tmp, "output")
+        subprocess.run(["bash", "-c", record["run"]], cwd=build, check=True,
+                       env=dict(PATH="/usr/bin:/bin", GITHUB_OUTPUT=str(output)))
+        expected = output.read_text().removeprefix("value=").strip()
+        assert len(expected) == 64, (path, expected)
+        # download-artifact puts the tarball at the top and the SBOM under sbom/.
+        publish.mkdir()
+        shutil.copy(build / "dist-pack/lib-me-1.2.3.tgz", publish)
+        if attaches:
+            shutil.copytree(build / "sbom", publish / "sbom")
+        command = ["bash", "-c", steps[refuse]["run"]]
+        env = dict(PATH="/usr/bin:/bin", EXPECTED=expected)
+        subprocess.run(command, cwd=publish, env=env, check=True)
+        swapped = [publish / "lib-me-1.2.3.tgz"] + ([publish / "sbom/lib-me-1.2.3.tgz.cdx.json"] if attaches else [])
+        for changed in swapped:
+            original = changed.read_bytes()
+            changed.write_bytes(b"changed bytes")
+            result = subprocess.run(command, cwd=publish, env=env, capture_output=True, text=True)
+            assert result.returncode and "changed after the build" in result.stdout, (path, changed, result)
+            changed.write_bytes(original)
     verify = "verify the npm tarball before publishing"
     assert (verify in names) == attaches, path
     if not attaches:
