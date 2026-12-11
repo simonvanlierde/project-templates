@@ -157,10 +157,11 @@ jobs:
 {%- if docs_deploy %}
 
   # A failed push run means main did not deploy, and no one is watching main's runs. Opens
-  # an issue, or comments on the open one. The only job that may write issues.
+  # an issue, or comments on the open one. The only job that may write issues. A failed
+  # audit blocks no deploy and advisories.yml reports it weekly, so it is left out.
   notify:
     name: "docs: report failure"
-    needs: [build, deploy{% if not docs_zensical %}, audit{% endif %}]
+    needs: [build, deploy]
     # A job that runs past timeout-minutes ends cancelled, not failed. A push run on main
     # is never cancelled by a newer one.
     if: always() && github.event_name == 'push' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))

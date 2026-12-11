@@ -28,7 +28,12 @@ jobs:
           EVENT: {% raw %}${{ github.event_name }}{% endraw %}
           RUN_URL: {% raw %}${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}{% endraw %}
         run: |-
-          body="A $EVENT run failed: $RUN_URL"
+          case $EVENT in
+            schedule) what="The scheduled run" ;;
+            push) what="The push to main" ;;
+            *) what="The $EVENT run" ;;
+          esac
+          body="$what failed: $RUN_URL"
           issue=$(gh issue list --state open --author app/github-actions --search "in:title \"$TITLE\"" --json number -q '.[0].number')
           if [ -n "$issue" ]; then
             gh issue comment "$issue" --body "$body"
