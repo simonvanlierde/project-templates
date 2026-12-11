@@ -101,7 +101,7 @@ and verify each has a benchmark case.
 
 Each Monday, [`.github/workflows/copier-update.yml`]({{ blob }}.github/workflows/copier-update.yml) opens a pull request on `chore/copier-update` once a template release is a week old. Its body links the template's changelog: do its upgrade steps, refresh the lockfiles, then merge. A conflict keeps your file and puts the template's side in a `.rej` file next to it, and the pull request stays a draft until you resolve it ([how](https://simonvanlierde.com/project-templates/updates/#when-an-update-does-not-merge)).
 
-Without the [update App](https://simonvanlierde.com/project-templates/updates/#the-update-app), an update that changes a workflow arrives as an issue instead. Update locally with `copier update --conflict rej`, which matches the weekly pull request.
+Without the [update App](https://simonvanlierde.com/project-templates/updates/#the-update-app), an update that changes a workflow arrives as an issue instead. Update locally with `copier update --conflict rej`. Unlike the weekly pull request, it puts the template's version in the file and your lines in the `.rej` file, so copy yours back.
 {% if web_app %}{% set d = ts_prefix %}
 ### Deploy
 

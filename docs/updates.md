@@ -88,8 +88,9 @@ workflow.
 
 **Local update:** a plain `copier update` writes conflict markers into the project file and
 leaves it unmerged (`UU` in `git status`). Edit out the markers, `git add` the file, and run
-`just check`. Prefer `copier update --conflict rej`, as the weekly PR does: it keeps the
-template's version in the project file and puts your lines in a `.rej` file as a diff hunk.
+`just check`. With `copier update --conflict rej` there are no markers: the project file
+gets the template's version, and your lines go to a `.rej` file as a diff hunk. That is the
+reverse of the weekly PR, so copy your lines back from the `.rej` file.
 
 ### Hearing about new releases
 
