@@ -271,6 +271,8 @@ jobs:
         run: |
           set -euo pipefail
           log=$RUNNER_TEMP/mutation.log
+          # A failed check names its line and prints the last recipe's output.
+          trap 'echo "::error::mutation gate check failed at line $LINENO"; cat "$log" 2>/dev/null || true' ERR
           # The run above generated and killed mutants.
           uv run mutmut results --all true | grep -q ': killed$'
           # A baseline line for a mutant the tests kill.
@@ -292,6 +294,9 @@ jobs:
           git commit -qm scaffold --no-verify
           printf '\n\ndef sub(left: int, right: int) -> int:\n    """Untested."""\n    return left - right\n' >>src/ci_extras/__init__.py
           git commit -qam sub --no-verify
+          # mutmut keeps results between runs, so start from none: a mutant the diff run
+          # skips then stays "not checked".
+          rm -rf mutants
           (! just py-mutation-diff HEAD~1 >"$log" 2>&1) || { cat "$log"; exit 1; }
           grep -qx 'ci_extras.x_sub__mutmut_1' "$log"
           uv run mutmut results --all true | grep -qx ' *ci_extras.x_add__mutmut_1: not checked'
