@@ -80,6 +80,9 @@ If a hunk differs only in a pinned 40-character action SHA and its version comme
 weekly update keeps your pin and lets your dependency bot update it. Check the hunk only if
 CI fails after a major version or input change.
 
+If the update adds any other conflict marker, one with labels Copier does not normally write,
+the weekly run fails and opens no PR. Its log names the files. Run the update locally.
+
 Older `copier-update.yml` workflows commit conflict markers directly into project files. If
 that happens, close the PR, run `copier update --conflict rej` locally, resolve the rejects,
 and merge to pick up the new workflow. (A local update puts the template's version in the
@@ -101,7 +104,8 @@ project file and your lines in the `.rej` file as a diff hunk.)
 Without [the update App](#the-update-app), `copier-update.yml` uses `GITHUB_TOKEN`:
 
 - If an update changes `.github/workflows/`, it opens an issue asking you to update locally
-  (leaving any older update PR open).
+  and closes the issue it opened for an older tag. It leaves any older update PR open.
+- When it opens or updates the PR, it closes the open update issues it opened before.
 - For other updates, enable Settings > Actions > General > **Allow GitHub Actions to create
   and approve pull requests**, then select **Approve workflows to run** on the PR to start
   checks.

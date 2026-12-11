@@ -146,6 +146,15 @@ jobs:
             uvx --exclude-newer "1 week" "copier@$COPIER_VERSION" update --answers-file "$answers" --defaults --vcs-ref "$latest"
             python3 -I -c "$resolve" "$before" "$layer"
             git add -A
+            # Copier's own markers are in .rej files by now. A marker line the update still adds has a
+            # label the resolver does not know, from another Copier version say. Committed, it would
+            # break its file, so the update stops here.
+            marked=$(git -c core.quotePath=false diff --cached --no-renames -U0 "$before" -- . ':!*.rej' |
+              awk '/^\+\+\+ /{f=substr($0, 7)} /^\+(<<<<<<<|>>>>>>>)([ \r]|$)/{print f}' | sort -u)
+            if [ -n "$marked" ]; then
+              echo "::error::$answers: the update adds conflict markers to ${marked//$'\n'/, }"
+              exit 1
+            fi
             git -c core.hooksPath=/dev/null -c user.name=copier-update -c user.email=copier-update@localhost \
               commit -q --allow-empty -m "$answers $latest"
             titles+=("${layer:+$layer }$latest")
@@ -255,6 +264,7 @@ jobs:
       - name: Push the update and open the PR
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          ISSUES_TOKEN: ${{ github.token }} # closes replaced manual-update issues, which the App can't
           HAS_TOKEN: ${{ steps.app.outputs.token != '' }}
           REPO: ${{ github.repository }}
           BASE: ${{ github.event.repository.default_branch }}

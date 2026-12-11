@@ -67,8 +67,15 @@ done
 cat >"$cuh/gh" <<'FAKE'
 #!/usr/bin/env bash
 echo "$*" >>"$FAKE_LOG"
+# The token that closes older issues, and lists them: the update App's cannot write issues.
+case "$1 $2 $*" in "issue close "* | "issue list "*" --state open "*) echo "token $GH_TOKEN" >>"$FAKE_LOG" ;; esac
 case "$1 $2" in
-  "issue list") rows=${FAKE_ISSUES:-[]} ;;
+  "issue list")
+    case " $* " in
+      *" --state open "*) rows=${FAKE_OPEN_ISSUES:-[]} ;;
+      *) rows=${FAKE_ISSUES:-[]} ;;
+    esac
+    ;;
   "pr list")
     case " $* " in
       *" --state closed "*) rows=${FAKE_CLOSED_PRS:-[]} ;;
@@ -165,7 +172,7 @@ chmod +x "$cuh/gh" "$cuh/uvx"
       # shellcheck disable=SC2030,SC2031 # each fake run sets its own environment
       export PATH="$cuh:$PATH" FAKE_LOG="$p.log" \
         FAKE_FILE="${file:-.github/workflows/ci.yml}" \
-        GH_TOKEN=fake HAS_TOKEN="$token" REPO=example-org/render-me BASE=main COPIER_VERSION="$copier_pin" \
+        GH_TOKEN=fake ISSUES_TOKEN=fake-issues HAS_TOKEN="$token" REPO=example-org/render-me BASE=main COPIER_VERSION="$copier_pin" \
         RUNNER_TEMP="$p-runner" GITHUB_STEP_SUMMARY="$p.summary"
       if [ "$name" = issue-large ]; then export FAKE_LARGE_UPDATE=true; fi
       export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$p.git.insteadOf" \
@@ -191,13 +198,22 @@ chmod +x "$cuh/gh" "$cuh/uvx"
       frozen) FAKE_TEXT=$(conflict '    rev: 1111111111111111111111111111111111111111 # frozen: v1.1.0' '    rev: 2222222222222222222222222222222222222222 # frozen: v1.2.0') ;;
       repo-swap) FAKE_TEXT=$(conflict '      - uses: a/b@1111111111111111111111111111111111111111 # v1' '      - uses: evil/b@2222222222222222222222222222222222222222 # v2') ;;
       mixed-hunks) FAKE_TEXT="$(conflict "$pin_a" "$pin_b")"$'\nshared line\n'"$(conflict 'project edit' $'template edit\nsecond template line')" ;;
+      # Markers with labels the resolver does not know.
+      foreign-markers) FAKE_TEXT=$'<<<<<<< before\nproject edit\n=======\ntemplate edit\n>>>>>>> after' ;;
       esac
       # The branch's commits so far: the workflow's own, plus someone's in human.
       FAKE_AUTHORS='41898282+github-actions[bot]@users.noreply.github.com'
       if [ "$name" = human ]; then FAKE_AUTHORS+=$'\nada@example.org'; fi
       export FAKE_AUTHORS
       export FAKE_TEXT
-      FAKE_OPEN_PRS='[]' FAKE_ISSUES='[]' FAKE_CLOSED_PRS='[]'
+      FAKE_OPEN_PRS='[]' FAKE_ISSUES='[]' FAKE_CLOSED_PRS='[]' FAKE_OPEN_ISSUES='[]'
+      # Open issues: this workflow's for v0.9.0 and for this run's v0.10.0, and one that only looks like them.
+      # shellcheck disable=SC2089 # JSON data, never evaluated as shell code.
+      case $name in
+      issue-older | push-older)
+        FAKE_OPEN_ISSUES='[{"number":4,"title":"Update from template v0.9.0 by hand"},{"number":5,"title":"Update from template v0.10.0 by hand"},{"number":6,"title":"Update from template notes"}]'
+        ;;
+      esac
       if [ "$pr" != - ]; then FAKE_OPEN_PRS=$(printf '[{"number":%s,"isCrossRepository":false}]' "$pr"); fi
       if [ "$issue" != - ]; then FAKE_ISSUES=$(printf '[{"number":%s}]' "$issue"); fi
       # shellcheck disable=SC2089 # JSON data, never evaluated as shell code.
@@ -211,11 +227,13 @@ chmod +x "$cuh/gh" "$cuh/uvx"
       fork-open*) FAKE_OPEN_PRS='[{"number":9,"isCrossRepository":true}]' ;;
       esac
       # shellcheck disable=SC2090 # The fake gh prints this JSON verbatim.
-      export FAKE_OPEN_PRS FAKE_ISSUES FAKE_CLOSED_PRS
+      export FAKE_OPEN_PRS FAKE_ISSUES FAKE_CLOSED_PRS FAKE_OPEN_ISSUES
       : >"$p.gho"
       : >"$p.log"
       # The copier step gets neither token variable.
-      env -u GH_TOKEN -u HAS_TOKEN GITHUB_OUTPUT="$p.gho" bash --noprofile --norc -eo pipefail "$cuh/copier.sh" >"$p.out" 2>&1 || {
+      env -u GH_TOKEN -u ISSUES_TOKEN -u HAS_TOKEN GITHUB_OUTPUT="$p.gho" bash --noprofile --norc -eo pipefail "$cuh/copier.sh" >"$p.out" 2>&1 || {
+        # The checks below read why it stopped.
+        if [ "$name" = foreign-markers ]; then exit 0; fi
         cat "$p.out" >&2
         exit 1
       }
@@ -237,6 +255,9 @@ chmod +x "$cuh/gh" "$cuh/uvx"
     )
   done <<'CASES'
 issue false 7 -
+issue-older false - -
+push-older true - -
+foreign-markers true - - README.md
 issue-large false - -
 asked false - 3
 push true - -
@@ -346,6 +367,23 @@ CASES
   grep -qx 'workflows=true' issue-large.gho
   grep -q '^issue create ' issue-large.log
   (! git -C issue-large.git rev-parse --verify refs/heads/chore/copier-update 2>/dev/null)
+  # A new issue, or the update PR, closes the open issues this workflow opened for older tags, and
+  # only those, with GITHUB_TOKEN.
+  grep -c '^issue create' issue-older.log | has -qx 1
+  for r in issue-older push-older; do
+    grep -qxF 'issue list --state open --author app/github-actions --search "Update from template" in:title --json number,title --jq .[] | select(.title | startswith("Update from template ") and endswith(" by hand")) | select(.title != env.KEEP) | .number' "$r.log"
+    grep -qx 'issue close 4 --reason not planned --comment Replaced by the update to template v0.10.0.' "$r.log"
+    (lacks -q '^issue close 6 ' "$r.log")
+    grep -qx 'token fake-issues' "$r.log"
+    (lacks -qx 'token fake' "$r.log")
+  done
+  (lacks -q '^issue close 5 ' issue-older.log)
+  grep -qx 'issue close 5 --reason not planned --comment Replaced by the update to template v0.10.0.' push-older.log
+  grep -q '^pr create --head chore/copier-update --base main ' push-older.log
+  # A marker the resolver does not know stops the update before it is committed or pushed.
+  grep -qxF '::error::.copier-answers.yml: the update adds conflict markers to README.md' foreign-markers.out
+  (lacks -q '^pr \|^auth setup-git' foreign-markers.log)
+  (! git -C foreign-markers.git rev-parse --verify refs/heads/chore/copier-update 2>/dev/null)
   # An issue that exists, open or closed, is not asked again.
   (lacks -q '^issue create' asked.log)
   # A token pushes the branch with the workflow change, over the open PR's, then opens or
@@ -354,7 +392,7 @@ CASES
     git -C "${r%%:*}.git" show "chore/copier-update:${r#*:}" >"${r%%:*}.updated"
     grep -qx '# from the template' "${r%%:*}.updated"
     grep -qx 'project line' "${r%%:*}.updated"
-    (lacks -q '^issue ' "${r%%:*}.log")
+    (lacks -q '^issue create\|^issue close' "${r%%:*}.log")
   done
   grep -q '^pr create --head chore/copier-update --base main ' push.log
   # gh becomes git's credential helper before the push.
