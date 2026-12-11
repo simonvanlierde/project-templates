@@ -13,6 +13,8 @@ changes are marked **Breaking**.
 Upgrade steps:
 
 - **Breaking:** In a Renovate project, close the open Renovate template PR. Run `copier update --conflict rej` once locally, rerun `just repo-settings`, and set up the [update App](docs/updates.md#the-update-app).
+- New Python libraries support Python 3.13 and newer. An existing library keeps its stored `python_min`; to drop 3.12, run `copier update --data python_min=3.13`.
+- In a Go library, run `go mod edit -droptool=golang.org/x/vuln/cmd/govulncheck` and then `go mod tidy`. The checks now run govulncheck with `go run`.
 
 ### Added
 
@@ -24,10 +26,27 @@ Upgrade steps:
 
 - `pnpm audit` runs in a job of its own in `ts.yml`, `site.yml` and `docs.yml`. No ruleset requires it and no deploy waits on it, so an advisory published upstream no longer blocks a merge or a production deploy. It still runs on every pull request and push, and `advisories.yml` still repeats it weekly.
 - **Breaking:** Renovate projects get template updates from `copier-update.yml`, as Dependabot projects do, and Renovate's Copier manager is off: it committed conflict markers into project files. See [decision 0014](docs/decisions/0014-one-template-updater-for-both-bots.md).
+- The GitHub Pages deploy gate and the preview's "pull request still open" check moved from inline shell to `.github/scripts/pages-gate.sh` and `pr-still-open.sh`. The Pages deploy job now checks out `.github/scripts` to run it.
+- **Breaking:** A new library's default `python_min` is 3.13, because SPEC 0 dropped Python 3.12 in 2026-Q4. `requires-python`, the classifiers, `python.yml` and `just py-matrix` follow it.
+- `just py-mutation` keeps mutmut's results in `mutants/` between runs, since mutmut 3.9 re-tests a mutant when the tests change. The floor is `mutmut>=3.10.0`, which stops a `name__mutmut_*` pattern from running the whole suite.
+- New projects' `codemeta.json` uses the CodeMeta 4.0 context. An update moves the citesync hook to v0.10.0, which accepts 3.0 and 4.0, and leaves your `codemeta.json` alone. To switch, set `@context` to `https://w3id.org/codemeta/4.0`.
+- A Go library runs govulncheck with `go run`, so its `go.mod` no longer adds six `golang.org/x` modules to every consumer's module graph. A Go binary keeps it as a `go.mod` tool.
+- An npm library's `just ts-check` and `ts.yml` run `publint` on the packed package, so a packaging error shows on the pull request, not at release.
+- The Markdown hook uses the id `rumdl-check`. `rumdl` was a legacy alias.
+- The Rust release notes say that the SBOM covers every feature on every target.
 - The Rust workflows install the toolchain with `rustup` instead of `dtolnay/rust-toolchain`. That action's moving `v1` tag failed zizmor's `ref-version-mismatch` audit in the `git hooks` check each time the tag moved.
+- `DEVELOPMENT.md` "Set up" uses the same `just <stack>-sync` recipes as the after-copy message, and a public repo's "Maintainer tasks" says how an admin merges their own pull request.
+- A community-level `GOVERNANCE.md` names the author for repository admin and release rights. The bus factor and successor read "not stated yet", and the prompts are HTML comments, so readers see no `TODO`. Existing projects keep theirs.
+
+### Removed
+
+- An update deletes `tests/test_mutation_patterns.py`: the template tests the mutation helper itself now.
+- An update drops `also_copy = ["just"]` from `[tool.mutmut]` in a root package's `pyproject.toml`, and the empty table in a `src` layout.
 
 ### Fixed
 
+- On a phone, a Zensical docs site stacks two-column tables, so their text no longer wraps one word per line.
+- The generated `.github/CONTRIBUTING.md` says `just check` runs the local checks and CI runs more. It used to say they were the same.
 - A `web-service` project's tests no longer stop at collection: FastAPI imports `opentelemetry._logs`, which OpenTelemetry 1.46 deprecated, and pytest turns warnings into errors. That one warning is ignored by its text.
 - A project that deleted any rendered file no longer gets `.rej` conflicts on update in its own root-level `compose.yaml`, `.env.example`, Python samples, `tests/test_benchmarks.py` or TypeScript API report.
 - A TypeScript or Rust project that turns on `docs_site` with `copier update --data extras=...` gets Starlight, as a new project does, instead of Zensical.
@@ -39,6 +58,8 @@ Upgrade steps:
 - The quick start, after-copy message and `DEVELOPMENT.md` give first commands that pass the hooks: `git init -b main`, `git commit -s -m "chore: add project scaffold"`, `gh repo create --source . --push`, and the update App link.
 - A Python image of a kind other than `web-service` no longer pretends to be a service: no `EXPOSE`, `HEALTHCHECK`, published port or restart loop. It runs once and exits, and the `docker` workflow checks that instead of waiting for `/health`.
 - The `data-pipeline` image runs the pipeline: it copies `sources.toml` in and runs fetch, build and validate, with `data/` in a named volume.
+- `docker.yml` publishes only on a version tag (`v1.2.3`), as the release workflows do. A signed tag such as `v1-test` used to push an image too.
+- The Python image adds its user without `--system`, which warned that uid 1001 is above the system range.
 
 ## [0.19.0] - 2026-12-02
 

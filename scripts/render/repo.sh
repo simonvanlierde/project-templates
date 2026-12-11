@@ -292,7 +292,8 @@ jq -e '(.rules[] | select(.type == "pull_request").parameters
 # a quote in it survives the shell and braces survive just; topics only get added.
 for r in a b d cfp x m; do
   # shellcheck disable=SC2031 # $fake/gh from the repo-settings test, logging every call
-  (cd "$r" && FAKE_LOG="$fake/about-$r" PATH="$fake:$PATH" just repo-about >/dev/null)
+  # m reads its docs-site with uv, whose environment goes outside the render.
+  (cd "$r" && UV_PROJECT_ENVIRONMENT=$out/about-venv FAKE_LOG="$fake/about-$r" PATH="$fake:$PATH" just repo-about >/dev/null)
 done
 grep -qxF -- 'repo edit --add-topic python --add-topic typescript --add-topic rust --add-topic go --add-topic docker' "$fake/about-a"
 grep -qxF -- "repo edit --description A \"quoted\" {{ one }}, naïve \$USD --add-topic python --add-topic typescript --add-topic docker" "$fake/about-b"
@@ -399,10 +400,19 @@ done
 test "$(wc -l <h/docs/assurance-case.md)" -le 60
 grep -qF '| Maintainer |' h/GOVERNANCE.md
 grep -q "linked to \[the open issue\](https://github.com/example-org/example/issues)" h/docs/roadmap.md
-grep -qx 'Bus factor: TODO (the fewest people whose departure would leave the project unable to continue).' h/GOVERNANCE.md
+# A public reader sees no TODO: the render fills the rows it knows, the claims it cannot make
+# read "not stated yet", and the prompts are comments.
+grep -qxF '| GitHub repository admin | Settings, rulesets, secrets | Ada Lovelace |' h/GOVERNANCE.md
+grep -qx 'Bus factor: not stated yet.' h/GOVERNANCE.md
+(lacks -qE '\| TODO \||^(Bus factor|Who takes over).*TODO' h/GOVERNANCE.md)
+# CI runs more than `just check`, as DEVELOPMENT.md says.
+(lacks -q 'runs the checks CI runs' a/.github/CONTRIBUTING.md h/.github/CONTRIBUTING.md)
 # This repo runs the community render's DCO check, hook and commit rules: it checks its own
 # branches too. Below community a render checks only pull requests from forks.
 diff "$repo/.github/workflows/dco.yml" h/.github/workflows/dco.yml
+# The repo's own commit rules and tag ruleset are the template's files, copied.
+cmp "$repo/committed.toml" h/committed.toml
+cmp "$repo/.github/rulesets/tags.json" h/.github/rulesets/tags.json
 grep -qx '    if: github.event.pull_request.head.repo.full_name != github.repository' \
   a/.github/workflows/dco.yml
 (lacks -q '^    if: ' h/.github/workflows/dco.yml)
@@ -449,6 +459,8 @@ grep -qx "release = \"$newest\"" "$repo/zensical.toml" || {
 nav_test=$out/decision-nav
 mkdir -p "$nav_test"
 cp -R "$repo"/{docs,docs-overrides,zensical.toml,copier.yml,justfile} "$nav_test/"
+# The justfile reads its version pins through scripts/pin.sh.
+mkdir -p "$nav_test/scripts" && cp "$repo/scripts/pin.sh" "$nav_test/scripts/"
 printf '# Navigation test decision\n' >"$nav_test/docs/decisions/9999-nav-test.md"
 (cd "$nav_test" && just docs)
 grep -qF 'href="./decisions/9999-nav-test/"' "$nav_test/_docs/index.html" || {
@@ -506,3 +518,18 @@ test "$(jq -c '[.requirements[] | select(.status == "missing") | .id] | sort' lv
   jq -r '.requirements[] | select(.status == "missing") | "\(.id): \(.evidence)"' lvl.json >&2
   exit 1
 }
+# Each level the cases render meets its own requirements: minimal (c), standard (m, and the
+# web app d) and community (h, a Go binary). h's roadmap is the TODO a new project fills in.
+# Each is graded as a git repo, as a project is: outside one, check_level.py counts the
+# ignored files too, such as the .venv an earlier area made.
+for want in c:minimal:'[]' m:standard:'[]' d:standard:'[]' h:community:'["roadmap-issue-links"]'; do
+  r=${want%%:*} level=${want#*:}
+  missing=${level#*:} level=${level%%:*}
+  rm -rf "$r-level" && cp -R "$r" "$r-level" && git -C "$r-level" init -q
+  got=$(uv run -q "$repo/scripts/check_level.py" "$r-level" | jq -c '[.level, ([.requirements[] | select(.status == "missing") | .id] | sort)]')
+  rm -rf "$r-level"
+  test "$got" = "[\"$level\",$missing]" || {
+    echo "$r: check_level.py gives $got, not level $level missing $missing" >&2
+    exit 1
+  }
+done

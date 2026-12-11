@@ -1,4 +1,4 @@
-# CI baseline
+# CI checks
 
 What CI and the git hooks check in a generated project, why, and what the template leaves out. A condition in parentheses is the answer that turns the piece on; a value in `extras` is an [optional feature](usage.md#optional-features).
 
@@ -53,7 +53,7 @@ Each piece turns on with one value in `extras`.
 
 | Piece | Where | Why |
 | --- | --- | --- |
-| Code coverage reporting | `python.yml`, `ts.yml`, `codecov.yml` (`codecov` extra) | Uploads coverage to Codecov; flags PR regressions exceeding 2 percentage points |
+| Code coverage reporting | `python.yml`, `ts.yml`, `codecov.yml` (`codecov` extra) | Uploads coverage to Codecov; flags PR regressions exceeding 2 percentage points. Rust and Go have no coverage recipe or upload yet; they come when a Rust or Go project needs them |
 | Scheduled extended property tests | `property.yml` (`property` extra) | Runs 10,000 cases per property (or 10 minutes of Go fuzzing) weekly; excluded from PRs |
 | Mutation testing | `mutation.yml` (`mutation` extra) | Measures test resilience against injected bugs. The full run is weekly; for Python and Rust it fails on a new survivor, while Stryker (TypeScript) and gremlins (Go) exit 0 and only list survivors. A ready pull request that touches the stack's source also gets an advisory diff job that mutates only the code it changed; it is not a required check and never replaces the weekly run |
 | Pull request benchmarks | `benchmarks.yml` (`codspeed` extra) | Runs CodSpeed instruction-count benchmarks on PRs that touch benchmarked code and on every push to `main`, using OIDC authentication. A public project's `CONTRIBUTING.md` asks for a benchmark case at the documented input bound for parsers and importers, and a release check of the capped entry points |

@@ -2,7 +2,7 @@
 # shellcheck disable=SC2154,SC2164 # check-render.sh sets out, repo, copier and set -e
 # The renders, and the checks that must see a render before a later one changes it.
 # Runs from the repo root, first. Renders a later check depends on stay beside it:
-# n in stacks.sh, d again in web.sh, adr-check and sample-up in update.sh.
+# n in stacks.sh, adr-check and sample-up in update.sh.
 
 # a: every stack, other answers at their defaults, but for an author name with a
 # leading space. module_name is not set,
@@ -82,6 +82,7 @@ echo '<!-- project edit -->' >>"$out/d/web/index.html"
 echo '// project edit' >>"$out/d/web/vite.config.ts"
 echo '<!-- project edit -->' >>"$out/d/web/docs/privacy.md"
 echo '<!-- project edit -->' >>"$out/d/web/docs/accessibility-assessment.md"
+echo '<!-- project edit -->' >>"$out/d/web/PRODUCT.md"
 bg "${copier[@]}" --vcs-ref=HEAD \
   "${d_args[@]}" . "$out/d" >/dev/null
 # The author's own cooldown exemptions render only for a project of his, under each bot. Every other render (github_user=example-org) has none.
@@ -95,6 +96,7 @@ grep -q 'project edit' "$out/d/web/src/App.tsx"
 grep -q 'project edit' "$out/d/web/index.html"
 grep -q 'project edit' "$out/d/web/docs/privacy.md"
 grep -q 'project edit' "$out/d/web/docs/accessibility-assessment.md"
+grep -q 'project edit' "$out/d/web/PRODUCT.md"
 (lacks -q 'project edit' "$out/d/web/vite.config.ts")
 
 # h: a go library named like the Example file. The unit test must not share its path

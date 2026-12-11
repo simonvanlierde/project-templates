@@ -186,29 +186,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      contents: read
       pages: write # to deploy to GitHub Pages
       id-token: write # to prove the deployment comes from this workflow
     environment:
       name: github-pages
       url: {% raw %}${{ steps.deploy.outputs.page_url }}{% endraw %}
     steps:
-      # The first push to main can come before `just repo-settings` turns Pages on.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
       - id: gate
         env:
           GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
           REPO: {% raw %}${{ github.repository }}{% endraw %}
-        run: |
-          if build=$(gh api "repos/$REPO/pages" --jq .build_type 2>gh.err); then
-            if [ "$build" = workflow ]; then
-              echo "run=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          elif ! grep -q 'HTTP 404' gh.err; then
-            cat gh.err >&2
-            exit 1
-          fi
-          echo "::notice::GitHub Pages is off or does not deploy from Actions: run just repo-settings."
-          echo "run=false" >> "$GITHUB_OUTPUT"
+        run: '"$GITHUB_WORKSPACE/.github/scripts/pages-gate.sh"'
 
       - if: steps.gate.outputs.run == 'true'
         id: deploy
@@ -299,14 +293,7 @@ jobs:
           GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
           REPO: {% raw %}${{ github.repository }}{% endraw %}
           PR: {% raw %}${{ github.event.pull_request.number }}{% endraw %}
-        run: |-
-          state=$(gh api "repos/$REPO/pulls/$PR" --jq '.state + " " + (.draft|tostring)')
-          if [ "$state" != "open false" ]; then
-            echo "::notice::Preview skipped: pull request $PR is no longer open and ready ($state)."
-            echo "open=false" >>"$GITHUB_OUTPUT"
-          else
-            echo "open=true" >>"$GITHUB_OUTPUT"
-          fi
+        run: '"$GITHUB_WORKSPACE/.github/scripts/pr-still-open.sh"'
 
       - if: steps.gate.outputs.run == 'true' && steps.pr.outputs.open == 'true'
         id: upload

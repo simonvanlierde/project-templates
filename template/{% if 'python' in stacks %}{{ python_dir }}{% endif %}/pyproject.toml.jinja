@@ -25,7 +25,7 @@ dependencies = [
   "starlette>=1.10.0",
   "uvicorn>=0.54.0",
 ]
-{%- elif python_kind == 'data-pipeline' %}
+{%- elif pipeline %}
 # Parquet outputs. Add the `xlsx` extra to read Excel sources.
 dependencies = [
   "sourceledger[parquet]>=0.7.0",
@@ -52,7 +52,7 @@ classifiers = [
 # Delete it (and set publish_to_pypi) to publish.
 classifiers = ["Private :: Do Not Upload"]
 {%- endif %}
-{% if python_kind == 'data-pipeline' %}
+{% if pipeline %}
 # `{{ slug }} fetch|build|validate`, what the `just` recipes of the same names run.
 [project.scripts]
 {{ slug | to_json }} = "{{ module_name }}.pipeline:entry"
@@ -87,11 +87,11 @@ dev = [
   "hypothesis>=6.170.13",
 {%- endif %}
 {%- if python_kind == 'library' and 'mutation' in test_extras %}
-  "mutmut>=3.8.1",
+  "mutmut>=3.10.0",
 {%- endif %}
 ]
 
-{% if python_kind == 'data-pipeline' -%}
+{% if pipeline -%}
 # Packaged, so the `{{ slug }}` script and the tests import `{{ module_name }}`
 # without sys.path edits.
 {% elif python_kind == 'research' -%}
@@ -109,7 +109,7 @@ build-backend = "uv_build"
 [tool.uv]
 required-version = ">={{ uv_version }}"
 exclude-newer = "1 week"
-{%- if python_kind == 'data-pipeline' and github_user | lower == 'simonvanlierde' %}
+{%- if pipeline and github_user | lower == 'simonvanlierde' %}
 # The author's own sourceledger skips the wait here, as it does in the dependency bot:
 # whoever can publish it can push to this repo directly.
 exclude-newer-package = { sourceledger = false }
@@ -123,18 +123,11 @@ module-name = "{{ module_name }}"
 # The package sits at the root, not under src/.
 module-root = ""
 {%- endif %}
-{%- if python_kind == 'library' and 'mutation' in test_extras and (python_layout == 'flat' or python_dir == '.') %}
+{%- if python_kind == 'library' and 'mutation' in test_extras and python_layout == 'flat' %}
 
 # mutmut otherwise guesses lib/, src/ or the directory name, and fails on a flat package.
-# also_copy puts just/ in mutmut's copy, so tests/test_mutation_patterns.py runs the script there.
-# A package below the repository root cannot reach it, and that test skips.
 [tool.mutmut]
-{%- if python_layout == 'flat' %}
 source_paths = ["{{ module_name }}"]
-{%- endif %}
-{%- if python_dir == '.' %}
-also_copy = ["just"]
-{%- endif %}
 {%- endif %}
 
 # NOTE: self-contained ruff config, deliberately not extended from any shared base.

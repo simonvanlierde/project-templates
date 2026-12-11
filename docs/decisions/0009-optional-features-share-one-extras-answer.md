@@ -25,6 +25,9 @@ Chosen: one `extras` answer in v0.15.0, marked **Breaking**. It holds `codecov`,
 and `mutation`. Publishing and hosting keep their own questions because they
 configure external services and deployment contracts.
 
+Amended in 0.18.0: `python_windows` became `platforms`, which runs the tests on macOS and
+Windows for any stack that has them. An update maps a stored `python_windows` to `platforms`.
+
 Updates seed `extras` from the old booleans and `test_extras` before computed
 questions discard them. The next answers file stores only `extras`. An explicit
 list replaces the selection; scripts must list every feature they want to keep.

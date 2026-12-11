@@ -89,8 +89,10 @@ grep -qx '  schedule:' c/.github/workflows/cold-install.yml
 grep -qxF '    paths: [README.md, .github/workflows/cold-install.yml, "**/.python-version"]' c/.github/workflows/cold-install.yml
 # py-matrix is a library recipe over the versions python.yml tests.
 # shellcheck disable=SC2016 # the recipe's literal "$v"
-grep -qF 'for v in 3.12 3.13 3.14; do uv --directory api run --isolated --locked --python "$v" pytest' c/just/python.just
-grep -qF 'python: ["3.12", "3.13", "3.14"]' c/.github/workflows/python.yml
+grep -qF 'for v in 3.13 3.14; do uv --directory api run --isolated --locked --python "$v" pytest' c/just/python.just
+grep -qF 'python: ["3.13", "3.14"]' c/.github/workflows/python.yml
+# The default floor follows SPEC 0, which dropped 3.12 in 2026-Q4.
+grep -qx 'requires-python = ">=3.13"' x/pyproject.toml
 grep -qF 'just py-matrix ' c/DEVELOPMENT.md
 (lacks -q 'py-matrix' a/just/python.just d/just/python.just)
 (lacks -q 'py-matrix' c/.github/workflows/python.yml)
@@ -212,7 +214,12 @@ for r in a b c d; do grep -q 'cron: "23 5 \* \* 1"' "$r/.github/workflows/adviso
 for j in actions python ts rust go; do grep -q "^  $j:" a/.github/workflows/advisories.yml; done
 grep -q 'extra-args: zizmor --all-files' a/.github/workflows/advisories.yml
 grep -q 'cargo deny check advisories' a/.github/workflows/advisories.yml
-grep -q 'go tool govulncheck' a/.github/workflows/advisories.yml
+grep -q 'go run golang.org/x/vuln/cmd/govulncheck@' a/.github/workflows/advisories.yml
+grep -q 'go tool govulncheck' c/.github/workflows/advisories.yml
+# A library's Go caches change with the govulncheck version it runs, which go.mod does not name.
+grep -qF "key: go-\${{ runner.os }}-govulncheck-$(pin govulncheck_version)-\${{ hashFiles('go.mod') }}" a/.github/workflows/go.yml
+grep -qx '            .github/workflows/advisories.yml' a/.github/workflows/advisories.yml
+grep -qF "key: go-\${{ runner.os }}-\${{ hashFiles('services/tool/go.sum') }}" c/.github/workflows/go.yml
 grep -q 'uv audit --locked' a/.github/workflows/advisories.yml
 grep -q 'pnpm audit --prod' a/.github/workflows/advisories.yml
 # The Starlight docs' lockfile is audited weekly too, as docs.yml says.
@@ -419,10 +426,11 @@ for job in ("rust", "rust-diff"):
     # Each shard uploads its own artifact; two with one name would clash.
     assert any(s.get("with", {}).get("name") == ("mutants.out-${{ strategy.job-index }}" if job == "rust" else "mutants.out") for s in steps), steps
 PY
-# The python gate: a baseline file, a clean start, byte-order sorting, a failure both ways.
+# The python gate: a baseline file, mutmut's cached results kept (3.9 re-tests a mutant when
+# the tests change), byte-order sorting, a failure both ways.
 test -f m/py/tests/mutation-baseline.txt
 test ! -e a/tests/mutation-baseline.txt
-grep -qxF '    rm -rf mutants' m/just/python.just
+(lacks -q 'rm -rf mutants' m/just/python.just)
 grep -qxF '    export LC_ALL=C' m/just/python.just
 # shellcheck disable=SC2016 # a literal recipe line
 grep -qxF '    [ -z "$new$gone" ]' m/just/python.just
@@ -459,10 +467,15 @@ grep -q '^just ts-mutation-diff ' m/DEVELOPMENT.md
 # mutation_patterns.py names only the changed methods, matches only_mutate and do_not_mutate as
 # globs the way mutmut does, and skips a function mutmut makes no mutant for (a decorator).
 mutdiff="$out/mutdiff"
-# Use the nested render's locked environment for both its generated tests and the probe.
-uv --directory "$out/m/py" lock
-uv --directory "$out/m/py" run --locked pytest tests/test_mutation_patterns.py
-mutpy=$(uv --directory "$out/m/py" run --locked --no-sync python -c 'import sys; print(sys.executable)')
+# The helper's tests live in this repo, not in projects: they run against x's copy from x's
+# environment, which has mutmut. Every test runs: none skips. Copies under ci-work keep the
+# renders free of a lockfile or environment. m's locked environment runs the probe below.
+test ! -e m/py/tests/test_mutation_patterns.py
+test ! -e x/tests/test_mutation_patterns.py
+mkdir "$out/ci-work" && cp -R m x "$out/ci-work/"
+uv --directory "$out/ci-work/m/py" lock
+MUTATION_PATTERNS="$out/ci-work/x/just/mutation_patterns.py" uv --directory "$out/ci-work/x" run pytest -p no:cacheprovider "$repo/scripts/test_mutation_patterns.py" | has -qE '^=+ [0-9]+ passed(, [0-9]+ warnings?)? in '
+mutpy=$(uv --directory "$out/ci-work/m/py" run --locked python -c 'import sys; print(sys.executable)')
 mkdir -p "$mutdiff/src/pkg" && cp m/just/mutation_patterns.py "$mutdiff/"
 (
   cd "$mutdiff"
@@ -474,11 +487,6 @@ mkdir -p "$mutdiff/src/pkg" && cp m/just/mutation_patterns.py "$mutdiff/"
   sed -i -e '7s/1/2/' -e '14s/1/2/' -e '19s/1/2/' src/pkg/a.py
   test "$("$mutpy" -I mutation_patterns.py --since HEAD 2>stderr.txt)" = "$(printf 'pkg.a.xǁCǁm__mutmut_*\npkg.a.xǁCǁs__mutmut_*')"
   test "$(cat stderr.txt)" = 'no mutants: pkg.a.x_g'
-  # A new file git does not track yet counts whole. mutmut strips only a leading src from
-  # module names, so lib/pkg/d.py is module lib.pkg.d.
-  printf '[tool.mutmut]\nsource_paths = ["lib"]\n' >pyproject.toml
-  mkdir -p lib/pkg && printf 'def h():\n    return 1\n' >lib/pkg/d.py
-  test "$("$mutpy" -I mutation_patterns.py --since HEAD)" = 'lib.pkg.d.x_h__mutmut_*'
 )
 # just --list shows only the comment line directly above a recipe: a block of two or more
 # lines there would show its last line alone, so the detail sits behind a blank line.

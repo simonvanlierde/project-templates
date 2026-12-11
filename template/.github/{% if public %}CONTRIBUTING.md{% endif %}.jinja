@@ -23,8 +23,8 @@ request outside what the project sets out to do is closed with a link to this se
 ## Set up and check
 
 [DEVELOPMENT.md](../DEVELOPMENT.md) says how to install the tools{% if stacks | reject('equalto', 'docker') | list %}, the dependencies{% endif %}
-and the git hooks. `just check` runs the checks CI runs, and `just fmt` fixes and
-formats.
+and the git hooks. `just check` runs the local checks, and CI runs more. `just fmt` fixes
+and formats.
 {% set hatches = [
   ('`exclude-newer-package` under `[tool.uv]` in `' ~ python_prefix ~ 'pyproject.toml`', 'python' in stacks),
   ('`minimumReleaseAgeExclude` in `' ~ ts_prefix ~ 'pnpm-workspace.yaml`', 'ts' in stacks),

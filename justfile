@@ -4,8 +4,9 @@
 default:
     @just --list
 
-# CI is the source of truth and also runs zizmor and jactionlint over every render (here
-# over four), and the generated projects' own checks, which are too slow for here.
+# CI is the source of truth. It also runs the generated projects' own checks, which are too
+# slow for here, and scripts/check-browser.sh. The render's audit area skips jactionlint and
+# the Renovate validator when they are not installed.
 
 # Run the git hooks, strict docs build, page weights, chooser and render checks before you push.
 check: hooks docs docs-page-weight chooser render
@@ -49,7 +50,7 @@ check-level *args:
     uv run scripts/check_level.py {{ args }}
 
 # Keep the docs builder on the version that new projects receive.
-zensical_version := `sed -n '/^zensical_version:/,/^$/s/^  default: //p' copier.yml`
+zensical_version := `scripts/pin.sh zensical_version`
 
 # Build docs/ into _docs/; warnings fail the build.
 docs:
@@ -60,7 +61,7 @@ docs:
 docs-page-weight:
     node --input-type=module - _docs /project-templates < includes/page-weight.mjs.jinja
 
-playwright_version := `sed -n '/^playwright_version:/,/^$/s/^  default: //p' copier.yml`
+playwright_version := `scripts/pin.sh playwright_version`
 
 # Render scripts/og-card.html to docs/assets/og.png and put its hash in the og:image URL,
 # since link previews cache by URL. Needs Chromium: `pnpm dlx playwright@<version> install chromium`.

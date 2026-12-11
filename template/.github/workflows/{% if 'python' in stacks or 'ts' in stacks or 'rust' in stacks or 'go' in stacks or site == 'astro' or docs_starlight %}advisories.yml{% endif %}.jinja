@@ -117,8 +117,15 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: {{ go_prefix }}go.mod
+{%- if go_kind == 'binary' %}
           cache-dependency-path: {{ go_prefix }}go.sum
-      - run: go tool govulncheck ./...
+{%- else %}
+          # A library has no go.sum, and this file names the govulncheck version it runs.
+          cache-dependency-path: |
+            {{ go_prefix }}go.mod
+            .github/workflows/advisories.yml
+{%- endif %}
+      - run: {{ 'go run golang.org/x/vuln/cmd/govulncheck@' ~ govulncheck_version if go_kind == 'library' else 'go tool govulncheck' }} ./...
 {%- endif %}
 {%- for job, dir in [('site', 'site'), ('docs', 'docs-site')] if (job == 'site' and site == 'astro') or (job == 'docs' and docs_starlight) %}
   {{ job }}:

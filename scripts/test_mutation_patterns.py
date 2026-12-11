@@ -1,16 +1,18 @@
-"""just/mutation_patterns.py: which mutmut patterns a diff or a shard selects."""
+"""just/mutation_patterns.py: which mutmut patterns a diff or a shard selects.
+
+The helper ships in Python library renders with the mutation extra. The python render area
+runs these tests against a render's copy, from that render's environment (it imports mutmut):
+MUTATION_PATTERNS=<render>/just/mutation_patterns.py uv --directory <render> run pytest <this file>
+"""
 
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-# just/ sits at the repository root, which is above a nested package; mutmut's copy has it only
-# for a package at the root, and the test then skips.
-SCRIPT = Path(__file__).resolve().parents[{{ 1 if python_dir == '.' else 2 + python_dir.strip('/').count('/') }}] / "just" / "mutation_patterns.py"
+SCRIPT = Path(os.environ["MUTATION_PATTERNS"]).resolve()
 
 MODULE = """\
 # File comment
@@ -35,8 +37,6 @@ class Duck:
     def quack(self):
         return "quack" * 2
 """
-
-pytestmark = pytest.mark.skipif(shutil.which("git") is None or not SCRIPT.exists(), reason="needs git and the script")
 
 
 def _git(repo: Path, *args: str) -> None:
@@ -93,6 +93,39 @@ def test_a_function_without_mutants_selects_nothing(repo: Path) -> None:
     # Given only such a pattern, mutmut run stops with "nothing matches".
     assert _patterns(repo, "    pass\n", "    ...\n") == []
     assert _patterns(repo, "return 2", "return 4") == []
+
+
+def test_a_changed_async_function_selects_its_mutants(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, module="aio.py")
+    (repo / "src" / "pkg" / "aio.py").write_text("async def fetch(a):\n    return a + 1\n", encoding="utf-8")
+    _git(repo, "commit", "-qam", "async", "--no-verify")
+    assert _patterns(repo, "a + 1", "a + 2", "aio.py") == ["pkg.aio.x_fetch__mutmut_*"]
+
+
+def test_an_untracked_module_selects_every_function(repo: Path) -> None:
+    (repo / "src" / "pkg" / "new.py").write_text(MODULE, encoding="utf-8")
+    assert sorted(_run(repo, "--since", "HEAD")) == [
+        "pkg.new.x_below__mutmut_*",
+        "pkg.new.x_plain__mutmut_*",
+        "pkg.new.xǁDuckǁquack__mutmut_*",
+    ]
+
+
+def test_an_untracked_module_outside_src_is_named_from_its_path(repo: Path) -> None:
+    # mutmut strips only a leading src/ from a module name.
+    (repo / "pyproject.toml").write_text('[tool.mutmut]\nsource_paths = ["lib"]\n', encoding="utf-8")
+    (repo / "lib" / "pkg").mkdir(parents=True)
+    (repo / "lib" / "pkg" / "d.py").write_text("def h():\n    return 1\n", encoding="utf-8")
+    assert _run(repo, "--since", "HEAD") == ["lib.pkg.d.x_h__mutmut_*"]
+
+
+def test_a_changed_module_outside_the_source_paths_selects_nothing(repo: Path) -> None:
+    (repo / "lib").mkdir()
+    (repo / "lib" / "mod.py").write_text(MODULE, encoding="utf-8")
+    _git(repo, "add", "lib")
+    _git(repo, "commit", "-qm", "lib", "--no-verify")
+    (repo / "lib" / "mod.py").write_text(MODULE.replace("a + 1", "a + 2"), encoding="utf-8")
+    assert _run(repo, "--since", "HEAD") == []
 
 
 def test_deleting_a_decorator_selects_the_function_below(repo: Path) -> None:

@@ -1,4 +1,4 @@
-# Tooling
+# Tools
 
 The tools each stack uses, their default settings, and how releases are built.
 [usage.md](usage.md#choosing-your-stacks) lists the files each stack creates, and

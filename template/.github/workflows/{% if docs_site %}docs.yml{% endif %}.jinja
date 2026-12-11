@@ -101,29 +101,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      contents: read
       pages: write # to deploy to GitHub Pages
       id-token: write # to prove the deployment comes from this workflow
     environment:
       name: github-pages
       url: {% raw %}${{ steps.deploy.outputs.page_url }}{% endraw %}
     steps:
-      # The first push to main can come before `just repo-settings` turns Pages on.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
       - id: gate
         env:
           GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
           REPO: {% raw %}${{ github.repository }}{% endraw %}
-        run: |
-          if build=$(gh api "repos/$REPO/pages" --jq .build_type 2>gh.err); then
-            if [ "$build" = workflow ]; then
-              echo "run=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          elif ! grep -q 'HTTP 404' gh.err; then
-            cat gh.err >&2
-            exit 1
-          fi
-          echo "::notice::GitHub Pages is off or does not deploy from Actions: run just repo-settings."
-          echo "run=false" >> "$GITHUB_OUTPUT"
+        run: '"$GITHUB_WORKSPACE/.github/scripts/pages-gate.sh"'
 
       - if: steps.gate.outputs.run == 'true'
         id: deploy
