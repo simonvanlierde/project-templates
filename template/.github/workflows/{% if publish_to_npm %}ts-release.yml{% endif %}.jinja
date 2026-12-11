@@ -109,8 +109,8 @@ jobs:
 
       - run: pnpm pack --pack-destination dist-pack
 
-      # Lints the tarball rather than the source: exports map, types resolution,
-      # and what `files` actually included. ts.yml cannot see any of that.
+      # Lints the tarball that is uploaded: exports map, types resolution, and what
+      # `files` actually included. ts.yml runs the same check on each pull request.
       - run: pnpm exec publint dist-pack/*.tgz
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

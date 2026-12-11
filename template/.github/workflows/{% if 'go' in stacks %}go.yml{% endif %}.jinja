@@ -51,7 +51,12 @@ jobs:
           path: |
             {% raw %}${{ steps.go-env.outputs.modcache }}{% endraw %}
             {% raw %}${{ steps.go-env.outputs.buildcache }}{% endraw %}
+{%- if go_kind == 'binary' %}
           key: go-{% raw %}${{ runner.os }}-${{ hashFiles('{% endraw %}{{ d }}go.sum{% raw %}') }}{% endraw %}
+{%- else %}
+          # A library has no go.sum, and its go.mod does not name the govulncheck it runs.
+          key: go-{% raw %}${{ runner.os }}{% endraw %}-govulncheck-{{ govulncheck_version }}-{% raw %}${{ hashFiles('{% endraw %}{{ d }}go.mod{% raw %}') }}{% endraw %}
+{%- endif %}
           restore-keys: go-{% raw %}${{ runner.os }}-{% endraw %}
 
       # `run` also reports files the formatters in .golangci.yml would change,
@@ -66,7 +71,7 @@ jobs:
 
       # go test also runs every Example and checks its Output comment.
       - run: go test -race ./...
-      - run: go tool govulncheck ./...
+      - run: {{ 'go run golang.org/x/vuln/cmd/govulncheck@' ~ govulncheck_version if go_kind == 'library' else 'go tool govulncheck' }} ./...
 {%- if license != 'none' %}
       # Fails on a go.mod dependency whose license {{ license }} cannot take, and prints the
       # license of each. The scanner looks the licenses up on deps.dev.

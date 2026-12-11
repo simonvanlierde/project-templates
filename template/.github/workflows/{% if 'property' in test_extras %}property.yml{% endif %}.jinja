@@ -135,7 +135,8 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: {{ go_prefix }}go.mod
-          cache-dependency-path: {{ go_prefix }}go.sum
+          # A library has no go.sum until it takes a dependency.
+          cache-dependency-path: {{ go_prefix }}go.mod
 
       - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
         with:

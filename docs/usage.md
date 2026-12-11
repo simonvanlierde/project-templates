@@ -1,4 +1,4 @@
-# Using the template
+# Use the template
 
 The [README](https://github.com/simonvanlierde/project-templates/blob/main/README.md#quick-start)
 shows how to start a project. This page is the reference for template questions, stacks,
@@ -56,8 +56,9 @@ copier copy --data-file answers.yml gh:simonvanlierde/project-templates "$PWD"
 | `level` | `standard` for public licensed repos ([Levels](levels.md)) |
 | `decision_records` | On for `web-service`, `data-pipeline`, `web-app`, Compose-only, and `community` ([Decision records](#decision-records)) |
 | `module_name`, `go_module` | Derived from `project_name` and `github_user` |
-| `python_version`, `python_min`, `node_version`, `go_version` | Current stable releases (`python_min` is two minor versions below) |
+| `python_version`, `python_min`, `node_version`, `go_version` | Current stable releases (`python_min` is two minor versions below, and at least 3.13 as SPEC 0 asks) |
 | `rust_version` | Crate MSRV (`rust-version` in `Cargo.toml`), current stable minor by default |
+| `docs_deploy` | On with `docs_site`; `false` when another workflow publishes the docs ([Documentation site](#documentation-site)) |
 | `python_api` | On with a Zensical docs site; asked when publishing to PyPI ([API-break check](#api-break-check)) |
 | `publish_to_pypi`, `publish_to_npm`, `publish_to_crates`, `publish_to_ghcr` | Off ([Publishing](setup.md#publishing)) |
 | `python_release_asset_dirs` | Empty; extra GitHub release asset folders for PyPI releases ([Publishing](setup.md#publishing)) |
@@ -77,7 +78,14 @@ command with the stack and kind filled in. Copier still prompts for identity fie
 
 You can layer an organisation template (telemetry, contacts, org defaults) on top of this one
 by giving it its own answers file (`_answers_file: .copier-answers.<name>.yml` in its
-`copier.yml`). Update each layer separately with
+`copier.yml`). Commit this template's render first, then copy the layer into the same repo:
+
+```sh
+copier copy gh:<org>/<overlay> .
+```
+
+Copier takes the overlay's newest tag and writes its answers to `.copier-answers.<name>.yml`.
+Commit that too. Update each layer separately with
 `copier update --answers-file .copier-answers.<name>.yml`.
 
 ## Choosing your stacks

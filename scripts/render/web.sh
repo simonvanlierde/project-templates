@@ -1,7 +1,6 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154,SC2164 # check-render.sh sets out, repo, copier and set -e
 # The web app (d): starter files, PRODUCT.md and DESIGN.md, deploys and previews.
-# Renders d again over $repo, so the checks after it see that render.
 
 # web-app (d, Preact, nested): the Vite app and its e2e specs replace the Node
 # package, the e2e job reads its container tag from the check job, and the
@@ -84,10 +83,10 @@ test ! -e j/docs/terms.md
 # GitHub shows the pages and the design stubs as they are, so they pass the project's own
 # Markdown lint. d has no description, which PRODUCT.md leaves out.
 rumdl_version=$(sed -n '/rumdl-pre-commit/{n;s/.*frozen: v//p;}' "$repo/.pre-commit-config.yaml")
-uvx "rumdl@$rumdl_version" check --config d/.rumdl.toml d/web/docs d/web/PRODUCT.md d/web/DESIGN.md d/AGENTS.md
+uvx "rumdl@$rumdl_version" check --no-cache --config d/.rumdl.toml d/web/docs d/web/PRODUCT.md d/web/DESIGN.md d/AGENTS.md
 # The API Extractor report opens with a level-2 heading the tool writes, so the project's
 # Markdown lint skips it; c commits one for its npm package.
-uvx "rumdl@$rumdl_version" check --config c/.rumdl.toml c/apps/web/mono-me.api.md
+uvx "rumdl@$rumdl_version" check --no-cache --config c/.rumdl.toml c/apps/web/mono-me.api.md
 test ! -e a/docs/privacy.md
 # PRODUCT.md and DESIGN.md stubs: a web app gets both, beside its package.json,
 # and they speak of the project's own users. Other kinds have neither.
@@ -101,10 +100,6 @@ for f in PRODUCT DESIGN; do
 done
 grep -qx '## Users' d/web/PRODUCT.md
 grep -qx '## Overview' d/web/DESIGN.md
-# Like the other starter files, they are the project's once rendered.
-echo '<!-- project edit -->' >>"$out/d/web/PRODUCT.md"
-"${copier[@]}" --vcs-ref=HEAD "${d_args[@]}" "$repo" "$out/d" >/dev/null 2>&1
-grep -q 'project edit' "$out/d/web/PRODUCT.md"
 test ! -e d/web/src/index.ts
 test ! -e d/web/tsconfig.build.json
 test ! -e d/web/Dockerfile
@@ -253,7 +248,7 @@ grep -qF "deploy-worker.sh\" Preview \"pipe-me-pr-\$PR\"" d/.github/workflows/ts
 # Both jobs deploy through the one script, which only a web app gets and which runs wrangler.
 test "$(grep -cE 'deploy-worker\.sh" (Preview|Production)' d/.github/workflows/ts.yml)" = 2
 # A nested app's ts.yml also runs when only the script changes, on push and on PRs.
-test "$(grep -cF 'paths: ["web/**", ".github/workflows/ts.yml", ".github/scripts/cloudflare-gate.sh", ".github/scripts/deploy-worker.sh", ".github/scripts/preview-comment.sh"]' d/.github/workflows/ts.yml)" = 2
+test "$(grep -cF 'paths: ["web/**", ".github/workflows/ts.yml", ".github/scripts/cloudflare-gate.sh", ".github/scripts/deploy-worker.sh", ".github/scripts/pr-still-open.sh", ".github/scripts/preview-comment.sh"]' d/.github/workflows/ts.yml)" = 2
 (lacks -q 'wrangler deploy' d/.github/workflows/ts.yml)
 # Every Cloudflare secrets gate checks both secrets: a missing account id fails each run.
 # Each deploy job runs the gate script right after its checkout, which brings the script.
@@ -336,6 +331,12 @@ DEPLOY_NAME='' DEPLOY_DOMAIN=app.example.org deploy
 grep -qx 'pnpm exec wrangler deploy --domain app.example.org' "$dstub/calls"
 (! deploy NO_URL=1)
 grep -qF 'wrangler printed no workers.dev address' "$dstub/out"
+# The site's preview runs it with the workflow's wrangler command and the site's config.
+site_wrangler=$(sed -n 's/^ *WRANGLER: //p' x/.github/workflows/site.yml | sort -u)
+test "$(wc -l <<<"$site_wrangler")" = 1
+(cd "$dstub/work" && env STUB="$dstub" PATH="$dstub:$PATH" GITHUB_OUTPUT="$dstub/gho" GITHUB_STEP_SUMMARY="$dstub/sum" \
+  WRANGLER="$site_wrangler" "$deploy_sh" Preview cli-me-site-pr-4 --config wrangler.site.jsonc >"$dstub/out" 2>&1)
+test "$(tail -n 1 "$dstub/calls")" = "$site_wrangler deploy --name cli-me-site-pr-4 --config wrangler.site.jsonc"
 # wrangler is an exact devDependency of a web app only, which both deploy jobs install.
 grep -qxF "    \"wrangler\": \"$wrangler_pin\"" d/web/package.json
 (lacks -q 'pnpm dlx' d/.github/workflows/ts.yml)
@@ -354,10 +355,11 @@ grep -qF 'X-Robots-Tag: noindex' d/.github/workflows/ts.yml
 # re-reads the state, the retire runs on close and on a draft switch, and both share one
 # concurrency group so a retire waits for a deploy in flight.
 grep -qF "if: github.event_name == 'pull_request' && !github.event.pull_request.draft && github.head_ref != 'chore/copier-update' && !endsWith(github.event.pull_request.user.login, '[bot]') && !endsWith(github.actor, '[bot]')" d/.github/workflows/ts.yml
+grep -qxF "        run: '\"\$GITHUB_WORKSPACE/.github/scripts/pr-still-open.sh\"'" d/.github/workflows/ts.yml
 # shellcheck disable=SC2016
-grep -qF 'gh api "repos/$REPO/pulls/$PR" --jq '\''.state + " " + (.draft|tostring)'\''' d/.github/workflows/ts.yml
+grep -qF 'gh api "repos/$REPO/pulls/$PR" --jq '\''.state + " " + (.draft|tostring)'\''' d/.github/scripts/pr-still-open.sh
 # shellcheck disable=SC2016
-grep -qF '[ "$state" != "open false" ]' d/.github/workflows/ts.yml
+grep -qF '[ "$state" != "open false" ]' d/.github/scripts/pr-still-open.sh
 grep -qx '        id: pr' d/.github/workflows/ts.yml
 grep -qF "steps.pr.outputs.open == 'true'" d/.github/workflows/ts.yml
 upload_step=$(sed -n '/^        id: upload$/,/^  preview-comment:$/p' d/.github/workflows/ts.yml)

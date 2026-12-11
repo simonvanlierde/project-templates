@@ -57,7 +57,7 @@ services:
       OTEL_RESOURCE_ATTRIBUTES: ${OTEL_RESOURCE_ATTRIBUTES:-project={{ slug }},env=dev}
     restart: unless-stopped
 {%- else %}
-{%- if python_kind == 'data-pipeline' %}
+{%- if pipeline %}
     # Fetched and built data outlive the container. `docker compose cp app:/app/data .` copies it out.
     volumes:
       - data:/app/data
@@ -77,7 +77,7 @@ services:
           path: {{ python_dir }}/src
         - action: rebuild
           path: {{ python_dir }}/uv.lock
-{%- elif python_kind == 'data-pipeline' %}
+{%- elif pipeline %}
 
 volumes:
   data:

@@ -7,6 +7,7 @@ on:
       - ".github/ci-copier-settings.yml"
       - "copier.yml"
       - "includes/**"
+      - "scripts/pin.sh"
       - "template/**"
   schedule:
     - cron: "31 6 * * 1"
@@ -35,7 +36,8 @@ jobs:
       - name: read the scaffold's uv version
         id: uv-version
         run: |
-          sed -n '/^uv_version:/,/^$/s/^  default: /version=/p' copier.yml >>"$GITHUB_OUTPUT"
+          version=$(scripts/pin.sh uv_version)
+          echo "version=$version" >>"$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: false
@@ -44,7 +46,7 @@ jobs:
         shell: bash
         run: |-
           set -euo pipefail
-          copier_version=$(sed -n '/^copier_version:/,/^$/s/^  default: //p' copier.yml)
+          copier_version=$(scripts/pin.sh copier_version)
           uvx --exclude-newer "1 week" "copier@$copier_version" copy --defaults --vcs-ref=HEAD \
             --data project_name=cold-smoke --data 'stacks=[python]' --data python_kind=library \
             . "$RUNNER_TEMP/cold-smoke"

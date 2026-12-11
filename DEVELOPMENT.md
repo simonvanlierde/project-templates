@@ -33,7 +33,7 @@ To test an update against a local checkout, point `_src_path` at it for that run
 
 ## Check
 
-`just check` runs the git hooks, strict docs build, docs page weights, chooser checks, and render checks that CI runs. The render includes uncommitted edits. The render checks run zizmor and jactionlint over four renders; CI runs them over every render along with the `CITATION.cff` schema check, because `.jinja` files are not YAML.
+`just check` runs the git hooks, strict docs build, docs page weights, chooser checks, and render checks that CI runs. The render includes uncommitted edits. No linter reads `.jinja` files, so the render's `audit` area runs zizmor, jactionlint, the `CITATION.cff` and issue-form schemas and the Renovate validator over every cases render. A render another area adds gets zizmor and jactionlint after that area. Locally, jactionlint and the Renovate validator are skipped when they are not installed; CI fails instead. CI also runs `scripts/check-browser.sh`, the browser checks over the built sites and docs.
 
 ```sh
 just check       # all local checks
@@ -44,7 +44,7 @@ just docs-serve  # preview the documentation at http://localhost:8000
 just chooser     # verify every chooser recommendation against the template
 ```
 
-A failed `just render` keeps its renders and prints the command to rerun one area against them (`scripts/check-render.sh <out> <area>`). It refuses once you edit `template/`, `includes/`, `copier.yml`, `scripts/render/cases.sh`, or the CI Copier settings: render the cases into a new directory then.
+A failed `just render` keeps its renders and prints the command to rerun one area against them (`scripts/check-render.sh <out> <area>`). Every area after `cases` runs alone, and again, on the same renders. When prek waits on a lock that another repo's hooks hold on its shared cache, give the run its own cache with `PREK_HOME="$(mktemp -d)" just render`: about a minute slower, and 1.1 GB of disk. It refuses once you edit `template/`, `includes/`, `copier.yml`, `scripts/render/cases.sh`, or the CI Copier settings: render the cases into a new directory then.
 
 A change that must not alter output: `just render-diff main`. It renders every case's answers at `main` and at your working tree, and prints any difference.
 

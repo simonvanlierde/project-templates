@@ -57,6 +57,37 @@
   white-space: nowrap;
 }
 
+/* On a phone, a two-column table stacks each row's cells, so the second column gets the full
+   width instead of a word per line. Wider tables keep their columns at a readable width and scroll. */
+@media screen and (max-width: 30em) {
+  .md-typeset table:not([class]):not(:has(th:nth-child(3))) tr {
+    display: grid;
+    gap: 0.25em;
+    padding: 0.6em 0.75em;
+  }
+
+  .md-typeset table:not([class]):not(:has(th:nth-child(3))) :is(td, th) {
+    border-top: 0;
+    padding: 0;
+  }
+
+  .md-typeset table:not([class]):not(:has(th:nth-child(3))) tbody tr {
+    border-top: 0.05rem solid var(--md-typeset-table-color);
+  }
+
+  .md-typeset table:not([class]):not(:has(th:nth-child(3))) td:first-child code {
+    white-space: normal;
+  }
+
+  .md-typeset table:not([class]):has(th:nth-child(3)) td {
+    min-width: 10em;
+  }
+
+  .md-typeset table:not([class]):has(th:nth-child(3)) td:last-child {
+    min-width: 15em;
+  }
+}
+
 /* Edge shadows show that a table scrolls sideways. The `local` layers cover them at the ends. */
 .md-typeset__scrollwrap {
   background:

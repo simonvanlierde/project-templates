@@ -441,7 +441,11 @@ jobs:
       matrix:
         include:
           - group: sites
-            areas: web site hooks
+            areas: web site
+          # Its own row, off the sites critical path, with the audit step below. Not plain
+          # "hooks": its prek cache key would then share a prefix with the git hooks job's.
+          - group: hooks-audit
+            areas: hooks
           - group: checks
             areas: parse release ci stacks recipes repo
           # coverage reads only the cases renders, so it runs before update adds its own.
@@ -468,9 +472,11 @@ jobs:
         id: site-v
         run: |
           set -euo pipefail
-          pnpm=$(sed -n '/^pnpm_version:/,/^$/s/^  default: //p' copier.yml)
-          node=$(sed -n '/^node_version:/,/^$/s/^  default: //p' copier.yml | tr -d "\"'")
-          test -n "$pnpm" && test -n "$node"
+          pnpm=$(scripts/pin.sh pnpm_version)
+          node=$(scripts/pin.sh node_version)
+          # Two lines: set -e ignores a failure before the last && of a list.
+          test -n "$pnpm"
+          test -n "$node"
           { echo "pnpm=$pnpm"; echo "node=$node"; } >> "$GITHUB_OUTPUT"
 
       - uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
@@ -488,104 +494,10 @@ jobs:
       - name: unpack the renders
         run: tar -C "$RUNNER_TEMP" -xf "$RUNNER_TEMP/renders.tar"
 
-      - name: check
-        env:
-          AREAS: ${{ matrix.areas }}
-        run: |
-          read -ra areas <<<"$AREAS"
-          scripts/check-render.sh "$RUNNER_TEMP/renders" "${areas[@]}"
-
-      # check-render built the plain (x) and Astro (y) site starters. axe checks them with
-      # the tags the web app's own a11y spec uses, in light and dark.
-      - name: browser checks over sites and docs
-        if: matrix.group == 'sites'
-        working-directory: ${{ runner.temp }}/renders
-        run: |
-          set -euo pipefail
-          # Astro builds for the Pages base, /site-me/, so its site is served from under it.
-          mkdir -p axe/srv
-          cp -R y/site/dist axe/srv/site-me
-          python3 -m http.server 8101 -b 127.0.0.1 -d x/_site >/dev/null 2>&1 &
-          python3 -m http.server 8102 -b 127.0.0.1 -d axe/srv >/dev/null 2>&1 &
-          cd axe
-          printf '{"private": true, "devDependencies": {"@playwright/test": "%s", "@axe-core/playwright": "%s"}}\n' \
-            "$PLAYWRIGHT_VERSION" "$AXE_PLAYWRIGHT_VERSION" >package.json
-          # Like a scaffold's dlx, the install waits a week for every package it resolves.
-          pnpm install -s --config.minimum-release-age=10080 >/dev/null
-          # The browser checks' own dependencies must be ones this MIT project can take.
-          pnpm licenses list --json | node "$GITHUB_WORKSPACE/scripts/check-licenses.mjs"
-          pnpm exec playwright install chromium >/dev/null
-          cp "$GITHUB_WORKSPACE/scripts/check-sites-axe.mjs" .
-          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null http://127.0.0.1:8101/
-          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null http://127.0.0.1:8102/site-me/
-          node check-sites-axe.mjs http://127.0.0.1:8101/ http://127.0.0.1:8102/site-me/ http://127.0.0.1:8102/site-me/about/
-
-          # Check the template's docs and one generated docs site with the same browser dependencies.
-          just --working-directory "$GITHUB_WORKSPACE" docs
-          cp -R "$GITHUB_WORKSPACE/_docs" srv/project-templates
-          cp -R "$RUNNER_TEMP/renders/m/_docs" srv/mutate-me
-          cp "$GITHUB_WORKSPACE/scripts/check-docs.mjs" .
-          # A decision page opens a nested section in the drawer, which the theme makes visible.
-          # The tooling page has code blocks and a table wider than a phone.
-          node check-docs.mjs --require-csp http://127.0.0.1:8102/project-templates/ \
-            http://127.0.0.1:8102/project-templates/decisions/0006-zensical-builds-the-docs-site/ \
-            http://127.0.0.1:8102/project-templates/tooling/
-          node check-docs.mjs http://127.0.0.1:8102/mutate-me/
-          cp "$GITHUB_WORKSPACE/scripts/check-chooser-browser.mjs" .
-          node check-chooser-browser.mjs http://127.0.0.1:8102/project-templates/
-
-      # No linter can parse the .jinja workflows, so audit the rendered output. The update
-      # group audits every cases render, and each group the renders its own areas add or
-      # rewrite, found by an answers file newer than the cases run. Scaffolds get the same
-      # audit as a git hook.
-      - name: renders to audit
-        id: audit
-        working-directory: ${{ runner.temp }}/renders
-        env:
-          GROUP: ${{ matrix.group }}
-        run: |
-          set -euo pipefail
-          if [ "$GROUP" = update ]; then
-            find . -mindepth 2 -maxdepth 2 -name .copier-answers.yml
-          else
-            find . -mindepth 2 -maxdepth 2 -name .copier-answers.yml -newer .cases-vars
-          fi | sed 's|^\./||; s|/\.copier-answers\.yml$||' | sort >"$RUNNER_TEMP/audit.txt"
-          echo "count=$(wc -l <"$RUNNER_TEMP/audit.txt")" >>"$GITHUB_OUTPUT"
-          cat "$RUNNER_TEMP/audit.txt"
-
-      - name: zizmor
-        if: steps.audit.outputs.count != '0'
-        working-directory: ${{ runner.temp }}/renders
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mapfile -t renders <"$RUNNER_TEMP/audit.txt"
-          uvx "zizmor@$ZIZMOR_VERSION" "${renders[@]}"
-
-      # Render d answers dependency_bot=renovate. The renovate job above checks only this
-      # repo's own config.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: matrix.group == 'checks'
-        with:
-          node-version: 24
-
-      - name: validate the rendered Renovate config
-        if: matrix.group == 'checks'
-        working-directory: ${{ runner.temp }}/renders/d
-        run: npm_config_ignore_scripts=true npx -y --package "renovate@$RENOVATEBOT_VERSION" -- renovate-config-validator --strict
-
-      # compose2 is the Compose-only render with Renovate: its docker-compose manager on.
-      - name: validate the Compose-only Renovate config
-        if: matrix.group == 'checks'
-        working-directory: ${{ runner.temp }}/renders/compose2
-        run: npm_config_ignore_scripts=true npx -y --package "renovate@$RENOVATEBOT_VERSION" -- renovate-config-validator --strict
-
-      # Checks what zizmor doesn't: unknown keys, bad `needs`, expression types, and
-      # shellcheck over every `run:` (shellcheck ships on the runner).
-      # Upstream's prebuilt binary. Its releases are mutable, so the checksums file only
-      # guards the download.
-      - name: jactionlint
-        if: steps.audit.outputs.count != '0'
+      # Every row: check-render audits the workflows of the renders an area adds, and the
+      # audit area those of the cases renders. Upstream's prebuilt binary; its releases are
+      # mutable, so the checksums file only guards the download.
+      - name: install jactionlint
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -594,27 +506,49 @@ jobs:
             -p "$asset" -p "jactionlint_${JACTIONLINT_VERSION}_checksums.txt"
           (cd "$bin" && sha256sum --check --ignore-missing "jactionlint_${JACTIONLINT_VERSION}_checksums.txt")
           tar -xzf "$bin/$asset" -C "$bin" jactionlint
-          workflows=()
-          while read -r render; do
-            workflows+=("$RUNNER_TEMP/renders/$render"/.github/workflows/*.yml)
-          done <"$RUNNER_TEMP/audit.txt"
-          "$bin/jactionlint" "${workflows[@]}"
+          echo "$bin" >>"$GITHUB_PATH"
 
-      # The same schema the rendered hook validates against.
-      - name: CITATION.cff schema
-        if: matrix.group == 'checks'
+      - name: check
+        env:
+          AREAS: ${{ matrix.areas }}
         run: |
-          uvx --from "check-jsonschema==$CHECK_JSONSCHEMA_VERSION" check-jsonschema \
-            --builtin-schema vendor.citation-file-format "$RUNNER_TEMP"/renders/[acd]/CITATION.cff
+          read -ra areas <<<"$AREAS"
+          scripts/check-render.sh "$RUNNER_TEMP/renders" "${areas[@]}"
 
-      # GitHub ignores an issue form that breaks its schema and shows a blank issue instead.
-      - name: issue forms schema
-        if: matrix.group == 'checks'
-        run: |
-          uvx --from "check-jsonschema==$CHECK_JSONSCHEMA_VERSION" check-jsonschema \
-            --builtin-schema vendor.github-issue-forms "$RUNNER_TEMP"/renders/a/.github/ISSUE_TEMPLATE/{bug,feature}.yml
-          uvx --from "check-jsonschema==$CHECK_JSONSCHEMA_VERSION" check-jsonschema \
-            --builtin-schema vendor.github-issue-config "$RUNNER_TEMP"/renders/a/.github/ISSUE_TEMPLATE/config.yml
+      # Playwright's Chromium and the checks' packages, keyed on their versions. Saved only
+      # outside pull requests, like the other caches.
+      - id: browser-cache
+        if: matrix.group == 'sites'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/browser-cache
+          key: browser-${{ env.PLAYWRIGHT_VERSION }}-${{ env.AXE_PLAYWRIGHT_VERSION }}
+
+      - name: browser checks over sites and docs
+        if: matrix.group == 'sites'
+        env:
+          BROWSER_CACHE: ${{ runner.temp }}/browser-cache
+        run: scripts/check-browser.sh "$RUNNER_TEMP/renders"
+
+      - if: matrix.group == 'sites' && github.event_name != 'pull_request' && steps.browser-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/browser-cache
+          key: ${{ steps.browser-cache.outputs.cache-primary-key }}
+
+      # Node for renovate-config-validator in the audit area.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: matrix.group == 'hooks-audit'
+        with:
+          node-version: 24
+
+      # Its own step, so the token for zizmor's online audits (impostor commits, known-vulnerable
+      # actions) reaches no hook the areas above run. audit.sh drops it after zizmor.
+      - name: audit
+        if: matrix.group == 'hooks-audit'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check-render.sh "$RUNNER_TEMP/renders" audit
 
       - *save-prek-cache
 
@@ -645,7 +579,9 @@ jobs:
       # The chooser runs on the Node major copier.yml pins, as it did in render.
       - id: chooser-node
         run: |
-          echo "node=$(sed -n '/^node_version:/,/^$/s/^  default: //p' copier.yml | tr -d "\"'")" >> "$GITHUB_OUTPUT"
+          node=$(scripts/pin.sh node_version)
+          test -n "$node"
+          echo "node=$node" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ steps.chooser-node.outputs.node }}
@@ -826,7 +762,9 @@ jobs:
           set -euo pipefail
           pnpm=$(jq -er '.packageManager | ltrimstr("pnpm@")' "$RUNNER_TEMP/proj/$TS_DIR/package.json")
           node=$(sed -n 's/^node_version: *//p' "$RUNNER_TEMP/proj/.copier-answers.yml" | tr -d "\"'")
-          test -n "$pnpm" && test -n "$node"
+          # Two lines: set -e ignores a failure before the last && of a list.
+          test -n "$pnpm"
+          test -n "$node"
           { echo "pnpm=$pnpm"; echo "node=$node"; } >> "$GITHUB_OUTPUT"
 
       - &pnpm-setup
@@ -1117,10 +1055,10 @@ jobs:
         id: v
         run: |
           set -euo pipefail
-          lint=$(sed -n '/^golangci_lint_version:/,/^$/s/^  default: //p' copier.yml)
+          lint=$(scripts/pin.sh golangci_lint_version)
           test -n "$lint"
           echo "golangci-lint=$lint" >> "$GITHUB_OUTPUT"
-          osv=$(sed -n '/^osv_scanner_version:/,/^$/s/^  default: //p' copier.yml)
+          osv=$(scripts/pin.sh osv_scanner_version)
           test -n "$osv"
           echo "osv-scanner=$osv" >> "$GITHUB_OUTPUT"
 

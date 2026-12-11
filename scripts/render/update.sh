@@ -756,7 +756,7 @@ grep -qF 'cannot limit branches either' "$out/d/justfile"
   p=$out/windows-update
   mkdir -p "$win_tpl"
   git -C "$repo" archive v0.17.1 copier.yml includes template | tar -x -C "$win_tpl"
-  git_win=(git -C "$win_tpl" -c core.hooksPath=/dev/null -c user.name=t -c user.email=t@example.org)
+  git_win=(git -C "$win_tpl" -c core.hooksPath=/dev/null)
   "${git_win[@]}" init -q
   "${git_win[@]}" add copier.yml includes template
   "${git_win[@]}" commit -qm old
@@ -765,7 +765,7 @@ grep -qF 'cannot limit branches either' "$out/d/justfile"
   grep -q 'python: tests (windows)' "$p/.github/rulesets/main-checks.json"
   git -C "$p" -c core.hooksPath=/dev/null init -q
   git -C "$p" add .
-  git -C "$p" -c core.hooksPath=/dev/null -c user.name=t -c user.email=t@example.org commit -qm old
+  git -C "$p" -c core.hooksPath=/dev/null commit -qm old
   rm -rf "$win_tpl/includes" "$win_tpl/template"
   cp "$repo/copier.yml" "$win_tpl/copier.yml"
   cp -R "$repo/includes" "$repo/template" "$win_tpl/"

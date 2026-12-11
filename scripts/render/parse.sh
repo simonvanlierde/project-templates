@@ -31,7 +31,7 @@ title = next(k for k in ast.walk(ast.parse(app.read_text())) if isinstance(k, as
 assert ast.literal_eval(title.value) == 'Odd "Name" & Co!', ast.unparse(title.value)
 # No schema covers codemeta.json, so check the CodeMeta context.
 codemeta = json.loads((out / "a/codemeta.json").read_text())
-assert codemeta["@context"] == "https://w3id.org/codemeta/3.0", codemeta
+assert codemeta["@context"] == "https://w3id.org/codemeta/4.0", codemeta
 # A leading space in the author name must not leave the given name empty.
 assert codemeta["author"][0]["givenName"] == "Ada", codemeta
 assert "given-names: \"Ada\"" in (out / "a/CITATION.cff").read_text()
@@ -331,8 +331,9 @@ for code, remote_sha, sums, expected_calls, ok in [
                           {"curl": curl, "cargo": 'echo "$1" >>"$(dirname "$0")/../calls"\n'})
         calls = (work / "calls").read_text().splitlines() if (work / "calls").exists() else []
         assert (result.returncode == 0) == ok and calls == expected_calls, (code, remote_sha, sums, calls, result)
-# Nothing is published before the tag is verified: the gate runs right after checkout in
-# the first job, and the job that publishes is that job or waits for it.
+# Nothing is published before the tag is verified: in every workflow that runs the gate, it
+# runs right after checkout in one job, and every job that publishes or holds a write scope
+# for a release is that job or waits for it.
 def waits_for(jobs, job, gate):
     todo, seen = [job], set()
     while todo:
@@ -342,25 +343,85 @@ def waits_for(jobs, job, gate):
             need = jobs[name].get("needs", [])
             todo += [need] if isinstance(need, str) else need
     return gate in seen
-for path, publisher in [("c/.github/workflows/python-release.yml", "publish"),
-                        ("c/.github/workflows/ts-release.yml", "publish"),
-                        ("c/.github/workflows/docker.yml", "push"), ("a/.github/workflows/release.yml", "release")]:
-    jobs = yaml.safe_load((out / path).read_text())["jobs"]
-    gates = [(job, i) for job, body in jobs.items() for i, step in enumerate(body["steps"])
+def publishes(doc, job):
+    perms = job.get("permissions", doc.get("permissions", {}))
+    if perms == "write-all" or (isinstance(perms, dict) and "write" in (perms.get("id-token"), perms.get("contents"))):
+        return True
+    return any(any(cmd in step.get("run", "") for cmd in ("uv publish", "cargo publish", "npm publish", "gh release"))
+               or (step.get("uses", "").startswith("docker/build-push-action") and step.get("with", {}).get("push") is True)
+               for step in job.get("steps", []))
+# Every render's workflows, parsed once for the checks below.
+workflows = {wf: yaml.safe_load(wf.read_text()) for r in renders for wf in sorted((r / ".github/workflows").glob("*.yml"))}
+gated = 0
+for wf, doc in workflows.items():
+    jobs = doc["jobs"]
+    gates = [(job, i) for job, body in jobs.items() for i, step in enumerate(body.get("steps", []))
              if "verify-tag.sh" in step.get("run", "")]
-    assert len(gates) == 1, (path, gates)
+    # Every release workflow and every workflow a tag push starts (docker.yml when it publishes).
+    on = doc[True]
+    tagged = isinstance(on, dict) and "tags" in (on.get("push") or {})
+    assert gates or not (tagged or wf.name.endswith("release.yml")), f"{wf}: no verify-tag.sh gate"
+    if not gates:
+        continue
+    gated += 1
+    assert len(gates) == 1, (wf, gates)
     (gate_job, at), = gates
-    assert "continue-on-error" not in jobs[gate_job], (path, gate_job)
-    assert "continue-on-error" not in jobs[gate_job]["steps"][at], (path, gate_job)
+    assert "continue-on-error" not in jobs[gate_job], (wf, gate_job)
+    assert "continue-on-error" not in jobs[gate_job]["steps"][at], (wf, gate_job)
     before = [step.get("uses", "").split("@")[0] for step in jobs[gate_job]["steps"][:at]]
-    assert before == ["actions/checkout"], (path, before)
-    assert waits_for(jobs, publisher, gate_job), (path, publisher, gate_job)
+    assert before == ["actions/checkout"], (wf, before)
+    for job_id, job in jobs.items():
+        assert not publishes(doc, job) or waits_for(jobs, job_id, gate_job), (wf, job_id, gate_job)
+assert gated >= 58, gated  # every gated workflow the cases render today
+# The four release workflow kinds open alike: their steps from checkout to the notes upload
+# match, step for step, apart from the version checks and the setup-uv the Python one needs.
+# A release.yml without SBOMs uploads no notes, so its steps end at the tag check.
+def opening(steps):
+    upload = [i for i, s in enumerate(steps) if (s.get("with") or {}).get("name") == "release-notes"]
+    tag = next(i for i, s in enumerate(steps) if "verify-tag.sh" in s.get("run", ""))
+    return [s for s in steps[:(upload or [tag])[0] + 1]
+            if not s.get("run", "").startswith('test "$(') and not s.get("name", "").startswith("refuse a tag that differs")
+            and not s.get("uses", "").startswith("astral-sh/setup-uv@")], bool(upload)
+openings = collections.defaultdict(list)
+for wf, doc in workflows.items():
+    if wf.name in ("release.yml", "python-release.yml", "rust-release.yml", "ts-release.yml"):
+        steps = next(j["steps"] for j in doc["jobs"].values() if any("verify-tag.sh" in s.get("run", "") for s in j.get("steps", [])))
+        window, full = opening(steps)
+        openings[json.dumps(window, sort_keys=True) if full else "short"].append((wf, window))
+full = [k for k in openings if k != "short"]
+assert len(full) == 1, "release workflows open differently:\n" + "\n".join(f"{v[0][0]}: {k}" for k, v in openings.items() if k != "short")
+assert {wf.name for k in full for wf, _ in openings[k]} == {"release.yml", "python-release.yml", "rust-release.yml", "ts-release.yml"}, openings.keys()
+canonical = json.loads(full[0])
+for wf, window in openings["short"]:
+    assert window == canonical[:len(window)], (wf, window)
+# The answers write these the same into every render, so check them in every render: a release
+# runs only for a version tag, the template update runs weekly, and every dependency update
+# waits a week.
+triggers = collections.Counter()
+for wf, doc in workflows.items():
+    on = doc[True]
+    if isinstance(on, dict) and "tags" in (on.get("push") or {}):
+        triggers["tags"] += 1
+        assert on["push"]["tags"] == ["v[0-9]+.[0-9]+.[0-9]+"], (wf, on["push"]["tags"])
+    if wf.name == "copier-update.yml":
+        triggers["schedule"] += 1
+        assert on.get("schedule") == [{"cron": "17 5 * * 1"}], (wf, on.get("schedule"))
+for render in renders:
+    bot = render / ".github/dependabot.yml"
+    if bot.exists():
+        for update in yaml.safe_load(bot.read_text())["updates"]:
+            triggers["cooldown"] += 1
+            assert update.get("cooldown", {}).get("default-days") == 7, (bot, update)
+# Every one the cases render today.
+assert triggers["tags"] >= 58 and triggers["schedule"] >= 55 and triggers["cooldown"] >= 183, triggers
 # A ruleset requires a check by its job name, so two jobs with one name can't be told
 # apart.
 for render in renders:
     names = {}
     for wf in sorted((render / ".github/workflows").glob("*.yml")):
-        for job_id, job in yaml.safe_load(wf.read_text())["jobs"].items():
+        for job_id, job in workflows[wf]["jobs"].items():
+            # A hung step otherwise holds the runner for six hours. A reusable workflow sets its own.
+            assert "timeout-minutes" in job or "uses" in job, f"{wf}:{job_id} has no timeout-minutes"
             if "name" in job:
                 names.setdefault(job["name"], []).append(f"{wf.name}:{job_id}")
     dupes = {n: where for n, where in names.items() if len(where) > 1}
@@ -372,7 +433,7 @@ for checks in sorted(out.glob("*/.github/rulesets/main*.json")):
     render = checks.parents[2]
     runs = set()
     for wf in (render / ".github/workflows").glob("*.yml"):
-        for job in yaml.safe_load(wf.read_text())["jobs"].values():
+        for job in workflows[wf]["jobs"].values():
             name = job.get("name")
             matrix = {k: v for k, v in job.get("strategy", {}).get("matrix", {}).items() if isinstance(v, list)}
             if not name:
@@ -395,7 +456,7 @@ for render in renders:
     for wf in (render / ".github/workflows").glob("*.yml"):
         if wf.name == "advisories.yml":
             continue
-        jobs = yaml.safe_load(wf.read_text())["jobs"]
+        jobs = workflows[wf]["jobs"]
         waited_on, todo = set(), [n for j in jobs.values() if j.get("environment") for n in [j.get("needs") or []]]
         while todo:
             need = todo.pop()
@@ -416,7 +477,7 @@ assert audits >= 5, audits
 deploys = 0
 for render in renders:
     for wf in (render / ".github/workflows").glob("*.yml"):
-        jobs = yaml.safe_load(wf.read_text())["jobs"]
+        jobs = workflows[wf]["jobs"]
         if not any(j.get("environment") and "github.ref == 'refs/heads/main'" in str(j.get("if", "")) for j in jobs.values()):
             continue
         deploys += 1
@@ -488,6 +549,12 @@ assert checked["docker/build-push-action"] >= 1, checked
 assert sum(checked.values()) >= 70, checked  # 75 when this was written
 PY
 
+# The computed web_app and pipeline name these kinds in template contents, so a sweep for
+# either finds every branch. File names keep the long form.
+if grep -rnE "(ts_kind|python_kind) *(==|!=|in|not in) *[[(]?'(web-app|data-pipeline)'|'(web-app|data-pipeline)' *(not )?in *(ts_kind|python_kind)" template includes >&2; then
+  echo "parse: use web_app or pipeline in template contents, not the long form above" >&2
+  exit 1
+fi
 # This repo lints its own YAML with the config a project with pnpm gets.
 diff .yamlfmt "$out/t/.yamlfmt"
 diff .yamllint.yml "$out/t/.yamllint.yml"

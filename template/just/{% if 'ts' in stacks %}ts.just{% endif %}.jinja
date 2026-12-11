@@ -6,7 +6,7 @@
 ts-sync:
     {{ pnpm }} install
 
-# What CI runs: lint and unused code, types, tests, build{% if publish_to_npm %}, API report{% endif %}{% if ts_kind == 'web-app' %}, bundle and page-weight budgets{% endif %}, dependency audit{% if license != 'none' %}, licenses{% endif %}.
+# What CI runs: lint and unused code, types, tests, build{% if publish_to_npm %}, API report, packed tarball{% endif %}{% if web_app %}, bundle and page-weight budgets{% endif %}, dependency audit{% if license != 'none' %}, licenses{% endif %}.
 ts-check:
     {{ pnpm }} run check
     {{ pnpm }} run typecheck
@@ -14,8 +14,9 @@ ts-check:
     {{ pnpm }} run build
 {%- if publish_to_npm %}
     {{ pnpm }} run api
+    {{ pnpm }} exec publint
 {%- endif %}
-{%- if ts_kind == 'web-app' %}
+{%- if web_app %}
     {{ pnpm }} run budget
     {{ pnpm }} run page-weight
 {%- endif %}
@@ -38,7 +39,7 @@ ts-test *args:
 {%- if publish_to_npm %}
 
 # Commit it: its diff is the API change reviewers see. api-extractor.json gives
-# the compiler its own options because api-extractor's bundled TypeScript 5 can't
+# the compiler its own options because api-extractor's bundled TypeScript 6 can't
 # read this tsconfig.json.
 
 # Rewrite {{ slug }}.api.md from the built types after a deliberate API change.
@@ -82,7 +83,7 @@ ts-mutation-diff base='origin/main':
 ts-property:
     FC_NUM_RUNS=10000 {{ pnpm }} exec vitest run
 {%- endif %}
-{%- if ts_kind == 'web-app' %}
+{%- if web_app %}
 
 # Install the browser once per machine: `{{ pnpm }} exec playwright install chromium`.
 

@@ -22,7 +22,7 @@
           { "context": "python: lint, types, tests (3.{{ m }})", "integration_id": 15368 }
 {%- endfor %}
 {%- else %},
-          { "context": "python: lint, types, {% if python_kind == 'data-pipeline' %}pipeline, {% endif %}tests", "integration_id": 15368 }
+          { "context": "python: lint, types, {% if pipeline %}pipeline, {% endif %}tests", "integration_id": 15368 }
 {%- endif %}
 {%- endif %}
 {%- if 'ts' in stacks and ts_dir == '.' %},
