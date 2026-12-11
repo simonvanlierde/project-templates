@@ -32,7 +32,7 @@ Upgrade steps:
 - A TypeScript or Rust project that turns on `docs_site` with `copier update --data extras=...` gets Starlight, as a new project does, instead of Zensical.
 - The web-app e2e job retries `apt-get` downloads up to three times, so a short package mirror outage no longer fails it.
 - The update workflow's week-old-tag wait and the data pipeline's `sourceledger` exemption from uv's week now skip only in the author's own projects. Every other project took this template's tags and sourceledger releases on day one.
-- Renovate opens pull requests again. With no CI on its branches, Renovate treated its own stability check as pending and never opened a PR; `renovate.json5` now sets `internalChecksAsSuccess: true`.
+- Renovate opens pull requests again, an hour after it updates a branch. It had read a branch whose only check was its own stability check as pending, and never opened the PR.
 - Copier refuses answers that rendered broken files: `*_dir` paths with spaces or glob characters, project names with `..` or `-.`, a `go`-prefixed `go_version` and a non-numeric `node_version`. Fix a stored one before `copier update`.
 - A fresh project passes its `git hooks` check on the first push. The README wraps its site and docs URLs in `<...>` (rumdl MD034), and headings drop a project name's trailing punctuation (MD026).
 - The quick start, after-copy message and `DEVELOPMENT.md` give first commands that pass the hooks: `git init -b main`, `git commit -s -m "chore: add project scaffold"`, `gh repo create --source . --push`, and the update App link.
