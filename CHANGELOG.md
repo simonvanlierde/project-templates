@@ -39,6 +39,7 @@ Upgrade steps:
 - A Python image of a kind other than `web-service` no longer pretends to be a service: no `EXPOSE`, `HEALTHCHECK`, published port or restart loop. It runs once and exits, and the `docker` workflow checks that instead of waiting for `/health`.
 - The `data-pipeline` image runs the pipeline: it copies `sources.toml` in and runs fetch, build and validate, with `data/` in a named volume.
 - Generated workflows save shared dependency, hook, build and instrument caches only on the default branch. Manually running checks on a feature branch no longer seeds branch-only copies. Go and TypeScript property checks and Go, Rust, and TypeScript mutation checks can restore a compatible cache. See [Cache writes](docs/ci-baseline.md#cache-writes).
+- The Docker push job builds the published image without the shared layer cache, as a tag build already did. Any job on `main` can write that cache, so a dev dependency there could have planted a layer in the image pushed to GHCR. Pushes to `main` take longer as a result.
 
 ## [0.19.0] - 2026-12-02
 

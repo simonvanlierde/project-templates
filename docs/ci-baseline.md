@@ -47,7 +47,7 @@ run on a feature branch can also save a cache other branches cannot use.
 - Check setup and composite actions for implicit saves. Turn those saves off when
   you manage the same cache with an explicit restore/save pair. Leave clean registry
   checks and release builds uncached where they already run cold. For example, Python
-  publishing disables uv caching, and Docker tag builds skip shared layer caches.
+  publishing disables uv caching, and the Docker push job reads no shared layer cache.
 - In repositories using `pnpm/setup`, keep lockfile verification on. The action
   stores its small verification record separately from packages and executables.
   With `pnpm/setup` 3.2, `save-cache: false` alone does not stop the pinned pnpm
