@@ -533,3 +533,9 @@ for answers in */.copier-answers.yml; do
     }
   done < <(sed -n 's|^ *uses: \$/||p' "$r"/.github/workflows/*.yml)
 done
+# Rust workflows install the toolchain with rustup, not an action pinned to a moving `v1`
+# tag: zizmor's ref-version-mismatch audit fails every time that tag moves.
+(lacks -rq --include='*.yml' 'dtolnay/rust-toolchain' ./*/.github/workflows)
+grep -qF -- '- run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update && rustup default stable' cb/.github/workflows/rust.yml
+# shellcheck disable=SC2016 # literal $TARGET: the workflow step expands it
+grep -qF -- '--target "$TARGET" --no-self-update' cb/.github/workflows/rust-release.yml

@@ -347,6 +347,7 @@ grep -qx "      matchPackageNames: \['gh:simonvanlierde/project-templates']," d/
 grep -qx "      overridePackageName: 'https://github.com/simonvanlierde/project-templates'," d/renovate.json5
 grep -qx '  platformAutomerge: false,' d/renovate.json5
 grep -qx "  prCreation: 'not-pending'," d/renovate.json5
+grep -qx '  internalChecksAsSuccess: true,' d/renovate.json5
 grep -A4 'lockFileMaintenance: {' d/renovate.json5 | has -qx '    automerge: true,'
 grep -B3 'automerge: true' d/renovate.json5 | has -q "groupName: 'runtime'"
 test "$(grep -c 'automerge: true' d/renovate.json5)" = 2
