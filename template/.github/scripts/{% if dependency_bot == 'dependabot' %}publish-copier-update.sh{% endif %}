@@ -9,9 +9,15 @@ own='map(select(.isCrossRepository == false))'
 # issue or the update PR replaces them. Issues need GITHUB_TOKEN, which the update App's token
 # can't write them with.
 close_older_issues() {
-  local numbers number
-  # An assignment, not the loop's word list, so a failed listing fails the job.
-  numbers=$(GH_TOKEN=$ISSUES_TOKEN KEEP=$1 gh issue list --state open --author app/github-actions \
+  local has_issues numbers number
+  # A re-run of an older run would close a newer run's issue with an older tag. The next
+  # scheduled run closes what this one leaves.
+  [ "${GITHUB_RUN_ATTEMPT:-1}" = 1 ] || return 0
+  # gh refuses to list the issues of a repo with Issues turned off, and there are none to close.
+  # Assignments, not a test or the loop's word list, so a failed call fails the job.
+  has_issues=$(GH_TOKEN=$ISSUES_TOKEN gh api "repos/$REPO" --jq .has_issues)
+  [ "$has_issues" = true ] || return 0
+  numbers=$(GH_TOKEN=$ISSUES_TOKEN KEEP=$1 gh issue list --state open --app github-actions \
     --search '"Update from template" in:title' --json number,title \
     --jq '.[] | select(.title | startswith("Update from template ") and endswith(" by hand")) | select(.title != env.KEEP) | .number')
   for number in $numbers; do

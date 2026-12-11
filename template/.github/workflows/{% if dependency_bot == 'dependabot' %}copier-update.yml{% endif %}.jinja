@@ -149,10 +149,22 @@ jobs:
             # Copier's own markers are in .rej files by now. A marker line the update still adds has a
             # label the resolver does not know, from another Copier version say. Committed, it would
             # break its file, so the update stops here.
-            marked=$(git -c core.quotePath=false diff --cached --no-renames -U0 "$before" -- . ':!*.rej' |
-              awk '/^\+\+\+ /{f=substr($0, 7)} /^\+(<<<<<<<|>>>>>>>)([ \r]|$)/{print f}' | sort -u)
-            if [ -n "$marked" ]; then
-              echo "::error::$answers: the update adds conflict markers to ${marked//$'\n'/, }"
+            # File by file, so no line of content can pass for a diff header. `:(literal)` keeps a
+            # name with `*` or a leading `:` from reading as a pattern.
+            changed=$(mktemp)
+            git diff --cached --no-renames --name-only -z "$before" -- . ':!*.rej' >"$changed"
+            marked=()
+            while IFS= read -r -d '' name; do
+              if git diff --cached --no-renames -U0 "$before" -- ":(literal)$name" |
+                grep -E $'^\\+(<<<<<<<|>>>>>>>)([ \r]|$)' >/dev/null; then
+                marked+=("$name")
+              fi
+            done <"$changed"
+            if [ ${#marked[@]} -gt 0 ]; then
+              printf -v list '%s, ' "${marked[@]}"
+              list=${list%, }
+              # A line break in a name would start a new workflow command.
+              echo "::error::$answers: the update adds conflict markers to ${list//[$'\n\r']/?}"
               exit 1
             fi
             git -c core.hooksPath=/dev/null -c user.name=copier-update -c user.email=copier-update@localhost \
@@ -220,7 +232,7 @@ jobs:
     permissions:
       contents: write # without the App, GITHUB_TOKEN pushes the update branch
       pull-requests: write # and opens or edits its PR
-      issues: write # to ask for a local update when it can't push one
+      issues: write # to ask for a local update when it can't push one, and close those replaced
     steps:
       # A fresh runner keeps Copier's dependencies away from the push token.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

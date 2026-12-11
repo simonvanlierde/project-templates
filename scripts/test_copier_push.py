@@ -87,7 +87,6 @@ case "$1 $2" in
     exit 0
     ;;
   'pr create') printf '%s\\n' "$*" >>"$PR_LOG"; exit 0 ;;
-  'issue list') exit 0 ;;
 esac
 if [ "$1" != api ]; then exit 90; fi
 printf '%s\\n' "$*" >>"$API_LOG"
