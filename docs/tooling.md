@@ -61,6 +61,10 @@ Two git hooks validate prose:
 
   Use `[default.extend-identifiers]` for a whole identifier such as `PNGs`, which typos splits into separate words.
 
+  The hook also reads `.github/typos-template.toml`, which holds the words the template's own files use. `copier update` replaces that file, so keep your words in `_typos.toml`.
+
+  A word listed in both files takes the template file's value, so `_typos.toml` cannot flag a word the template allows. The hook runs from the repository root and needs `.github/typos-template.toml` there: if you delete or move it, every typos run fails with "could not read config".
+
   typos knows English only. The hook skips gettext `.po` files and anything in a `locales/` directory; list other files with text in other languages under `[files] extend-exclude` in `_typos.toml`.
 
 - `lychee`: validates links. The local git hook runs offline and checks relative paths. The weekly workflow `.github/workflows/links.yml` checks both internal and external web links. In a web app, both read `lychee.toml`, which resolves root-relative links such as `/favicon.svg` in the Vite `public/` directory.

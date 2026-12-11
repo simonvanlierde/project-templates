@@ -71,6 +71,12 @@ jobs:
           GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
         run: bash "$GITHUB_WORKSPACE/.github/scripts/verify-tag.sh" --fetch "$TAG" "origin/$DEFAULT_BRANCH"
 
+      # Publish only a tree that matches its release review stamp, also for a tag pushed
+      # without tag-release.sh. Like verify-tag.sh, this runs the tagged commit's copy of the
+      # script: it catches a mistake, not someone who can push a tag.
+      - name: refuse a tree that changed since the release review stamp
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/review-stamp.sh" --check "$GITHUB_SHA"
+
       # Every release needs this tag's CHANGELOG.md section: no section, no publish.
       # The release job checks the notes against this hash.
       - id: notes

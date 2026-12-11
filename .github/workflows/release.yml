@@ -36,6 +36,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash "$GITHUB_WORKSPACE/template/.github/scripts/verify-tag.sh" --fetch "$TAG" "origin/$DEFAULT_BRANCH"
 
+      # Publish only a tree that matches its release review stamp, also for a tag pushed
+      # without tag-release.sh.
+      - name: refuse a tree that changed since the release review stamp
+        run: bash "$GITHUB_WORKSPACE/template/.github/scripts/review-stamp.sh" --check "$GITHUB_SHA"
+
       - name: notes from the CHANGELOG section
         env:
           TAG: ${{ github.ref_name }}

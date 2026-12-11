@@ -10,6 +10,11 @@ changes are marked **Breaking**.
 
 ## [Unreleased]
 
+Upgrade steps:
+
+- The release workflows now refuse a tag whose tree does not match `.github/release-review`. A project with no stamp yet, such as one rendered before v0.18.0 that has not released since, must run `just review-stamp` after its release review and merge that commit before the next tag.
+- If the workflow refused a tag you already pushed, nothing was published. Delete the tag (`git tag -d vX.Y.Z && git push origin :refs/tags/vX.Y.Z`, which needs a tags-ruleset bypass), review the release, run `just review-stamp`, merge it, then run `just release X.Y.Z` again.
+
 ### Added
 
 - Set `--data docs_deploy=false` when copying or updating to keep the docs build and checks when your own workflow publishes the site. See [Documentation site](docs/usage.md#documentation-site).
@@ -22,6 +27,11 @@ changes are marked **Breaking**.
 ### Fixed
 
 - The web-app e2e job retries `apt-get` downloads up to three times, so a short package mirror outage no longer fails it.
+
+### Fixed
+
+- An update no longer fails the `typos` hook on a word the template's own files use, such as `intoto` in the release workflows. Those words now live in `.github/typos-template.toml`, which updates replace; `_typos.toml` stays yours.
+- The release workflows refuse a tree that changed since its release review stamp, so a tag pushed without `just release` no longer skips the check. `review-stamp.sh --check` holds the check for both. The docs now say what the stamp proves: the tree has not changed since it was made, not that anyone reviewed it.
 
 ## [0.19.0] - 2026-12-02
 
