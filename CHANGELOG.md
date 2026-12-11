@@ -21,6 +21,7 @@ changes are marked **Breaking**.
 ### Fixed
 
 - Renovate opens pull requests again. With no CI on its branches, Renovate treated its own stability check as pending and never opened a PR; `renovate.json5` now sets `internalChecksAsSuccess: true`.
+- Copier refuses answers that rendered broken files: `*_dir` paths with spaces or glob characters, project names with `..` or `-.`, a `go`-prefixed `go_version` and a non-numeric `node_version`. Fix a stored one before `copier update`.
 
 ## [0.19.0] - 2026-12-02
 

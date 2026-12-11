@@ -29,6 +29,18 @@ refuses 'An empty value' --data 'stacks=[ts]' --data ts_dir=
 refuses 'An empty value' --data 'stacks=[rust]' --data rust_dir=
 refuses 'An empty value' --data 'stacks=[go]' --data go_dir=
 refuses 'Give a plain relative path' --data 'stacks=[ts]' --data ts_dir=apps//web
+# Recipes, hooks and the version pins take these answers unquoted, as written.
+refuses 'start each part of the path' --data 'stacks=[python]' --data 'python_dir=apps/my api'
+refuses 'Leave out runs of separators' --data 'stacks=[python]' --data project_name=my..app
+refuses 'directive takes it as written' --data 'stacks=[go]' --data go_version=go1.27
+refuses 'as a number' --data 'stacks=[ts]' --data 'node_version=lts/*'
+# The near misses of the four above still render. Removed after, so coverage.sh skips it.
+near_miss() {
+  "${copier[@]}" --quiet --vcs-ref=HEAD --data project_name=my.app --data 'stacks=[python,ts,go]' \
+    --data python_dir=apps/my_api --data go_version=1.26 --data node_version=24 . "$out/near-miss"
+  rm -rf "$out/near-miss"
+}
+bg near_miss
 refuses 'Go keyword' --data 'stacks=[go]' --data project_name=type
 refuses 'Keep the description to one line' --data 'project_description=Says """hi"""'
 refuses 'Keep the description to one line' --data 'project_description=Ends a comment */ early'
