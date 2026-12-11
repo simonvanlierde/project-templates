@@ -17,7 +17,7 @@ if [ "$HAS_TOKEN" != true ] && [ "$WORKFLOWS" = true ]; then
   issue_body="$RUNNER_TEMP/copier-update-issue.md"
   {
     echo "Template \`$LATEST\` changes files in \`.github/workflows/\`, and \`GITHUB_TOKEN\` can't push those."
-    echo "Run \`copier update --answers-file <file> --vcs-ref <tag>\` locally for each template in it, and open the PR yourself, or set up the update App (https://simonvanlierde.com/project-templates/updates/#the-update-app) so this workflow can."
+    echo "Run \`copier update --answers-file <file> --vcs-ref <tag> --conflict rej\` locally for each template in it, and open the PR yourself, or set up the update App (https://simonvanlierde.com/project-templates/updates/#the-update-app) so this workflow can."
   } >"$issue_body"
   # A closed issue counts too, so closing it stops the weekly reminder for this tag.
   # Only the issue this step opened with GITHUB_TOKEN counts, not one anyone titled so.

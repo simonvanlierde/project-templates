@@ -25,16 +25,19 @@ on the day it was pushed.
 
 Chosen: `copier-update.yml`, `publish-copier-update.sh` and the `copier-update` environment
 render for every project, and the rendered `renovate.json5` has
-`{ matchManagers: ['copier'], enabled: false }`. Every project gets one updater with
-`--conflict rej`, the pin resolver, the week-old-tag wait and the update App.
+`{ matchManagers: ['copier'], enabled: false }`. Every project gets one updater that
+keeps the project's file on a conflict and writes the merge to a `.rej` file, with the pin
+resolver, the week-old-tag wait and the update App.
 
 A post-upgrade task would run project code on Renovate's runner with Renovate's token,
 which the separate read-only Copier job avoids.
 
 The week-old-tag exemption for templates under `simonvanlierde/` renders only when
 `github_user` is `simonvanlierde`, as the bots' own cooldown exemptions do. The same holds
-for the data-pipeline's `exclude-newer-package = { sourceledger = false }`; elsewhere the
-template's `sourceledger` floor is a release at least a week old.
+for the data-pipeline's `exclude-newer-package = { sourceledger = false }`. Elsewhere the
+template's `sourceledger` floor must be a release at least a week old: CI's data-pipeline
+row renders for `example-org` and resolves with `exclude-newer = "1 week"`, so a younger
+floor fails the pull request that raises it.
 
 ### Consequences
 

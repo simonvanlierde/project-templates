@@ -348,7 +348,8 @@ CASES
   grep -qxF 'issue list --state all --author app/github-actions --search "Update from template v0.10.0 by hand" in:title --json number --jq .[0].number' issue.log
   grep -c '^issue create --title Update from template v0.10.0 by hand ' issue.log | has -qx 1
   grep -qF -- "--body-file $cuh/issue-runner/copier-update-issue.md" issue.log
-  grep -qF 'Run `copier update --answers-file' issue-runner/copier-update-issue.md
+  # shellcheck disable=SC2016 # Markdown backticks
+  grep -qF 'Run `copier update --answers-file <file> --vcs-ref <tag> --conflict rej`' issue-runner/copier-update-issue.md
   grep -qxF 'project issue notes' issue-clean/issue.md
   (lacks -q '^pr close' issue.log)
   grep -q 'Pull request #7 is still open for an older template version' issue.out
