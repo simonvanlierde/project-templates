@@ -18,14 +18,17 @@ Upgrade steps:
 
 - `DEVELOPMENT.md` has a "Template updates" section, and the update PR body links each template's changelog and diff. The no-App issue links the update App's setup in full.
 - Set `--data docs_deploy=false` when copying or updating to keep the docs build and checks when your own workflow publishes the site. See [Documentation site](docs/usage.md#documentation-site).
+- A failed push run on `main` in a workflow that deploys (`ts.yml` for a web app, `site.yml`, and `docs.yml` when it deploys) opens an issue through `report-failure.yml`, or comments on the open one. A red `main` used to skip the deploy with no notice.
 
 ### Changed
 
+- `pnpm audit` runs in a job of its own in `ts.yml`, `site.yml` and `docs.yml`. No ruleset requires it and no deploy waits on it, so an advisory published upstream no longer blocks a merge or a production deploy. It still runs on every pull request and push, and `advisories.yml` still repeats it weekly.
 - **Breaking:** Renovate projects get template updates from `copier-update.yml`, as Dependabot projects do, and Renovate's Copier manager is off: it committed conflict markers into project files. See [decision 0014](docs/decisions/0014-one-template-updater-for-both-bots.md).
 - The Rust workflows install the toolchain with `rustup` instead of `dtolnay/rust-toolchain`. That action's moving `v1` tag failed zizmor's `ref-version-mismatch` audit in the `git hooks` check each time the tag moved.
 
 ### Fixed
 
+- The web-app e2e job retries `apt-get` downloads up to three times, so a short package mirror outage no longer fails it.
 - The update workflow's week-old-tag wait and the data pipeline's `sourceledger` exemption from uv's week now skip only in the author's own projects. Every other project took this template's tags and sourceledger releases on day one.
 - Renovate opens pull requests again. With no CI on its branches, Renovate treated its own stability check as pending and never opened a PR; `renovate.json5` now sets `internalChecksAsSuccess: true`.
 - Copier refuses answers that rendered broken files: `*_dir` paths with spaces or glob characters, project names with `..` or `-.`, a `go`-prefixed `go_version` and a non-numeric `node_version`. Fix a stored one before `copier update`.
