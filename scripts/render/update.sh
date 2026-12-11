@@ -574,7 +574,7 @@ uv_pins=$(find . -path '*/.github/workflows/*.yml' -exec awk -v pin="$(pin uv_ve
   # A step starts at the indentation of the first item under `steps:`, whatever that is, and
   # a line indented less ends the list.
   steps && indent() < at { finish(); steps = 0 }
-  /^ *steps: *$/ { finish(); steps = 1; at = -1; next }
+  /^ *steps: *(#.*)?$/ { finish(); steps = 1; at = -1; next }
   steps && /^ *- / {
     if (at < 0) at = indent()
     if (indent() == at) finish()
