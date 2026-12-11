@@ -559,6 +559,26 @@ test -z "$unpinned" || {
   exit 1
 }
 
+# Every setup-uv step installs the uv that copier.yml pins: CI runs `uv audit`, a preview command
+# that can change in any release, and a step without a version takes the newest. Counted like the
+# sweep above.
+uv_pins=$(find . -path '*/.github/workflows/*.yml' -exec awk -v pin="$(pin uv_version)" '
+  function finish() {
+    if (uv && version != pin) print file ": setup-uv installs uv \"" version "\", not " pin
+    uv = 0
+    version = ""
+  }
+  FNR == 1 { finish() }
+  /^      - / { finish() }
+  /uses: astral-sh\/setup-uv@/ { uv = 1; file = FILENAME; seen++ }
+  /^ +version: / { version = $2; gsub(/"/, "", version) }
+  END { finish(); if (!seen) print "no setup-uv step found" }
+' {} +)
+test -z "$uv_pins" || {
+  echo "$uv_pins" >&2
+  exit 1
+}
+
 # v0.14.0 optional answers survive the move to extras, including explicit false
 # values at standard, the old `kind` answer survives its rename to python_kind, and
 # the old openssf_badge answer becomes level.
