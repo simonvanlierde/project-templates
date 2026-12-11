@@ -48,7 +48,7 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           cache-dependency-glob: docs-site/uv.lock
-          save-cache: {% raw %}${{ github.event_name != 'pull_request' }}{% endraw %}
+          save-cache: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}{% endraw %}
           version: "{{ uv_version }}"
 
       - run: just docs
@@ -61,11 +61,11 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "{{ node_version }}"
+          package-manager-cache: false
 
       - run: just docs
 
-      # Playwright's Chromium, whose version the lockfile pins. Saved off pull requests
-      # only, as the pnpm store in ts.yml is.
+      # The default branch caches the Chromium version pinned by this lockfile.
       - id: playwright-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -74,7 +74,7 @@ jobs:
 
       # axe, a request to another origin or a policy violation in a real browser.
       - run: just docs-check
-      - if: github.event_name != 'pull_request' && steps.playwright-cache.outputs.cache-hit != 'true'
+      - if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.playwright-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
@@ -150,6 +150,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "{{ node_version }}"
+          package-manager-cache: false
 
       - run: pnpm audit --audit-level=moderate
         working-directory: docs-site

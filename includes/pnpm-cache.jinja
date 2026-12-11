@@ -1,0 +1,7 @@
+{% macro pnpm_keys(scope, prefix) -%}
+{%- set base -%}
+pnpm-{{ scope }}-{{ node_version }}-{% raw %}${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('{% endraw %}{{ prefix }}package.json{% raw %}', '{% endraw %}{{ prefix }}pnpm-workspace.yaml{% raw %}') }}-{% endraw %}
+{%- endset -%}
+key: {{ base }}{% raw %}${{ hashFiles('{% endraw %}{{ prefix }}pnpm-lock.yaml{% raw %}') }}{% endraw %}
+restore-keys: {{ base }}
+{%- endmacro %}

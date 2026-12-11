@@ -193,10 +193,10 @@ for r in st sp nw zs; do
   wf=$r/.github/workflows/docs.yml
   grep -qx '      - run: just docs' "$wf"
   grep -qx '      - run: just docs-check' "$wf"
-  # Playwright's Chromium is restored before docs-check and saved off pull requests only.
+  # Playwright's Chromium is restored before docs-check and saved on the default branch.
   test "$(grep -c '          path: ~/.cache/ms-playwright' "$wf")" = 2
   grep -qF "key: playwright-docs-\${{ runner.os }}-\${{ hashFiles('docs-site/pnpm-lock.yaml') }}" "$wf"
-  grep -qxF "      - if: github.event_name != 'pull_request' && steps.playwright-cache.outputs.cache-hit != 'true'" "$wf"
+  grep -qxF "      - if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.playwright-cache.outputs.cache-hit != 'true'" "$wf"
   grep -qx '      - run: just docs-page-weight' "$wf"
   # shellcheck disable=SC2016 # literal $( in the recipe
   grep -qF '    node .github/scripts/page-weight.mjs _docs "$(node --input-type=module -e' "$r/justfile"

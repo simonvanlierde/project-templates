@@ -1,10 +1,12 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154,SC2164 # check-render.sh sets out, repo, copier and set -e
-# Checks every render parses and every workflow keeps its caches off pull requests.
+# Check that renders parse and their shared cache writers run only on the default branch.
 # Runs from the repo root, after cases.sh.
 
 OUT=$out uv run --no-project --with pyyaml --with json5 python - <<'PY'
 import ast, collections, hashlib, itertools, json, json5, os, pathlib, subprocess, tempfile, tomllib, yaml
+
+from scripts.cache_policy import audit, unseeded_restores
 
 load = {".json": json.loads, ".json5": json5.loads, ".jsonc": json5.loads, ".toml": tomllib.loads,
         ".yml": yaml.safe_load, ".yaml": yaml.safe_load}
@@ -430,64 +432,28 @@ for render in renders:
         assert n["if"] == "always() && github.event_name == 'push' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))", f"{wf}: {n['if']}"
         assert set(n["needs"]) == {k for k in jobs if k not in ("notify", "audit") and not pr_only(k)}, f"{wf}: notify needs {n['needs']}"
 assert deploys >= 3, deploys
-# A pull request saves no cache: only it could read one, and it evicts main's. Each
-# action that caches by default must carry its switch. CodSpeed's instrument cache has
-# no save switch and is left on. A job whose `if` excludes pull requests outright (an
-# `&&` chain with no `||`) is skipped, like docker.yml's push job.
-off_pr = "${{ github.event_name != 'pull_request' }}"
-def excludes_pr(cond):
-    return "github.event_name != 'pull_request'" in cond and "||" not in cond
-
-saves = {
-    "actions/cache": lambda w, cond: not excludes_pr(cond),
-    "actions/cache/save": lambda w, cond: not excludes_pr(cond),
-    "astral-sh/setup-uv": lambda w, cond: w.get("enable-cache") is not False and w.get("save-cache") != off_pr,
-    "Swatinem/rust-cache": lambda w, cond: w.get("save-if") != off_pr,
-    "actions/setup-node": lambda w, cond: bool(w.get("cache")),
-    "actions/setup-go": lambda w, cond: w.get("cache") is not False,
-    "golangci/golangci-lint-action": lambda w, cond: w.get("skip-cache") is not True and w.get("skip-save-cache") != "${{ github.event_name == 'pull_request' }}",
-    "j178/prek-action": lambda w, cond: w.get("cache") is not False,
-    "docker/build-push-action": lambda w, cond: bool(w.get("cache-to")) and "github.event_name == 'push'" not in w["cache-to"],
-}
+# Include manual/scheduled workflows, not only workflows with a pull_request trigger.
 checked = collections.Counter()
 for render in [*renders, pathlib.Path(".")]:
-    for wf in sorted((render / ".github/workflows").glob("*.yml")):
-        doc = yaml.safe_load(wf.read_text())
-        if "pull_request" not in doc[True]:
-            continue
-        for job_id, job in doc["jobs"].items():
-            job_if = str(job.get("if", ""))
-            if excludes_pr(job_if):
-                continue
-            for step in job.get("steps", []):
-                uses = step.get("uses", "").split("@")[0]
-                check = saves.get(uses)
-                if check and render in renders:
-                    checked[uses] += 1
-                if check and check(step.get("with") or {}, str(step.get("if", ""))):
-                    raise AssertionError(f"{render}/{wf.name}:{job_id}: {step['uses']} saves a cache on pull requests")
-# A restore whose key no job in the workflow saves leaves the cache cold while every check passes.
-# A save names the key itself (trivy-db) or its restore's primary-key output; a restore-only step
-# (a deploy job reusing the check job's pnpm store) passes when another job saves that key.
-for wf in [w for r in renders for w in (r / ".github/workflows").glob("*.yml")] + [pathlib.Path(".github/workflows/ci.yml")]:
-    jobs = yaml.safe_load(wf.read_text())["jobs"].values()
-    restores, saved = [], set()
-    for job in jobs:
-        steps = job.get("steps", [])
-        keys = {(s.get("with") or {}).get("key") for s in steps if s.get("uses", "").startswith("actions/cache/save@")}
-        saved |= keys  # a literal key counts in every job; a steps.<id> reference only in its own
-        for s in steps:
-            if s.get("uses", "").startswith("actions/cache/restore@"):
-                restores.append(s["with"]["key"])
-                if f"${{{{ steps.{s.get('id')}.outputs.cache-primary-key }}}}" in keys:
-                    saved.add(s["with"]["key"])
-    for key in restores:
-        assert key in saved, f"{wf}: no job saves the cache restored under {key}"
+    for wf in sorted((render / ".github/workflows").glob("*.y*ml")):
+        problems, actions = audit(yaml.safe_load(wf.read_text()))
+        assert not problems, f"{wf}: cache write outside the default branch possible: {problems}"
+        if render in renders:
+            checked.update(actions)
+# Restores can share a seed across workflows with the same store and environment.
+for render in [*renders, pathlib.Path(".")]:
+    workflows = (
+        (str(wf), yaml.safe_load(wf.read_text()))
+        for wf in sorted((render / ".github/workflows").glob("*.y*ml"))
+    )
+    missing = unseeded_restores(workflows)
+    assert not missing, f"No matching cache writer: {missing}"
 # The steps the table matched, so a renamed action or a moved job can't empty the check.
 assert checked["docker/build-push-action"] >= 1, checked
 assert sum(checked.values()) >= 70, checked  # 75 when this was written
 PY
 
 # This repo lints its own YAML with the config a project with pnpm gets.
+uv run --no-project python -m unittest -q scripts.test_cache_policy
 diff .yamlfmt "$out/t/.yamlfmt"
 diff .yamllint.yml "$out/t/.yamllint.yml"

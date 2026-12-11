@@ -1,0 +1,21 @@
+{% macro go_cache(prefix) -%}
+- id: go-env
+  working-directory: {{ prefix or '.' }}
+  run: |
+    modcache=$(go env GOMODCACHE)
+    buildcache=$(go env GOCACHE)
+    test -n "$modcache"
+    test -n "$buildcache"
+    {
+      echo "modcache=$modcache"
+      echo "buildcache=$buildcache"
+    } >> "$GITHUB_OUTPUT"
+- id: go-cache
+  uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+  with:
+    path: |
+      {% raw %}${{ steps.go-env.outputs.modcache }}{% endraw %}
+      {% raw %}${{ steps.go-env.outputs.buildcache }}{% endraw %}
+    key: go-{% raw %}${{ runner.os }}-${{ hashFiles('{% endraw %}{{ prefix }}go.mod{% raw %}', '{% endraw %}{{ prefix }}go.sum{% raw %}') }}{% endraw %}
+    restore-keys: go-{% raw %}${{ runner.os }}-{% endraw %}
+{%- endmacro %}
