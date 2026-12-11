@@ -433,8 +433,8 @@ store_commands = {
 assert subprocess.run(["bash", "-ec", "pnpm() { return 7; }\n" + store_cmd], env={"GITHUB_OUTPUT": os.devnull}).returncode == 7
 def action_step(job, action):
     return next(s for s in job["steps"] if s.get("uses", "").startswith(action + "@"))
-for name in ("ts", "ts-diff"):
-    job = wf["jobs"][name]
+property_jobs = yaml.safe_load(open("m/.github/workflows/property.yml"))["jobs"]
+for name, job in (("ts", wf["jobs"]["ts"]), ("ts-diff", wf["jobs"]["ts-diff"]), ("property", property_jobs["ts"])):
     assert job["runs-on"] == check["runs-on"] and "container" not in job and "container" not in check
     assert job["defaults"] == check["defaults"]
     for action in ("actions/setup-node", "pnpm/action-setup", "actions/cache/restore"):
@@ -444,6 +444,27 @@ for name in ("ts", "ts-diff"):
     install = next(s for s in job["steps"] if s.get("run") == "pnpm install --frozen-lockfile")
     assert "if" not in install and job["steps"].index(action_step(job, "actions/cache/restore")) < job["steps"].index(install)
     assert not any(s.get("uses", "").startswith("actions/cache/save@") for s in job["steps"])
+# Rust's cache defaults to github.job, which differs between the two mutation jobs.
+roots = [wf["jobs"][n] for n in ("rust", "rust-diff")]
+full_rust, diff_rust = [action_step(j, "Swatinem/rust-cache")["with"] for j in roots]
+assert roots[0]["runs-on"] == roots[1]["runs-on"]
+assert {k: v for k, v in full_rust.items() if k != "save-if"} == {"shared-key": "mutation", "workspaces": "crates/lib"}
+assert {k: v for k, v in diff_rust.items() if k != "save-if"} == {"shared-key": "mutation", "workspaces": "crates/lib"}
+assert full_rust["save-if"] == "${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && matrix.shard == '0/4' }}"
+assert roots[0]["strategy"]["matrix"]["shard"].count("0/4") == 1
+assert diff_rust["save-if"] is False
+
+# The Go clients use the same local paths, toolchain and key as the one Linux writer.
+go_check = yaml.safe_load(open("m/.github/workflows/go.yml"))["jobs"]["check"]
+go_audit = yaml.safe_load(open("m/.github/workflows/advisories.yml"))["jobs"]["go"]
+go_env = next(s for s in go_check["steps"] if s.get("id") == "go-env")
+for job in (wf["jobs"]["go"], wf["jobs"]["go-diff"], property_jobs["go"], go_audit):
+    assert job["runs-on"] == go_check["runs-on"]
+    assert action_step(job, "actions/setup-go")["with"] == action_step(go_check, "actions/setup-go")["with"]
+    assert action_step(job, "actions/cache/restore")["with"] == action_step(go_check, "actions/cache/restore")["with"]
+    assert next(s for s in job["steps"] if s.get("id") == "go-env") == go_env
+for stub, status in (("return 7", 7), ("return 0", 1)):
+    assert subprocess.run(["bash", "-ec", "go() { " + stub + "; }\n" + go_env["run"]], env={"GITHUB_OUTPUT": os.devnull}).returncode == status
 # A pull request never starts a full run; a draft never starts a diff run.
 for k in full:
     assert wf["jobs"][k]["if"] == "github.event_name != 'pull_request'", k
@@ -570,7 +591,7 @@ assert any(s.get("with", {}).get("path") == "svc/testdata/fuzz/" for s in wf["jo
 steps = wf["jobs"]["go"]["steps"]
 cache = next(s for s in steps if s.get("id") == "fuzz-corpus")
 assert cache["uses"].startswith("actions/cache/restore@")
-assert cache["with"]["path"] == "${{ steps.fuzz-cache.outputs.path }}/fuzz"
+assert cache["with"]["path"] == "${{ steps.go-env.outputs.buildcache }}/fuzz"
 assert cache["with"]["key"] == "go-fuzz-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}"
 assert cache["with"]["restore-keys"] == "go-fuzz-${{ runner.os }}-"
 save = next(s for s in steps if s.get("uses", "").startswith("actions/cache/save@"))

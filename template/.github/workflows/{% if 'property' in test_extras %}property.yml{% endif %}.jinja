@@ -1,3 +1,5 @@
+{%- from 'includes/pnpm-cache.jinja' import pnpm_keys with context -%}
+{%- from 'includes/go-cache.jinja' import go_cache -%}
 {%- set py = 'python' in stacks and python_kind == 'library' -%}
 {%- set ts = 'ts' in stacks and ts_kind == 'library' -%}
 {%- set rs = 'rust' in stacks and rust_kind == 'library' -%}
@@ -87,10 +89,15 @@ jobs:
         with:
           node-version: "{{ node_version }}"
           package-manager-cache: false
-          cache: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && 'pnpm' || '' }}{% endraw %}
-{%- if ts_dir != '.' %}
-          cache-dependency-path: {{ ts_dir }}/pnpm-lock.yaml
-{%- endif %}
+
+      - id: pnpm-store
+        run: |
+          store=$(pnpm store path --silent)
+          echo "path=$store" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: {% raw %}${{ steps.pnpm-store.outputs.path }}{% endraw %}
+{{ pnpm_keys('check', ts_prefix) | indent(10, true) }}
 
       - run: pnpm install --frozen-lockfile
 
@@ -142,23 +149,21 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: {{ go_prefix }}go.mod
-          cache: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}{% endraw %}
-          cache-dependency-path: {{ go_prefix }}go.sum
+          cache: false
+
+{{ go_cache(go_prefix) | indent(6, true) }}
+
 
       - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
         with:
           tool: just@{{ just_version }}
           fallback: none
 
-      - name: Locate the fuzz cache
-        id: fuzz-cache
-        run: echo "path=$(go env GOCACHE)" >>"$GITHUB_OUTPUT"
-
       # New runs resume from the latest default-branch fuzz corpus.
       - id: fuzz-corpus
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: {% raw %}${{ steps.fuzz-cache.outputs.path }}/fuzz
+          path: {% raw %}${{ steps.go-env.outputs.buildcache }}/fuzz
           key: go-fuzz-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: go-fuzz-${{ runner.os }}-{% endraw %}
 
@@ -167,7 +172,7 @@ jobs:
       - if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: {% raw %}${{ steps.fuzz-cache.outputs.path }}/fuzz
+          path: {% raw %}${{ steps.go-env.outputs.buildcache }}/fuzz
           key: ${{ steps.fuzz-corpus.outputs.cache-primary-key }}{% endraw %}
 
       # The failing input, which `go test` reads back from testdata/fuzz/ to replay it.

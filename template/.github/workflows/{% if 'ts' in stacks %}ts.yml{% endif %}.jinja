@@ -1,3 +1,4 @@
+{%- from 'includes/pnpm-cache.jinja' import pnpm_keys with context -%}
 {% from 'includes/triggers.jinja' import push_and_pr -%}
 {% from 'includes/preview.jinja' import preview_comment, preview_if -%}
 {%- set lock = ts_prefix ~ 'pnpm-lock.yaml' -%}
@@ -96,8 +97,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: {% raw %}${{ steps.pnpm-store.outputs.path }}{% endraw %}
-          key: pnpm-check-{% raw %}${{ runner.os }}-${{ hashFiles('{% endraw %}{{ lock }}{% raw %}') }}{% endraw %}
-          restore-keys: pnpm-check-{% raw %}${{ runner.os }}-{% endraw %}
+{{ pnpm_keys('check', ts_prefix) | indent(10, true) }}
 
       - run: pnpm install --frozen-lockfile
       - if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.pnpm-cache.outputs.cache-hit != 'true'
@@ -241,8 +241,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: {% raw %}${{ steps.pnpm-store.outputs.path }}{% endraw %}
-          key: pnpm-e2e-{% raw %}${{ runner.os }}-${{ hashFiles('{% endraw %}{{ lock }}{% raw %}') }}{% endraw %}
-          restore-keys: pnpm-e2e-{% raw %}${{ runner.os }}-{% endraw %}
+{{ pnpm_keys('e2e', ts_prefix) | indent(10, true) }}
 
       - run: pnpm install --frozen-lockfile
       - if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.pnpm-cache.outputs.cache-hit != 'true'
@@ -318,8 +317,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: {% raw %}${{ steps.pnpm-store.outputs.path }}{% endraw %}
-          key: pnpm-check-{% raw %}${{ runner.os }}-${{ hashFiles('{% endraw %}{{ lock }}{% raw %}') }}{% endraw %}
-          restore-keys: pnpm-check-{% raw %}${{ runner.os }}-{% endraw %}
+{{ pnpm_keys('check', ts_prefix) | indent(10, true) }}
 
       - if: steps.gate.outputs.run == 'true'
         run: pnpm install --frozen-lockfile
@@ -419,8 +417,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: {% raw %}${{ steps.pnpm-store.outputs.path }}{% endraw %}
-          key: pnpm-check-{% raw %}${{ runner.os }}-${{ hashFiles('{% endraw %}{{ lock }}{% raw %}') }}{% endraw %}
-          restore-keys: pnpm-check-{% raw %}${{ runner.os }}-{% endraw %}
+{{ pnpm_keys('check', ts_prefix) | indent(10, true) }}
 
       - if: steps.gate.outputs.run == 'true'
         run: pnpm install --frozen-lockfile

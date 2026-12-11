@@ -1,3 +1,5 @@
+{%- from 'includes/pnpm-cache.jinja' import pnpm_keys with context -%}
+{%- from 'includes/go-cache.jinja' import go_cache -%}
 {%- set py = 'python' in stacks and python_kind == 'library' -%}
 {%- set ts = 'ts' in stacks and ts_kind == 'library' -%}
 {%- set rs = 'rust' in stacks and rust_kind == 'library' -%}
@@ -191,8 +193,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: {% raw %}${{ steps.pnpm-store.outputs.path }}{% endraw %}
-          key: pnpm-check-{% raw %}${{ runner.os }}-${{ hashFiles('{% endraw %}{{ ts_prefix }}pnpm-lock.yaml{% raw %}') }}{% endraw %}
-          restore-keys: pnpm-check-{% raw %}${{ runner.os }}-{% endraw %}
+{{ pnpm_keys('check', ts_prefix) | indent(10, true) }}
 
       - run: pnpm install --frozen-lockfile
 
@@ -264,7 +265,8 @@ jobs:
 {%- if rust_dir != '.' %}
           workspaces: {{ rust_dir }}
 {%- endif %}
-          save-if: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}{% endraw %}
+          shared-key: mutation
+          save-if: false
 
       - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
         with:
@@ -304,7 +306,8 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}{% endraw %}
+          shared-key: mutation
+          save-if: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && matrix.shard == '0/4' }}{% endraw %}
 {%- if rust_dir != '.' %}
           workspaces: {{ rust_dir }}
 {%- endif %}
@@ -344,8 +347,10 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: {{ gp }}go.mod
-          # No cache: setup-go cannot skip the save on a pull request.
           cache: false
+
+{{ go_cache(gp) | indent(6, true) }}
+
 
       - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
         with:
@@ -368,8 +373,10 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: {{ gp }}go.mod
-          cache: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}{% endraw %}
-          cache-dependency-path: {{ gp }}go.sum
+          cache: false
+
+{{ go_cache(gp) | indent(6, true) }}
+
 
       - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
         with:

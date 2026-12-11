@@ -115,6 +115,42 @@ class CachePolicyTests(unittest.TestCase):
             )
         )
 
+    def test_restore_needs_a_reachable_default_branch_writer(self):
+        restore = {"id": "store", "uses": "actions/cache/restore@pin", "with": {"key": "pnpm", "path": "store"}}
+        save = {
+            "uses": "actions/cache/save@pin",
+            "if": DEFAULT_REF,
+            "with": {"key": "${{ steps.store.outputs.cache-primary-key }}", "path": "store"},
+        }
+        for events, job_if, steps, seeded in (
+            ("pull_request", "", [restore, save], False),
+            ({"push": {"tags": ["v*"]}}, "", [restore, save], False),
+            (["push", "pull_request"], "github.event_name == 'pull_request'", [restore, save], False),
+            ("workflow_dispatch", False, [restore, save], False),
+            ("schedule", "", [save, restore], False),
+            (["push", "workflow_dispatch"], "github.event_name == 'schedule'", [restore, save], False),
+            (
+                ["push", "pull_request"],
+                "",
+                [restore, {**save, "if": DEFAULT_REF + " && github.event_name == 'pull_request'"}],
+                False,
+            ),
+            (
+                ["schedule", "workflow_dispatch"],
+                "",
+                [
+                    {**restore, "if": "github.event_name == 'schedule'"},
+                    {**save, "if": DEFAULT_REF + " && github.event_name == 'workflow_dispatch'"},
+                ],
+                False,
+            ),
+            ("schedule", "", [restore, save], True),
+            ({"push": {"branches": ["main"], "tags": ["v*"]}}, "", [restore, save], True),
+        ):
+            with self.subTest(events=events, job_if=job_if, steps=steps):
+                workflow = {"on": events, "jobs": {"check": {"if": job_if, "steps": steps}}}
+                self.assertEqual(not unseeded_restores([("ci.yml", workflow)]), seeded)
+
     def test_restore_needs_the_same_store_and_execution_environment(self):
         def workflow(container: str, path: str, *, seed: bool) -> dict:
             steps = [{"id": "store", "uses": "actions/cache/restore@pin", "with": {"key": "pnpm", "path": path}}]
@@ -125,7 +161,10 @@ class CachePolicyTests(unittest.TestCase):
                         "with": {"key": "${{ steps.store.outputs.cache-primary-key }}", "path": path},
                     }
                 )
-            return {"jobs": {"check": {"runs-on": "ubuntu-latest", "container": container, "steps": steps}}}
+            return {
+                "on": "push",
+                "jobs": {"check": {"runs-on": "ubuntu-latest", "container": container, "steps": steps}},
+            }
 
         main = workflow("", "/home/runner/store", seed=True)
         for container, path, misses in (

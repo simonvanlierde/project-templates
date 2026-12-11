@@ -11,8 +11,12 @@ if TYPE_CHECKING:
 DEFAULT_REF = "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
 OTHER_REF = DEFAULT_REF.replace(" == ", " != ", 1)
 OR = "||"
+EQUALS = "=="
 PNPM_SETUP = "pnpm/setup"
 CLOSED = "closed"
+PUSH = "push"
+CACHE_RESTORE = "actions/cache/restore"
+CACHE_SAVE = "actions/cache/save"
 # These events point github.ref at what the job builds. A pull_request_target
 # event, for example, can expose the default ref while handling PR input.
 REF_EVENTS = {"push", "pull_request", "schedule", "workflow_dispatch"}
@@ -61,7 +65,7 @@ def _scoped_flag(with_: dict, name: str) -> bool:
 
 _SAFE_ACTIONS = {
     "actions/cache": lambda _w: False,
-    "actions/cache/save": lambda _w: False,
+    CACHE_SAVE: lambda _w: False,
     "actions/setup-go": lambda w: _scoped_flag(w, "cache"),
     "actions/setup-node": lambda w: (
         _disabled(w.get("package-manager-cache")) and (not w.get("cache") or _literal_on_default(w["cache"]))
@@ -131,27 +135,70 @@ def audit(workflow: dict) -> tuple[list[tuple[str, str]], Counter[str]]:
 CacheIdentity = tuple[str, str, str, str]
 
 
+def _seed_events(workflow: dict) -> set[str]:
+    events = workflow.get(True, workflow.get("on", {}))
+    if isinstance(events, str):
+        events = [events]
+    possible = {"schedule", "workflow_dispatch", PUSH}.intersection(events)
+    push = events.get(PUSH) if isinstance(events, dict) else None
+    # Specifying only tag filters disables branch pushes.
+    if (
+        isinstance(push, dict)
+        and push.keys() & {"tags", "tags-ignore"}
+        and not push.keys() & {"branches", "branches-ignore"}
+    ):
+        possible.discard(PUSH)
+    return possible
+
+
+def _on_default_events(events: set[str], condition: object) -> set[str]:
+    expr = _expression(condition)
+    if _disabled(condition):
+        return set()
+    if OR in expr:
+        return events
+    # Recognize simple conjuncts without attempting to evaluate arbitrary expressions.
+    for term in expr.split(" && "):
+        if term in {"false", OTHER_REF}:
+            return set()
+        match = re.fullmatch(r"github\.event_name (==|!=) '([a-z_]+)'", term)
+        if match:
+            operation, name = match.groups()
+            events = events & {name} if operation == EQUALS else events - {name}
+    return events
+
+
 def unseeded_restores(workflows: Iterable[tuple[str, dict]]) -> list[tuple[str, CacheIdentity]]:
-    """Find explicit restores without a matching write in the same project."""
+    """Find explicit restores without a matching, reachable writer in the same project."""
     restores: list[tuple[str, CacheIdentity]] = []
     saved: set[CacheIdentity] = set()
     for name, workflow in workflows:
+        events = _seed_events(workflow)
         for job in workflow["jobs"].values():
-            steps = job.get("steps", [])
+            job_events = _on_default_events(events, job.get("if"))
             context = (str(job.get("runs-on")), str(job.get("container")))
-            writes = {
-                (step["with"]["key"], step["with"]["path"], *context)
-                for step in steps
-                if step.get("uses", "").startswith("actions/cache/save@")
-            }
-            saved.update(cache for cache in writes if not cache[0].startswith("${{ steps."))
-            for step in steps:
-                if not step.get("uses", "").startswith("actions/cache/restore@"):
+            primary_keys: dict[str, tuple[str, set[str]]] = {}
+            for step in job.get("steps", []):
+                action = step.get("uses", "").lower().partition("@")[0]
+                if action not in {CACHE_RESTORE, CACHE_SAVE}:
                     continue
-                settings = step["with"]
-                cache = (settings["key"], settings["path"], *context)
-                restores.append((name, cache))
-                # Step outputs can resolve only within the job that ran the restore.
-                if (f"${{{{ steps.{step.get('id')}.outputs.cache-primary-key }}}}", *cache[1:]) in writes:
-                    saved.add(cache)
+                step_events = _on_default_events(job_events, step.get("if"))
+                if action == CACHE_RESTORE:
+                    settings = step["with"]
+                    cache = (settings["key"], settings["path"], *context)
+                    restores.append((name, cache))
+                    if step.get("id"):
+                        primary_keys[f"${{{{ steps.{step['id']}.outputs.cache-primary-key }}}}"] = (
+                            cache[0],
+                            step_events,
+                        )
+                elif step_events:
+                    settings = step["with"]
+                    key = settings["key"]
+                    if key.startswith("${{ steps."):
+                        linked = primary_keys.get(key)
+                        if linked is None or not step_events & linked[1]:
+                            continue
+                        key = linked[0]
+                    saved.add((key, settings["path"], *context))
     return [(name, cache) for name, cache in restores if cache not in saved]

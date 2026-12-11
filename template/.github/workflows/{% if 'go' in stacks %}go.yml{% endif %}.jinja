@@ -1,3 +1,4 @@
+{%- from 'includes/go-cache.jinja' import go_cache -%}
 {% from 'includes/dependency-licenses.jinja' import dependency_licenses with context -%}
 {% from 'includes/triggers.jinja' import push_and_pr -%}
 {%- set d = go_prefix -%}
@@ -39,18 +40,7 @@ jobs:
           cache: false
 
       # Every branch can restore these directories. Only the default branch saves them.
-      - id: go-env
-        run: |
-          echo "modcache=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
-          echo "buildcache=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
-      - id: go-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            {% raw %}${{ steps.go-env.outputs.modcache }}{% endraw %}
-            {% raw %}${{ steps.go-env.outputs.buildcache }}{% endraw %}
-          key: go-{% raw %}${{ runner.os }}-${{ hashFiles('{% endraw %}{{ d }}go.sum{% raw %}') }}{% endraw %}
-          restore-keys: go-{% raw %}${{ runner.os }}-{% endraw %}
+{{ go_cache(d) | indent(6, true) }}
 
       # `run` also reports files the formatters in .golangci.yml would change,
       # so this covers `golangci-lint fmt --diff` too.

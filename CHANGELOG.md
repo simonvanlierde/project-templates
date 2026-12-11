@@ -16,7 +16,7 @@ changes are marked **Breaking**.
 
 ### Fixed
 
-- Generated workflows save shared dependency, hook, build and instrument caches only on the default branch. Manually running checks on a feature branch no longer seeds branch-only copies. See [Cache writes](docs/ci-baseline.md#cache-writes).
+- Generated workflows save shared dependency, hook, build and instrument caches only on the default branch. Manually running checks on a feature branch no longer seeds branch-only copies. Go and TypeScript property checks and Go, Rust, and TypeScript mutation checks can restore a compatible cache. See [Cache writes](docs/ci-baseline.md#cache-writes).
 
 ## [0.19.0] - 2026-12-02
 

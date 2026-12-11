@@ -1,3 +1,4 @@
+{%- from 'includes/go-cache.jinja' import go_cache -%}
 name: advisories
 
 # The stack workflows{% if site == 'astro' %} and site.yml{% endif %}{% if docs_starlight %} and docs.yml{% endif %} audit dependencies on push and pull request, and zizmor
@@ -119,8 +120,10 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: {{ go_prefix }}go.mod
-          cache: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}{% endraw %}
-          cache-dependency-path: {{ go_prefix }}go.sum
+          cache: false
+
+{{ go_cache(go_prefix) | indent(6, true) }}
+
       - run: go tool govulncheck ./...
 {%- endif %}
 {%- for job, dir in [('site', 'site'), ('docs', 'docs-site')] if (job == 'site' and site == 'astro') or (job == 'docs' and docs_starlight) %}
