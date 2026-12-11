@@ -126,7 +126,14 @@ bg "${copier[@]}" --vcs-ref=HEAD \
   . "$out/m"
 # x: a Python library that publishes without API docs or a python_api answer: no api job.
 # x and r have the static site without a package.json. x, d and m run the tests on macOS and Windows.
-bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[platforms,property,mutation]' --data project_name=cli-me --data 'stacks=[python]' \
+# x-copy.log keeps its after-copy message for hooks.sh.
+copy_x() {
+  "${copier[@]}" "$@" 2>"$out/x-copy.log" || {
+    cat "$out/x-copy.log" >&2
+    return 1
+  }
+}
+bg copy_x --vcs-ref=HEAD --data 'extras=[platforms,property,mutation]' --data project_name=cli-me --data 'stacks=[python]' \
   --data python_kind=library --data publish_to_pypi=true --data site=plain \
   --data level=minimal . "$out/x"
 # w: a Python app, the one render no citation file is for.

@@ -3,7 +3,7 @@ name: {{ project_name | tojson }}
 description: {{ project_description | tojson }}
 ---
 
-# Design System: {{ project_name }}
+# Design System: {{ project_name | regex_replace('[.,;:!?]+$', '') }}
 
 TODO: fill this in once the app has a look. Add the colors, type and spacing the app uses to the frontmatter above.
 

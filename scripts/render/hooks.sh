@@ -66,6 +66,59 @@ prek_hooks() {
 prek_hooks a
 for r in b d h; do bg prek_hooks "$r"; done
 bg_wait
+# A fresh render passes every hook its checks.yml runs, or the project's first push fails the
+# required git hooks check. SKIP comes from that checks.yml, so the two cannot drift.
+# x and d have site and docs URLs in the README, t and cb other stacks, and b's name ends in "!".
+prek_all() {
+  local skip
+  skip=$(sed -n 's/^ *SKIP: //p' "$1/.github/workflows/checks.yml")
+  [ -n "$skip" ] || {
+    echo "no SKIP in the $1 render's checks.yml" >&2
+    return 1
+  }
+  rm -rf "$1-all"
+  cp -R "$1" "$1-all"
+  git -C "$1-all" init -q -b main
+  git -C "$1-all" add -A
+  (cd "$1-all" && quiet env SKIP="$skip" "${prek[@]}") || {
+    echo "prek run --all-files with SKIP=$skip failed in the $1 render" >&2
+    return 1
+  }
+  rm -rf "$1-all"
+}
+prek_all x
+for r in d t cb b; do bg prek_all "$r"; done
+bg_wait
+# The first commit the docs give, on a machine with no git defaults of its own: the repo
+# is on main, and the commit passes the commit hooks, which refuse a subject not in the imperative.
+first_commit='git commit -s -m "chore: add project scaffold"'
+for f in "$repo/README.md" "$repo/docs/choose.md" x/DEVELOPMENT.md x-copy.log; do
+  grep -qF "$first_commit" "$f" || {
+    echo "$f lacks the first commit command: $first_commit" >&2
+    exit 1
+  }
+  grep -q 'the-update-app' "$f"
+  grep -qF 'gh repo create --source . --push --' "$f"
+done
+for f in "$repo/README.md" "$repo/docs/choose.md" x/DEVELOPMENT.md; do grep -qF 'git init -b main' "$f"; done
+# The after-copy message starts the release note on its own line.
+grep -qx ' *Set the version first in every manifest' x-copy.log
+rm -rf x-first
+cp -R x x-first
+printf '[user]\n\tname = Ada Lovelace\n\temail = ada@example.com\n' >x-first.gitconfig
+(
+  cd x-first
+  export GIT_CONFIG_GLOBAL=$out/x-first.gitconfig GIT_CONFIG_NOSYSTEM=1
+  quiet git init -b main
+  quiet uv sync
+  quiet uvx -q "prek${PREK_VERSION:+@$PREK_VERSION}" install
+  git add -A
+  quiet eval "$first_commit"
+  test "$(git branch --show-current)" = main
+  # The hooks ran: the commit-msg stage refuses this subject.
+  (! git commit -q --allow-empty -s -m 'chore: initial commit' >/dev/null 2>&1)
+)
+rm -rf x-first x-first.gitconfig
 # Every Python render passes Scientific Python's repo-review, bar the checks its
 # pyproject.toml ignores with a reason. Those depend on the answers: the bot, the
 # license and a nested package each change the list.

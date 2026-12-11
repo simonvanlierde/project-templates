@@ -19,6 +19,7 @@ How to set up the project, run its checks and look after it. [The README](README
   ('Docker', 'docker' in stacks),
 ] | selectattr('1') | map(attribute='0') | list -%}
 You need {{ tools[:-1] | join(', ') }} and {{ tools[-1] }}.
+A project fresh from the template needs a git repository on `main` first: `git init -b main`.
 
 ```sh
 {% if 'python' in stacks %}uv sync{% if python_dir != '.' %} --directory {{ python_dir }}{% endif %}
@@ -37,6 +38,19 @@ prek install     # git hooks
 {% if 'docker' in stacks and docker_image %}
 The hadolint hook runs from its Docker image, so the git hooks need Docker running.
 {% endif %}
+A new project then makes its first commit and push.
+The git hooks want a Conventional Commits subject in the imperative, signed off (`-s`):
+
+```sh
+git add -A
+git commit -s -m "chore: add project scaffold"
+gh repo create --source . --push --{{ 'public' if public else 'private' }}
+just repo-settings   # protects main
+```
+
+Set up [the update App](https://simonvanlierde.com/project-templates/updates/#the-update-app) once for all your repos.
+Without it, a template update that changes `.github/workflows/` arrives as an issue, not a pull request.
+
 ## Check
 
 ```sh
