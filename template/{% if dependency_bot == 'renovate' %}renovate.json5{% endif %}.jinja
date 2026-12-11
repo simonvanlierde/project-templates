@@ -34,8 +34,12 @@
   schedule: ['before 9am on monday'],
   minimumReleaseAge: '7 days',
   // A group PR can carry a release younger than the week above, and would then sit open
-  // with renovate/stability-days pending. Open it only once that and CI have passed.
+  // with renovate/stability-days pending. Open it only once that check has passed; CI then
+  // runs on the PR.
   prCreation: 'not-pending',
+  // No workflow runs on a push to a Renovate branch, so stability-days is its only check.
+  // Renovate counts its own checks as pending unless this is set, and then never opens the PR.
+  internalChecksAsSuccess: true,
   // Renovate merges the PR itself. GitHub's own auto-merge may not use the bypass, and
   // would then wait for an approval.
   platformAutomerge: false,

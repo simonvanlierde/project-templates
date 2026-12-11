@@ -18,6 +18,10 @@ changes are marked **Breaking**.
 
 - The Rust workflows install the toolchain with `rustup` instead of `dtolnay/rust-toolchain`. That action's moving `v1` tag failed zizmor's `ref-version-mismatch` audit in the `git hooks` check each time the tag moved.
 
+### Fixed
+
+- Renovate opens pull requests again. With no CI on its branches, Renovate treated its own stability check as pending and never opened a PR; `renovate.json5` now sets `internalChecksAsSuccess: true`.
+
 ## [0.19.0] - 2026-12-02
 
 Upgrade steps:
