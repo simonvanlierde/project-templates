@@ -7,7 +7,7 @@
 # commit it keeps the local path, since GitHub has no such commit. HEAD may
 # itself be a release tag, so render a is held to whichever its _commit is.
 grep -qx '_src_path: gh:simonvanlierde/project-templates' e/.copier-answers.yml
-grep -qx "_commit: $render_tag" e/.copier-answers.yml
+grep -qx '_commit: check-render' e/.copier-answers.yml
 commit=$(sed -n 's/^_commit: //p' a/.copier-answers.yml)
 # show-ref, not rev-parse: rev-parse reads a describe name such as
 # refs/tags/v1.0.0-3-gabc1234 as commit abc1234, so an untagged commit passed as tagged.
@@ -57,9 +57,18 @@ grep -qx "  minimumReleaseAge: '7 days'," d/renovate.json5
 # dependency_bot: Dependabot by default, Renovate in d, never both.
 test ! -e a/renovate.json5
 test -f d/renovate.json5
-# Only Dependabot repos need the workflow that hears about template releases.
-test -f a/.github/workflows/copier-update.yml
-test ! -e d/.github/workflows/copier-update.yml
+# One template updater for both bots: Renovate's copier manager writes conflict markers, so it is off.
+for r in a d own-renovate; do test -f $r/.github/workflows/copier-update.yml; done
+for r in d own-renovate; do
+  grep -qxF "    { matchManagers: ['copier'], enabled: false }," $r/renovate.json5
+  test "$(grep -c "matchManagers: \['copier'\]" $r/renovate.json5)" = 1
+  (lacks -q overridePackageName $r/renovate.json5)
+done
+# DEVELOPMENT.md says what the weekly PR is and where the update App is set up.
+for r in a d; do
+  grep -qx '### Template updates' $r/DEVELOPMENT.md
+  grep -qF 'updates/#the-update-app' $r/DEVELOPMENT.md
+done
 test ! -e d/.github/dependabot.yml
 (lacks -q working-directory a/just/go.just)
 # public=false defaults the license to none: no file and no license key.
@@ -121,8 +130,48 @@ grep -qxF '**/*.key' c/api/.dockerignore
 grep -qxF '**/.npmrc' c/api/.dockerignore
 # A local .env stays out of git, and compose publishes each port on loopback only.
 grep -qxF '.env' c/.gitignore
-test "$(grep -c '^      - "127.0.0.1:' c/compose.yaml)" = 1
-(lacks -qE '^ +- +["'\'']?([0-9]+:|0\.0\.0\.0)' c/compose.yaml)
+test "$(grep -c '^      - "127.0.0.1:' b/compose.yaml)" = 1
+(lacks -qE '^ +- +["'\'']?([0-9]+:|0\.0\.0\.0)' b/compose.yaml)
+# Only the web service (b) is a service. The other kinds (a research, c library,
+# d data-pipeline) run once and exit: no port, healthcheck, watch or restart loop.
+grep -qx 'EXPOSE 8000' b/svc/Dockerfile
+grep -q '^HEALTHCHECK ' b/svc/Dockerfile
+grep -qx '    restart: unless-stopped' b/compose.yaml
+grep -qx 'app_port: 8000' b/.copier-answers.yml
+(lacks -qE '^(EXPOSE|HEALTHCHECK) ' a/Dockerfile c/api/Dockerfile d/pipe/Dockerfile)
+(lacks -qE '^    (ports|healthcheck|develop):|unless-stopped' a/compose.yaml c/compose.yaml d/compose.yaml)
+(lacks -q '^app_port:' a/.copier-answers.yml c/.copier-answers.yml d/.copier-answers.yml)
+for r in a c d; do grep -qx '    restart: "no"' "$r/compose.yaml"; done
+# The pipeline image runs the pipeline on its manifest and keeps data/ in a volume.
+grep -qxF 'COPY pyproject.toml sources.toml ./' d/pipe/Dockerfile
+grep -qxF '      - data:/app/data' d/compose.yaml
+grep -qxF 'from pipe_me.pipeline import main' d/pipe/src/pipe_me/__main__.py
+# docker.yml's smoke test waits for /health only on the web service; the pipeline's
+# reads its manifest offline, since the image's own command fetches.
+grep -qF '/health' b/.github/workflows/docker.yml
+(lacks -qF '/health' a/.github/workflows/docker.yml c/.github/workflows/docker.yml d/.github/workflows/docker.yml)
+# Nothing in a non-service render names the port it no longer publishes.
+(lacks -rqw --exclude=uv.lock --exclude=pnpm-lock.yaml --exclude-dir=node_modules --exclude-dir=.venv 8000 a c d)
+# shellcheck disable=SC2016 # literal $TAG in the rendered workflow
+grep -qxF '        run: docker run --rm "$TAG"' c/.github/workflows/docker.yml
+# shellcheck disable=SC2016 # the same literal
+smoke_d=$(sed -n 's/^        run: docker run --rm "$TAG" //p' d/.github/workflows/docker.yml | sort -u)
+test "$smoke_d" = 'pipe-me status'
+if [ -n "${CI:-}" ] || docker compose version >/dev/null 2>&1; then
+  for r in a b c d; do docker compose -f "$r/compose.yaml" config -q; done
+  # The pipeline image builds and passes docker.yml's smoke test.
+  img="$out/d-image"
+  rm -rf "$img"
+  cp -R d/pipe "$img"
+  uv lock --quiet --directory "$img"
+  tag="check-render-pipe-me:$$"
+  docker build -q -t "$tag" "$img" >/dev/null
+  rc=0
+  # shellcheck disable=SC2086 # the smoke test's words, as docker.yml passes them
+  docker run --rm "$tag" $smoke_d || rc=$?
+  docker rmi -f "$tag" >/dev/null
+  test "$rc" -eq 0
+fi
 # Every workflow that publishes from a tag checks it against .github/allowed_signers on the
 # default branch, and every render that has one gets that file. e renders the last commit,
 # without uncommitted edits.
@@ -270,7 +319,8 @@ test "$(grep -cxF '          build-args: BUILD_REVISION=${{ github.sha }}' c/.gi
 grep -qxF 'ARG BUILD_REVISION=unknown' c/api/Dockerfile
 # shellcheck disable=SC2016 # Docker expands the build argument in the runtime image
 grep -qF 'org.opencontainers.image.revision="${BUILD_REVISION}"' c/api/Dockerfile
-grep -qF 'docker compose up --build --watch' c/just/docker.just
+grep -qF 'docker compose up --build --watch' b/just/docker.just
+grep -qx '    BUILD_REVISION=.* docker compose up --build' c/just/docker.just
 # docker.yml filters by path only when every build context is nested (c), not with a
 # root context (a).
 grep -qF 'paths: ["api/**", ".github/workflows/docker.yml"]' c/.github/workflows/docker.yml

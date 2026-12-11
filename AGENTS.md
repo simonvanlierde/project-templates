@@ -13,8 +13,8 @@ Notes for coding agents working on this Copier template. `just` lists the comman
   once, then the other areas in the `render-checks` groups in ci.yml, each on its own copy
   of the renders. A check that reads a render, file or variable another area makes goes in
   that area's group, and a cases.sh variable a later area reads goes into `.cases-vars`.
-- The cases render tags HEAD under a name of its worktree's own. Cases runs in separate
-  worktrees can overlap, but two cases runs in one worktree still collide.
+- The cases area tags HEAD only in a private clone under OUT, so cases runs share no ref:
+  they can overlap in one worktree or many, and a `git fetch` cannot break them.
 - A render from an untagged commit records your local path as `_src_path`. Render a
   real project from a pushed tag.
 - Every change that projects should receive goes in `CHANGELOG.md` under `[Unreleased]`,

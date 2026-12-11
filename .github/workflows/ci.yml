@@ -337,7 +337,7 @@ jobs:
           uv run pytest tests/test_published.py
           ls data/raw/*.fetch.json
 
-      # The runner's default builder loads the image so the web-service row can run it.
+      # The runner's default builder loads the image so the pipeline and web-service rows can run it.
       - if: contains(matrix.answers.stacks, 'docker')
         name: docker build
         env:
@@ -359,6 +359,13 @@ jobs:
           done
           docker inspect -f '{{.State.Health.Status}}' svc | grep -qx healthy
           curl -fsS http://127.0.0.1:8000/health | grep -q '"status":"ok"'
+
+      # The image runs the whole pipeline against the live sources and exits 0.
+      - if: matrix.answers.python_kind == 'data-pipeline'
+        name: container pipeline
+        env:
+          IMAGE: ${{ matrix.answers.project_name }}:ci
+        run: docker run --rm "$IMAGE"
 
   render:
     # Renders the answer sets the jobs above skip, with the checks that must see a render
@@ -963,7 +970,7 @@ jobs:
         run: |
           uvx "copier@$COPIER_VERSION" copy --vcs-ref=HEAD --defaults --overwrite \
             --data project_name=ci-fullstack --data 'stacks=[python,ts,docker]' \
-            --data python_dir=api --data ts_dir=web \
+            --data python_kind=web-service --data python_dir=api --data ts_dir=web \
             --data app_port=9000 . "$RUNNER_TEMP/proj"
 
       - *ts-versions
@@ -1017,11 +1024,8 @@ jobs:
 
       - *scaffold
 
-      # The toolchain the generated rust.yml installs, at the same pins.
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
-        with:
-          toolchain: stable
-          components: clippy, rustfmt
+      # The toolchain the generated rust.yml installs, with the same command.
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update && rustup default stable
 
       - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
         with:

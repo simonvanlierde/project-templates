@@ -3,6 +3,7 @@
       - name: smoke test
         env:
           TAG: {{ slug }}:ci
+{%- if python_kind == 'web-service' %}
         run: |-
           docker run -d --name ci -p {{ app_port }}:{{ app_port }} "$TAG"
           ok=""
@@ -13,6 +14,14 @@
           docker logs ci
           docker rm -f ci
           test -n "$ok" || { echo "::error::/health never answered"; exit 1; }
+{%- elif python_kind == 'data-pipeline' %}
+        # The image's command fetches from the network; `status` reads the manifest baked
+        # into the image and fetches nothing.
+        run: docker run --rm "$TAG" {{ slug }} status
+{%- else %}
+        # The image runs its command once and exits.
+        run: docker run --rm "$TAG"
+{%- endif %}
 {%- endmacro %}
 {#- Filtered by path, as python.yml and ts.yml are, only when the image builds from a
     subdirectory: a root context is the whole repo. -#}
@@ -134,7 +143,7 @@ jobs:
 
   push:
     # The write half: builds and smoke-tests again, then pushes from the tested build's
-    # cache, so only an image that answered /health reaches the registry.
+    # cache, so only an image that passed the smoke test reaches the registry.
     name: push
     if: github.event_name != 'pull_request' && github.event_name != 'schedule'
     runs-on: ubuntu-latest

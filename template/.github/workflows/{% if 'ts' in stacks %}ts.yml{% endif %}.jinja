@@ -152,13 +152,42 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 {%- endif %}
-      # Known advisories, moderate and up, in what ships: dependencies, not dev tooling.
-      - run: pnpm audit --prod --audit-level=moderate
 {%- if license != 'none' %}
       # Lists the license of each package that ships (dependencies, not dev tooling) and
       # fails on one {{ license }} cannot take. The allow-list is in scripts/checkLicenses.mjs.
       - run: pnpm run licenses
 {%- endif %}
+
+  # Known advisories, moderate and up, in what ships: dependencies, not dev tooling. A job
+  # of its own that no ruleset requires{% if ts_kind == 'web-app' %} and no deploy needs{% endif %}: an advisory published
+  # upstream turns this red without any change here, and should not block unrelated work.
+  audit:
+    name: "ts: dependency audit"
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+{%- if ts_dir != '.' %}
+    defaults:
+      run:
+        working-directory: {{ ts_dir }}
+{%- endif %}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+{%- if ts_dir != '.' %}
+        with:
+          package_json_file: {{ ts_dir }}/package.json
+{%- endif %}
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "{{ node_version }}"
+
+      # Reads the lockfile alone, so it needs no install.
+      - run: pnpm audit --prod --audit-level=moderate
 {%- if ts_kind == 'web-app' %}
 
   # The e2e container's tag must match the locked Playwright exactly. A job of its own reads it,
@@ -218,8 +247,11 @@ jobs:
           persist-credentials: false
 
       # Without a Latin font, the image falls back to a CJK font whose narrow Latin
-      # glyphs can hide text that overflows with the fonts real browsers use.
-      - run: apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core
+      # glyphs can hide text that overflows with the fonts real browsers use. The retries
+      # ride out a mirror that drops a connection for a moment.
+      - run: |
+          apt-get -o Acquire::Retries=3 update
+          apt-get -o Acquire::Retries=3 install -y --no-install-recommends fonts-dejavu-core
 
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
 {%- if ts_dir != '.' %}
@@ -449,4 +481,21 @@ jobs:
 {%- else %}
         run: '"$GITHUB_WORKSPACE/.github/scripts/deploy-worker.sh" Production'
 {%- endif %}
+{%- endif %}
+{%- if ts_kind == 'web-app' %}
+
+  # A failed push run means main did not deploy, and no one is watching main's runs. Opens
+  # an issue, or comments on the open one. The only job that may write issues. A failed
+  # audit blocks no deploy and advisories.yml reports it weekly, so it is left out.
+  notify:
+    name: "ts: report failure"
+    needs: [check, playwright, e2e, production]
+    # A job that runs past timeout-minutes ends cancelled, not failed. A push run on main
+    # is never cancelled by a newer one.
+    if: always() && github.event_name == 'push' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    permissions:
+      issues: write # opens or comments on the failure issue
+    uses: $/.github/workflows/report-failure.yml
+    with:
+      title: "ts: run on main failed"
 {%- endif %}

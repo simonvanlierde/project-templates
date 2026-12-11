@@ -1,4 +1,4 @@
-# Assurance case for {{ project_name }}
+# Assurance case for {{ project_name | regex_replace('[.,;:!?]+$', '') }}
 
 Why {{ project_name }} meets its security requirements. [SECURITY.md]({{ '../.github/SECURITY.md' if not docs_site else 'https://github.com/' ~ github_user ~ '/' ~ slug ~ '/blob/main/.github/SECURITY.md' }})
 says how to report a vulnerability and what is in scope.

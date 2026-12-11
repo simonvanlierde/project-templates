@@ -126,7 +126,14 @@ bg "${copier[@]}" --vcs-ref=HEAD \
   . "$out/m"
 # x: a Python library that publishes without API docs or a python_api answer: no api job.
 # x and r have the static site without a package.json. x, d and m run the tests on macOS and Windows.
-bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[platforms,property,mutation]' --data project_name=cli-me --data 'stacks=[python]' \
+# x-copy.log keeps its after-copy message for hooks.sh.
+copy_x() {
+  "${copier[@]}" "$@" 2>"$out/x-copy.log" || {
+    cat "$out/x-copy.log" >&2
+    return 1
+  }
+}
+bg copy_x --vcs-ref=HEAD --data 'extras=[platforms,property,mutation]' --data project_name=cli-me --data 'stacks=[python]' \
   --data python_kind=library --data publish_to_pypi=true --data site=plain \
   --data level=minimal . "$out/x"
 # w: a Python app, the one render no citation file is for.
@@ -260,10 +267,15 @@ grep -qx '        run: |-' "$out/k/.github/workflows/copier-update.yml"
 # also skips the same name in any directory, such as data/README.md.
 (! sed -n '/^_skip_if_exists:/,/^$/p' copier.yml | grep '^  - ' | grep -v '^  - "\{0,1\}/')
 
-# e: released scaffolds render from a tag, the throwaway one check-render.sh puts on
-# HEAD. Also the only AGPL-3.0-or-later render.
-bg "${copier[@]}" --vcs-ref="$render_tag" \
-  --data project_name=tag-me --data 'stacks=[python]' --data license=AGPL-3.0-or-later . "$out/e"
+# e: released scaffolds render from a tag. The tag lives in a private clone with no
+# other tags, so no other run's tag wins `git describe` and no `git fetch` prunes it.
+# e renders committed HEAD only: copier adds uncommitted edits only for --vcs-ref=HEAD.
+# Also the only AGPL-3.0-or-later render.
+tag_src=$out/.tag-src
+git clone -q --local --no-tags --no-checkout "$repo" "$tag_src"
+git -C "$tag_src" tag check-render
+bg "${copier[@]}" --vcs-ref=check-render \
+  --data project_name=tag-me --data 'stacks=[python]' --data license=AGPL-3.0-or-later "$tag_src" "$out/e"
 
 # compose: a deploy repo that only composes upstream images. `stacks=[docker]` without
 # python builds no image: no Dockerfile, no image workflow, and `just check` validates
@@ -286,6 +298,7 @@ test -f "$out/compose-site/.github/scripts/preview-retire.sh"
 bg "${copier[@]}" --vcs-ref=HEAD --data project_name=compose-astro --data 'stacks=[docker]' \
   --data site=astro . "$out/compose-astro" >/dev/null
 bg_wait
+rm -rf "$tag_src"
 # A fresh render passes its own git hooks.
 git -C "$c" init -q
 git -C "$c" add -A

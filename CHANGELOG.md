@@ -10,14 +10,35 @@ changes are marked **Breaking**.
 
 ## [Unreleased]
 
+Upgrade steps:
+
+- **Breaking:** In a Renovate project, close the open Renovate template PR. Run `copier update --conflict rej` once locally, rerun `just repo-settings`, and set up the [update App](docs/updates.md#the-update-app).
+
 ### Added
 
+- `DEVELOPMENT.md` has a "Template updates" section, and the update PR body links each template's changelog and diff. The no-App issue links the update App's setup in full.
 - Set `--data docs_deploy=false` when copying or updating to keep the docs build and checks when your own workflow publishes the site. See [Documentation site](docs/usage.md#documentation-site).
+- A failed push run on `main` in a workflow that deploys (`ts.yml` for a web app, `site.yml`, and `docs.yml` when it deploys) opens an issue through `report-failure.yml`, or comments on the open one. A red `main` used to skip the deploy with no notice.
+
+### Changed
+
+- `pnpm audit` runs in a job of its own in `ts.yml`, `site.yml` and `docs.yml`. No ruleset requires it and no deploy waits on it, so an advisory published upstream no longer blocks a merge or a production deploy. It still runs on every pull request and push, and `advisories.yml` still repeats it weekly.
+- **Breaking:** Renovate projects get template updates from `copier-update.yml`, as Dependabot projects do, and Renovate's Copier manager is off: it committed conflict markers into project files. See [decision 0014](docs/decisions/0014-one-template-updater-for-both-bots.md).
+- The Rust workflows install the toolchain with `rustup` instead of `dtolnay/rust-toolchain`. That action's moving `v1` tag failed zizmor's `ref-version-mismatch` audit in the `git hooks` check each time the tag moved.
 
 ### Fixed
 
+- A project that deleted any rendered file no longer gets `.rej` conflicts on update in its own root-level `compose.yaml`, `.env.example`, Python samples, `tests/test_benchmarks.py` or TypeScript API report.
+- A TypeScript or Rust project that turns on `docs_site` with `copier update --data extras=...` gets Starlight, as a new project does, instead of Zensical.
+- The web-app e2e job retries `apt-get` downloads up to three times, so a short package mirror outage no longer fails it.
+- The update workflow's week-old-tag wait and the data pipeline's `sourceledger` exemption from uv's week now skip only in the author's own projects. Every other project took this template's tags and sourceledger releases on day one.
+- Renovate opens pull requests again, an hour after it updates a branch. It had read a branch whose only check was its own stability check as pending, and never opened the PR.
+- Copier refuses answers that rendered broken files: `*_dir` paths with spaces or glob characters, project names with `..` or `-.`, a `go`-prefixed `go_version` and a non-numeric `node_version`. Fix a stored one before `copier update`.
+- A fresh project passes its `git hooks` check on the first push. The README wraps its site and docs URLs in `<...>` (rumdl MD034), and headings drop a project name's trailing punctuation (MD026).
+- The quick start, after-copy message and `DEVELOPMENT.md` give first commands that pass the hooks: `git init -b main`, `git commit -s -m "chore: add project scaffold"`, `gh repo create --source . --push`, and the update App link.
+- A Python image of a kind other than `web-service` no longer pretends to be a service: no `EXPOSE`, `HEALTHCHECK`, published port or restart loop. It runs once and exits, and the `docker` workflow checks that instead of waiting for `/health`.
+- The `data-pipeline` image runs the pipeline: it copies `sources.toml` in and runs fetch, build and validate, with `data/` in a named volume.
 - Generated workflows save shared dependency, hook, build and instrument caches only on the default branch. Manually running checks on a feature branch no longer seeds branch-only copies. Go and TypeScript property checks and Go, Rust, and TypeScript mutation checks can restore a compatible cache. See [Cache writes](docs/ci-baseline.md#cache-writes).
-- Generated workflows use the current immutable Rust installer pin so workflow lint agrees with the upstream `v1` tag.
 
 ## [0.19.0] - 2026-12-02
 

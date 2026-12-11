@@ -2,8 +2,9 @@
 # shellcheck disable=SC2154,SC2164 # check-render.sh sets out, repo, copier and set -e
 # The image stub, the tests per kind, the check recipes and the workflow run lines.
 
-# PID 1 ignores SIGTERM without a handler, so the image stub installs one.
-grep -q SIGTERM a/src/render_me/__main__.py
+# The stub of an image that is not a service runs once: no server to stop or probe.
+grep -qF 'Build revision' a/src/render_me/__main__.py
+(lacks -q http.server a/src/render_me/__main__.py)
 
 # Each kind gets its own tests and no other kind's. Dropping a filename condition
 # renders nothing, which no parse or CI row notices.
@@ -23,9 +24,10 @@ grep -qF 'data/processed/example.parquet' d/pipe/tests/test_pipeline.py
 grep -qF 'pipeline.main(["build"]) == 3' d/pipe/tests/test_pipeline.py
 grep -qF 'rows = list(pipeline.sourceledger.read_output(OUT))' d/pipe/tests/test_pipeline.py
 grep -qF 'f"example-co2.{OUTPUT_FORMAT}"' d/pipe/tests/test_published.py
-# sourceledger releases resolve without the week's wait, whoever owns the project, since the template's
-# own floor may be younger than a week; other packages keep it.
-grep -qx 'exclude-newer-package = { sourceledger = false }' d/pipe/pyproject.toml
+# The author's own sourceledger releases resolve without the week's wait in his projects only, since
+# the template's floor may be younger than a week there; elsewhere the floor is a week old.
+(lacks -q 'exclude-newer-package' d/pipe/pyproject.toml)
+for r in own-dependabot own-renovate; do grep -qx 'exclude-newer-package = { sourceledger = false }' $r/pyproject.toml; done
 (lacks -q 'exclude-newer-package' a/pyproject.toml)
 test ! -e a/tests/test_pipeline.py
 test ! -e a/tests/test_published.py
