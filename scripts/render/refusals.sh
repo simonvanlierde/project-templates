@@ -125,7 +125,7 @@ refuses 'no port, query or capitals' --data 'stacks=[ts]' --data ts_kind=web-app
 # An app that keeps personal data on a server needs its own contact address.
 refuses 'needs its own contact address' --data 'stacks=[ts]' --data ts_kind=web-app \
   --data user_data=accounts --data author_email=Code@duinlab.nl
-refuses 'Give a port' --data 'stacks=[python,docker]' --data app_port=0
+refuses 'Give a port' --data 'stacks=[python,docker]' --data python_kind=web-service --data app_port=0
 refuses 'shipped as the python image' --data 'stacks=[python,docker]' --data python_kind=web-service \
   --data docker_image=false
 bg_wait

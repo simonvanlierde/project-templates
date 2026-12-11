@@ -22,6 +22,8 @@ changes are marked **Breaking**.
 
 - Renovate opens pull requests again. With no CI on its branches, Renovate treated its own stability check as pending and never opened a PR; `renovate.json5` now sets `internalChecksAsSuccess: true`.
 - Copier refuses answers that rendered broken files: `*_dir` paths with spaces or glob characters, project names with `..` or `-.`, a `go`-prefixed `go_version` and a non-numeric `node_version`. Fix a stored one before `copier update`.
+- A Python image of a kind other than `web-service` no longer pretends to be a service: no `EXPOSE`, `HEALTHCHECK`, published port or restart loop. It runs once and exits.
+- The `data-pipeline` image runs the pipeline: it copies `sources.toml` in and runs fetch, build and validate, with `data/` in a named volume.
 
 ## [0.19.0] - 2026-12-02
 
