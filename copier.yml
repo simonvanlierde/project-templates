@@ -3,9 +3,11 @@ _subdirectory: template
 _min_copier_version: "9.19.0"
 # Each entry starts with `/`: copier matches these like .gitignore lines, so a bare
 # README.md would also skip data/README.md. In a project that deleted a file the template
-# renders, copier 9.19.1 renders these before it loads the answers, so ts_dir and go_dir
-# fall back to '.': a package at the root then keeps its own files, where every entry used
-# to miss and the update conflicted them with the template's.
+# renders, copier 9.19.1 renders these before it loads the answers, so every answer here has
+# a fallback: each *_dir is '.', python_layout is src, a slug or module name is `*`, and
+# compose_only is true. A project at the root then keeps its own files, where an entry
+# without one missed and the update conflicted them with the template's. Files under a
+# nested *_dir still miss then. An image project skips that one update of compose.yaml.
 _skip_if_exists:
   # Owned: written once, then the project's. `copier update` and a `copier copy` into an
   # existing repo leave one that exists alone, and re-create one that is missing, so a
@@ -33,10 +35,10 @@ _skip_if_exists:
   - "/{{ '' if ts_dir | default('.') == '.' else ts_dir ~ '/' }}docs/accessibility-assessment.md"
   - "/{{ '' if ts_dir | default('.') == '.' else ts_dir ~ '/' }}docs/privacy.md"
   - "/{{ '' if ts_dir | default('.') == '.' else ts_dir ~ '/' }}docs/terms.md"
-  - "/{{ '' if ts_dir | default('.') == '.' else ts_dir ~ '/' }}{{ slug }}.api.md"
+  - "/{{ '' if ts_dir | default('.') == '.' else ts_dir ~ '/' }}{{ slug | default('*') }}.api.md"
   - "/{{ '' if go_dir | default('.') == '.' else go_dir ~ '/' }}go.mod"
-  - "/{{ 'compose.yaml' if compose_only else '.no-compose-starter' }}"
-  - "/{{ '.env.example' if compose_only else '.no-compose-starter' }}"
+  - "/{{ 'compose.yaml' if compose_only | default(true) else '.no-compose-starter' }}"
+  - "/{{ '.env.example' if compose_only | default(true) else '.no-compose-starter' }}"
   - /docs/decisions/README.md
   - /docs/decisions/0001-start-from-project-templates.md
   - /site/astro.config.mjs
@@ -48,15 +50,15 @@ _skip_if_exists:
   - /docs/index.md
   - /docs/reference.md
   # Not a sample: benchmarks.yml runs this file, so one the project deleted comes back.
-  - "/{{ '' if python_dir == '.' else python_dir ~ '/' }}tests/test_benchmarks.py"
+  - "/{{ '' if python_dir | default('.') == '.' else python_dir ~ '/' }}tests/test_benchmarks.py"
   # Also not a sample: `just og-card` renders it, so an update adds it to a project without one.
   - /docs/og-card.html
   # Samples: code and pages the project replaces. Each is also in the update-only
   # `_exclude` below, so one the project deleted stays deleted (check-render checks both).
   # Copier 9.19 renders each entry here as one pattern and cannot read this list from
   # `_exclude`, so the paths are written twice.
-  - "/{{ '' if python_dir == '.' else python_dir ~ '/' }}{{ 'src/' if python_layout == 'src' else '' }}{{ module_name }}/__init__.py"
-  - "/{{ '' if python_dir == '.' else python_dir ~ '/' }}tests/test_add.py"
+  - "/{{ '' if python_dir | default('.') == '.' else python_dir ~ '/' }}{{ 'src/' if python_layout | default('src') == 'src' else '' }}{{ module_name | default('*') }}/__init__.py"
+  - "/{{ '' if python_dir | default('.') == '.' else python_dir ~ '/' }}tests/test_add.py"
   - "/{{ '' if ts_dir | default('.') == '.' else ts_dir ~ '/' }}src/App.tsx"
   - "/{{ '' if ts_dir | default('.') == '.' else ts_dir ~ '/' }}src/App.svelte"
   - "/{{ '' if ts_dir | default('.') == '.' else ts_dir ~ '/' }}src/App.test.tsx"
@@ -87,8 +89,8 @@ _exclude:
   - ".git"
   - ".DS_Store"
   - ".svn"
-  - "{% if _copier_operation == 'update' %}/{{ '' if python_dir == '.' else python_dir ~ '/' }}{{ 'src/' if python_layout == 'src' else '' }}{{ module_name }}/__init__.py{% endif %}"
-  - "{% if _copier_operation == 'update' %}/{{ '' if python_dir == '.' else python_dir ~ '/' }}tests/test_add.py{% endif %}"
+  - "{% if _copier_operation == 'update' %}/{{ '' if python_dir | default('.') == '.' else python_dir ~ '/' }}{{ 'src/' if python_layout | default('src') == 'src' else '' }}{{ module_name | default('*') }}/__init__.py{% endif %}"
+  - "{% if _copier_operation == 'update' %}/{{ '' if python_dir | default('.') == '.' else python_dir ~ '/' }}tests/test_add.py{% endif %}"
   - "{% if _copier_operation == 'update' %}/{{ '' if ts_dir | default('.') == '.' else ts_dir ~ '/' }}src/App.tsx{% endif %}"
   - "{% if _copier_operation == 'update' %}/{{ '' if ts_dir | default('.') == '.' else ts_dir ~ '/' }}src/App.svelte{% endif %}"
   - "{% if _copier_operation == 'update' %}/{{ '' if ts_dir | default('.') == '.' else ts_dir ~ '/' }}src/App.test.tsx{% endif %}"
@@ -702,13 +704,11 @@ docs_deploy:
 # Zensical is Python, so it needs no Node and gives a Python library its API reference.
 # Starlight is Node: it is the default for a repo with a ts or rust stack and no python one.
 # Never asked: pass --data docs_engine=... to pick the other one.
-# An update keeps the stored answer. A project from before this question stays on Zensical:
-# while defaults render, copier leaves _copier_operation unset, and _copier_answers holds only
-# the answers so far (and --data) on a copy but every stored answer on an update. decision_records
-# (stored since 0.14.0) and docs_site (stored before 0.15.0) come later, so either one, when
-# --data did not pass it, marks an update. Only a later question can mark one: an earlier one
-# is in the answers on a copy too. So `copier update --data decision_records=...` on a project
-# from before this question switches it to Starlight: pass `--data docs_engine=zensical` with it.
+# An update keeps the stored answer. A site from before this question stays on Zensical: an
+# update (has_previous_answers) whose stored extras already had docs_site keeps it. A site
+# added by `copier update --data extras=...` gets the toolchain default. So does a site from
+# before this question updated with `--data extras=...`: pass `--data docs_engine=zensical`
+# with it. One added by answering extras interactively looks stored, and gets Zensical.
 # docs/decisions/0012-docs-engine-per-toolchain.md has the reasons.
 docs_engine:
   type: str
@@ -719,7 +719,7 @@ docs_engine:
     Zensical (Python, via uv; a Python library can add an API reference): zensical
     Starlight (Astro, via pnpm; a hash-based CSP, no API reference): starlight
   default: >-
-    {{ 'starlight' if not (['decision_records', 'docs_site'] | reject('in', _copier_conf.data) | select('in', _copier_answers) | list) and 'python' not in stacks and ('ts' in stacks or 'rust' in stacks) else 'zensical' }}
+    {{ 'starlight' if not (has_previous_answers and 'extras' not in _copier_conf.data and 'docs_site' in extras) and 'python' not in stacks and ('ts' in stacks or 'rust' in stacks) else 'zensical' }}
   # docs-site/ holds the generator's dependencies, and _docs/ is its build output.
   validator: >-
     {% if docs_site %}{% for q, d in [('python_dir', python_dir), ('ts_dir', ts_dir), ('rust_dir', rust_dir), ('go_dir', go_dir)] if d in ('docs-site', '_docs') or d.startswith(('docs-site/', '_docs/')) %}

@@ -482,6 +482,22 @@ assert not want - have, f"samples not excluded on update: {sorted(want - have)}"
 assert not have - want, f"update-only excludes outside the samples group: {sorted(have - want)}"
 PY
 
+# In a project that deleted any rendered file, copier 9.19.1 renders both lists before the
+# answers load (copier.yml says more). Rendered with no answers, every entry must still match
+# the path it names for a project at the root, or that update patches the project's own file.
+uv run --no-project --with pyyaml --with jinja2 python - "$repo/copier.yml" <<'PY'
+import fnmatch, sys, yaml
+from jinja2 import Environment
+conf = yaml.safe_load(open(sys.argv[1]))
+env = Environment()
+root = dict(python_dir=".", ts_dir=".", rust_dir=".", go_dir=".", python_layout="src",
+            module_name="sample_me", slug="sample-me", compose_only=True)
+for entry in conf["_skip_if_exists"] + conf["_exclude"]:
+    t = env.from_string(entry)
+    named, bare = t.render(_copier_operation="update", **root), t.render(_copier_operation="update")
+    assert named == bare or fnmatch.fnmatchcase(named, bare), f"{entry!r}: {bare!r} without answers, {named!r} with them"
+PY
+
 # A sample the project deleted stays deleted on copier update; an owned file it deleted comes
 # back. The update must cross a template commit that changes those files: from an unchanged
 # template, copier keeps a project's own deletions even without the skip and exclude rules. A
@@ -800,4 +816,61 @@ grep -qF 'cannot limit branches either' "$out/d/justfile"
     test -f "$p/docs-site/pyproject.toml"
     test ! -e "$p/docs-site/package.json"
   done
+)
+
+# The same, end to end: a project that deleted an unrelated rendered file keeps the compose
+# file and Python tests it owns across an update that changes them; ctl deleted nothing. A
+# TypeScript project that adds docs_site by update gets Starlight, as a copy would.
+# shellcheck disable=SC2030,SC2031 # each test subshell sets its own environment
+(
+  while IFS= read -r git_var; do unset "$git_var"; done < <(git rev-parse --local-env-vars)
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  skip_tpl=$out/skip-tpl
+  mkdir -p "$skip_tpl"
+  cp -R "$repo/copier.yml" "$repo/includes" "$repo/template" "$skip_tpl/"
+  git_skip=(git -C "$skip_tpl" -c core.hooksPath=/dev/null)
+  "${git_skip[@]}" init -q
+  "${git_skip[@]}" add -A
+  "${git_skip[@]}" commit -qm base
+  for p in compose-ctl compose-del py-del ts-docs; do
+    case $p in
+    compose-*) flags=(--data 'stacks=[docker]') ;;
+    py-*) flags=(--data 'stacks=[python]' --data python_kind=library --data 'extras=[codspeed]') ;;
+    ts-*) flags=(--data 'stacks=[ts]') ;;
+    esac
+    "${copier[@]}" --vcs-ref=HEAD --quiet --data "project_name=$p" "${flags[@]}" "$skip_tpl" "$out/$p"
+    case $p in
+    compose-*)
+      sed -i.bak -e 's/^  example:$/  mine:/' -e 's/nginx:[^ ]*/httpd:2.4/' "$out/$p/compose.yaml"
+      rm "$out/$p/compose.yaml.bak"
+      ;;
+    py-*) for f in test_add test_benchmarks; do echo '# Edited by the project.' >>"$out/$p/tests/$f.py"; done ;;
+    esac
+    case $p in *-del) rm "$out/$p/.editorconfig" ;; esac
+    git -C "$out/$p" -c core.hooksPath=/dev/null init -q
+    git -C "$out/$p" add -A
+    git -C "$out/$p" -c core.hooksPath=/dev/null commit -qm own
+  done
+  grep -qx '  mine:' "$out/compose-del/compose.yaml"
+  sed -i.bak 's/      interval: 30s/      interval: 20s/' "$skip_tpl/template/{% if 'docker' in stacks %}compose.yaml{% endif %}.jinja"
+  rm "$skip_tpl/template/{% if 'docker' in stacks %}compose.yaml{% endif %}.jinja.bak"
+  find "$skip_tpl/template" -type f \( -name '*test_add.py*' -o -name '*test_benchmarks.py*' \) -exec sh -c 'echo "# changed upstream" >>"$1"' _ {} \;
+  "${git_skip[@]}" commit -qam change
+  for p in compose-ctl compose-del py-del ts-docs; do
+    flags=(--conflict rej)
+    if [ "$p" = ts-docs ]; then flags+=(--data 'extras=[docs_site]'); fi
+    (cd "$out/$p" && uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --vcs-ref=HEAD --defaults --quiet "${flags[@]}")
+    (! git -C "$out/$p" diff --quiet -- .copier-answers.yml)
+    rej=$(find "$out/$p" -name '*.rej')
+    test -z "$rej" || {
+      echo "check-render: copier update patched files the project owns: $rej" >&2
+      exit 1
+    }
+  done
+  git -C "$out/compose-ctl" diff --quiet -- compose.yaml .env.example
+  git -C "$out/compose-del" diff --quiet -- compose.yaml .env.example
+  git -C "$out/py-del" diff --quiet -- tests/test_add.py tests/test_benchmarks.py
+  grep -qx 'docs_engine: starlight' "$out/ts-docs/.copier-answers.yml"
+  test -f "$out/ts-docs/docs-site/package.json"
+  test ! -e "$out/ts-docs/docs-site/pyproject.toml"
 )

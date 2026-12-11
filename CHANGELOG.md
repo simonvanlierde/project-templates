@@ -28,6 +28,8 @@ Upgrade steps:
 
 ### Fixed
 
+- A project that deleted any rendered file no longer gets `.rej` conflicts on update in its own root-level `compose.yaml`, `.env.example`, Python samples, `tests/test_benchmarks.py` or TypeScript API report.
+- A TypeScript or Rust project that turns on `docs_site` with `copier update --data extras=...` gets Starlight, as a new project does, instead of Zensical.
 - The web-app e2e job retries `apt-get` downloads up to three times, so a short package mirror outage no longer fails it.
 - The update workflow's week-old-tag wait and the data pipeline's `sourceledger` exemption from uv's week now skip only in the author's own projects. Every other project took this template's tags and sourceledger releases on day one.
 - Renovate opens pull requests again. With no CI on its branches, Renovate treated its own stability check as pending and never opened a PR; `renovate.json5` now sets `internalChecksAsSuccess: true`.

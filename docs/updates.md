@@ -24,8 +24,9 @@ is template-managed and three-way merged on update.
   from the starter template even when you replaced `src/main.rs`. Remove them if your binary
   does not use them.
 - **Known Copier 9.19.1 limit:** if you delete any rendered file, a later update may report
-  conflicts on `compose.yaml`, `.env.example`, or owned files under `ts_dir` / `go_dir`
-  (Copier reads the skip list before loading answers). Keep your side.
+  conflicts on owned files under a package directory that is not the repo root, such as
+  `web/index.html` with `ts_dir=web` (Copier reads the skip list before loading answers).
+  Keep your side.
 - **Moving a package directory:** run `copier update` with the new path, then delete the old
   directory yourself.
 - **Older projects:** repos from before v0.12.0 move `docs/adr/` to `docs/decisions/`. Docs
