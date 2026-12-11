@@ -5,6 +5,26 @@ set -eo pipefail
 branch=chore/copier-update
 # `--head` matches a fork's branch of the same name too: only this repo's PRs count.
 own='map(select(.isCrossRepository == false))'
+# Closes the open manual-update issues this workflow opened, except the one titled $1: a newer
+# issue or the update PR replaces them. Issues need GITHUB_TOKEN, which the update App's token
+# can't write them with.
+close_older_issues() {
+  local has_issues numbers number
+  # A re-run of an older run would close a newer run's issue with an older tag. The next
+  # scheduled run closes what this one leaves.
+  [ "${GITHUB_RUN_ATTEMPT:-1}" = 1 ] || return 0
+  # gh refuses to list the issues of a repo with Issues turned off, and there are none to close.
+  # Assignments, not a test or the loop's word list, so a failed call fails the job.
+  has_issues=$(GH_TOKEN=$ISSUES_TOKEN gh api "repos/$REPO" --jq .has_issues)
+  [ "$has_issues" = true ] || return 0
+  numbers=$(GH_TOKEN=$ISSUES_TOKEN KEEP=$1 gh issue list --state open --app github-actions \
+    --search '"Update from template" in:title' --json number,title \
+    --jq '.[] | select(.title | startswith("Update from template ") and endswith(" by hand")) | select(.title != env.KEEP) | .number')
+  for number in $numbers; do
+    GH_TOKEN=$ISSUES_TOKEN gh issue close "$number" --reason "not planned" --comment "Replaced by the update to template $LATEST."
+  done
+}
+
 # Closing an update unmerged declines that tag; a later tag can open a new PR.
 declined=$(gh pr list --head "$branch" --base "$BASE" --state closed --json title,mergedAt,isCrossRepository |
   jq --arg title "chore: update from template $LATEST" "$own"' | any(.[]; .title == $title and .mergedAt == null)')
@@ -24,6 +44,7 @@ if [ "$HAS_TOKEN" != true ] && [ "$WORKFLOWS" = true ]; then
   if [ -z "$(gh issue list --state all --author app/github-actions --search "\"$title\" in:title" --json number --jq '.[0].number')" ]; then
     gh issue create --title "$title" --body-file "$issue_body"
   fi
+  close_older_issues "$title"
   # The older PR may contain someone's work. Leave it for them to finish or close.
   stale=$(gh pr list --head "$branch" --state open --json number,isCrossRepository --jq "$own | .[0].number")
   if [ -n "$stale" ]; then
@@ -71,3 +92,4 @@ else
   if [ "$CONFLICTS" = true ]; then draft=(--draft); fi
   gh pr create --head "$branch" --base "$BASE" --title "chore: update from template $LATEST" --body-file "$RUNNER_TEMP/copier-update/body.md" "${draft[@]}"
 fi
+close_older_issues ''
