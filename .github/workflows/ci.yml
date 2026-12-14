@@ -74,7 +74,7 @@ jobs:
 
       # prek is the action author's own binary, so the digest pin is the trust anchor.
       # Hook revs are pinned in .pre-commit-config.yaml.
-      - uses: j178/prek-action@44924fe9ef4a6f88253c4b6b1bf11c689d3ce53d # v3.1.0
+      - uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
         with:
           prek-version: ${{ env.PREK_VERSION }}
           cache: false
@@ -86,7 +86,7 @@ jobs:
 
       # zizmor's online audits (impostor commits, known-vulnerable actions) need a token.
       # It is read-only, and only this hook sees it, not every third-party hook above.
-      - uses: j178/prek-action@44924fe9ef4a6f88253c4b6b1bf11c689d3ce53d # v3.1.0
+      - uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
         with:
           prek-version: ${{ env.PREK_VERSION }}
           extra-args: zizmor --all-files
@@ -111,7 +111,7 @@ jobs:
       - *checkout
 
       # The node major that renovate's package.json `engines` allows, which can lag the active LTS.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
@@ -223,7 +223,7 @@ jobs:
       # The default globs match nothing (pins live in .jinja files), so key on the template.
       # Rows of one kind share dependencies. Saved from main only: a PR-ref cache is
       # readable by that PR alone.
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: template/**/pyproject.toml.jinja
@@ -380,7 +380,7 @@ jobs:
           fetch-depth: 0 # the extras migration regression reads v0.14.0
 
       - &render-uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         # uv runs copier and the linters here; key on this file, which pins them.
         with:
           enable-cache: true
@@ -473,7 +473,7 @@ jobs:
           test -n "$pnpm" && test -n "$node"
           { echo "pnpm=$pnpm"; echo "node=$node"; } >> "$GITHUB_OUTPUT"
 
-      - uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         if: matrix.group == 'sites'
         with:
           version: ${{ steps.site-v.outputs.pnpm }}
@@ -564,7 +564,7 @@ jobs:
 
       # Render d answers dependency_bot=renovate. The renovate job above checks only this
       # repo's own config.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: matrix.group == 'checks'
         with:
           node-version: 24
@@ -631,7 +631,7 @@ jobs:
           fetch-depth: 0 # copier needs the tags to pick the update base
 
       - &setup-uv-copier
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         # uv only runs copier here and in the typescript, rust and go jobs, which
         # reuse this step and so share its cache key.
         with:
@@ -646,7 +646,7 @@ jobs:
       - id: chooser-node
         run: |
           echo "node=$(sed -n '/^node_version:/,/^$/s/^  default: //p' copier.yml | tr -d "\"'")" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ steps.chooser-node.outputs.node }}
 
@@ -830,7 +830,7 @@ jobs:
           { echo "pnpm=$pnpm"; echo "node=$node"; } >> "$GITHUB_OUTPUT"
 
       - &pnpm-setup
-        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           version: ${{ steps.v.outputs.pnpm }}
           runtime: node@${{ steps.v.outputs.node }}
@@ -954,7 +954,7 @@ jobs:
     steps:
       - *checkout
 
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: template/**/pyproject.toml.jinja
@@ -1022,7 +1022,7 @@ jobs:
       # The toolchain the generated rust.yml installs, with the same command.
       - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update && rustup default stable
 
-      - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-nextest,cargo-deny${{ contains(matrix.answers.extras, 'mutation') && ',cargo-mutants' || '' }}${{ matrix.answers.rust_kind == 'library' && ',cargo-semver-checks' || '' }}
           fallback: none
@@ -1128,7 +1128,7 @@ jobs:
       # cache stays off: the scaffold's dependencies are small. The cache below holds
       # the compiled osv-scanner that go-check builds with `go run`, which takes over a
       # minute cold. go-mutation fetches gremlins itself with `go run`.
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: ${{ runner.temp }}/proj/${{ matrix.answers.go_dir }}/go.mod
           cache: false
