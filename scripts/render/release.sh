@@ -112,6 +112,13 @@ cp -R k "$rel/w"
   grep -qxF '[Unreleased] has no entries to release' release.log
   (! just release 0.2.0 >release.log 2>&1)
   grep -qxF 'pyproject.toml is not at 0.2.0' release.log
+  # A hand-written heading with no date is refused, not cut into a second 0.1.0 section.
+  cp CHANGELOG.md "$rel/changelog"
+  sed -i 's/^## \[Unreleased\]$/&\n\n- later thing\n\n## [0.1.0]\n\n- first thing/' CHANGELOG.md
+  (! just release 0.1.0 >release.log 2>&1)
+  grep -qxF 'CHANGELOG.md already has a 0.1.0 heading without a date: move its entries under [Unreleased], delete it, then run this again' release.log
+  test "$(grep -c '^## \[0.1.0\]' CHANGELOG.md)" -eq 1
+  cp "$rel/changelog" CHANGELOG.md
   rm release.log
   git diff --quiet
   sed -i 's/^## \[Unreleased\]$/&\n\n- first thing/' CHANGELOG.md
