@@ -5,8 +5,9 @@
 # the tagged commit's copy of the list is whatever the tag's pusher wrote. GitHub's
 # "Verified" mark is no substitute, since it accepts a key registered to any account.
 # This check catches a mistake, not an attacker: a release workflow runs the copy in the
-# tagged commit, which the tag's pusher can change. The controls are the tags ruleset,
-# which limits who can push v* tags, and the required review on a registry release environment.
+# tagged commit, which the tag's pusher can change. The control is the tags ruleset, which
+# limits who can push v* tags, plus the required review on the registry release environment
+# where the release workflow has one.
 # --fetch first fetches the tag and REF's branch from origin, for a workflow: checkout
 # fetches the tagged commit, not the annotated tag object that holds the signature.
 # Usage: verify-tag.sh [--fetch] TAG origin/BRANCH
