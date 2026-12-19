@@ -19,10 +19,15 @@ Upgrade steps:
 - `DEVELOPMENT.md` has a "Template updates" section, and the update PR body links each template's changelog and diff. The no-App issue links the update App's setup in full.
 - Set `--data docs_deploy=false` when copying or updating to keep the docs build and checks when your own workflow publishes the site. See [Documentation site](docs/usage.md#documentation-site).
 - A failed push run on `main` in a workflow that deploys (`ts.yml` for a web app, `site.yml`, and `docs.yml` when it deploys) opens an issue through `report-failure.yml`, or comments on the open one. A red `main` used to skip the deploy with no notice.
+- A project that keeps its own `package.json` at the root, such as browser tests for its docs, gets the `npm` ecosystem in `dependabot.yml` and a weekly `root: pnpm audit` job in `advisories.yml`. Copier reads that file on `copier update` and on a `copier copy` into the repo. A project without one sees Copier warn that `package.json` was not found; that warning is harmless.
+- `links.yml`, `fair.yml`, `cold-install.yml`, `docker.yml`, `scorecard.yml` and a data pipeline's `python.yml` open an issue through `report-failure.yml` when a scheduled run fails, or comment on the open one, as the other scheduled workflows already did. A failed weekly run used to go unseen.
 
 ### Changed
 
 - A new web app's `DESIGN.md` and `PRODUCT.md` stubs ask for principles and their reasons, not the sizes, breakpoints and wording the code already holds. Existing projects keep their own copies.
+- `just og-card` runs the Playwright that a package locks, with `pnpm exec`: the Starlight docs' own, or the one in a root `package.json` of the project's. Only a project with neither still fetches the pinned version with `pnpm dlx`.
+- `required-version` under `[tool.uv]` is now `>=0.13.7`, the oldest uv that writes the same `uv.lock`, and no longer moves with the uv that CI pins. Dependabot runs an older uv than CI, and its uv updates failed with `tool_version_not_supported` whenever the floor passed it.
+- `DEVELOPMENT.md` says to set the version in each manifest, and in a citable project to update `CITATION.cff` and run `just citation`, before `just release X.Y.Z`, which refuses a version they do not carry.
 - `pnpm audit` runs in a job of its own in `ts.yml`, `site.yml` and `docs.yml`. No ruleset requires it and no deploy waits on it, so an advisory published upstream no longer blocks a merge or a production deploy. It still runs on every pull request and push, and `advisories.yml` still repeats it weekly.
 - **Breaking:** Renovate projects get template updates from `copier-update.yml`, as Dependabot projects do, and Renovate's Copier manager is off: it committed conflict markers into project files. See [decision 0014](docs/decisions/0014-one-template-updater-for-both-bots.md).
 - The Rust workflows install the toolchain with `rustup` instead of `dtolnay/rust-toolchain`. That action's moving `v1` tag failed zizmor's `ref-version-mismatch` audit in the `git hooks` check each time the tag moved.

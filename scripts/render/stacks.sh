@@ -228,10 +228,13 @@ test -f x/.github/workflows/python-release.yml
 node_major=$(pin node_version | tr -d '"')
 for r in a c x st h; do grep -qxF "$node_major" "$r/.node-version"; done
 for r in w i; do test ! -e "$r/.node-version"; done
-uv_requirement=$(printf 'required-version = ">=%s"' "$(pin uv_version)")
+# The uv floor is its own answer, not the CI pin, which moves with the dependency bot;
+# the pin must still meet it.
+uv_requirement=$(printf 'required-version = ">=%s"' "$(pin uv_min)")
 for manifest in a/pyproject.toml c/api/pyproject.toml h/docs-site/pyproject.toml; do
   grep -qxF "$uv_requirement" "$manifest"
 done
+test "$(printf '%s\n' "$(pin uv_min)" "$(pin uv_version)" | sort -V | head -1)" = "$(pin uv_min)"
 # platforms: a weekly platforms.yml with one job per stack on macOS and Windows that runs
 # the tests without lint or types, never a required check. Off unless selected or defaulted.
 uv run --no-project --with pyyaml python - <<'PY'

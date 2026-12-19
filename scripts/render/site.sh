@@ -88,6 +88,14 @@ grep -qF 'playwright@' r/justfile
   grep -qF '"$PWD/web/public/og.png"' d/justfile
 }
 grep -qF 'pnpm -C web exec playwright screenshot' d/justfile
+# Playwright runs from the lockfile where a package has it: the Starlight docs (st) and a root
+# package.json that lists it (rp). Only a render with neither (x) fetches it with dlx.
+grep -qF 'pnpm -C docs-site exec playwright screenshot' st/justfile
+grep -qx '    pnpm install --frozen-lockfile' rp/justfile
+grep -qF 'pnpm exec playwright screenshot' rp/justfile
+(lacks -q 'pnpm dlx' st/justfile)
+(lacks -q 'pnpm dlx' rp/justfile)
+grep -qF 'pnpm dlx playwright@' x/justfile
 grep -qx '<!-- project edit -->' r/docs/og-card.html
 grep -qF 'content="https://example-org.github.io/site-me/og.png"' y/site/src/layouts/Base.astro || grep -qF '"https://example-org.github.io/site-me/og.png"' y/site/src/layouts/Base.astro
 # The description is escaped in the card and the alt text.

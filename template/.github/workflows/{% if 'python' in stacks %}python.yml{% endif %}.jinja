@@ -148,7 +148,7 @@ jobs:
   revisions:
     # Weekly only. Comments on one open issue when a publisher served new bytes for a
     # source the committed fetch log already had. A source with a `sha256` pin never gets
-    # here: its new bytes fail `fetch`. The only job that may write issues.
+    # here: its new bytes fail `fetch`. notify reports a failed job.
     name: report revised sources
     needs: check
     if: {% raw %}${{ !cancelled() && github.event_name == 'schedule' }}{% endraw %}
@@ -209,4 +209,18 @@ jobs:
       # Reads the source without importing it, so the package needs no install. Runs
       # from the root: griffe resolves --search against the repository root at the tag.
       - run: uvx --exclude-newer "1 week" griffe@{{ griffe_version }} check --search {{ python_dir if python_layout == 'flat' else python_prefix ~ 'src' }} --format github {{ module_name }}
+{%- endif %}
+{%- if python_kind == 'data-pipeline' %}
+
+  notify:
+    # Scheduled runs only. Opens one issue, or comments on the open one, when a job above fails.
+    name: "python: report failure"
+    needs: {{ ['check', 'revisions'] + (['api'] if publish_to_pypi and python_api | default(false) else []) }}
+    # A job that runs past timeout-minutes ends cancelled, not failed.
+    if: always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    permissions:
+      issues: write # opens or comments on the failure issue
+    uses: $/.github/workflows/report-failure.yml
+    with:
+      title: Weekly data pipeline run failed
 {%- endif %}
