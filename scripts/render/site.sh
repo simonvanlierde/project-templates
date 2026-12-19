@@ -6,6 +6,12 @@
 # which only the deploy job may publish to Pages, and a preview Worker per open, ready PR,
 # deployed from that build through the web app's own script.
 pnpm_pin=$(pin pnpm_version)
+wrangler_pin=$(pin wrangler_version)
+# The builds run in copies, so every other area sees the case renders as cases left them.
+# ci.yml's browser step reads the builds here.
+sw=$out/site-work
+mkdir "$sw"
+for r in m h k x y cfp; do cp -a "$r" "$sw/$r"; done
 grep -qF "\"packageManager\": \"pnpm@$pnpm_pin\"" d/web/package.json
 for r in x r d; do
   for f in site/index.html site/style.css site/main.mjs wrangler.site.jsonc .github/workflows/site.yml .github/workflows/preview-retire.yml; do
@@ -40,10 +46,11 @@ for r in x r d; do
   (! grep -q 'just site' <<<"$preview_job")
   grep -qx '          name: github-pages' <<<"$preview_job"
   grep -qF "if: github.event_name == 'pull_request' && !github.event.pull_request.draft && github.head_ref != 'chore/copier-update' && !endsWith(github.event.pull_request.user.login, '[bot]') && !endsWith(github.actor, '[bot]')" <<<"$preview_job"
+  grep -qxF "        run: '\"\$GITHUB_WORKSPACE/.github/scripts/pr-still-open.sh\"'" <<<"$preview_job"
   # shellcheck disable=SC2016
-  grep -qF 'gh api "repos/$REPO/pulls/$PR" --jq '\''.state + " " + (.draft|tostring)'\''' <<<"$preview_job"
+  grep -qF 'gh api "repos/$REPO/pulls/$PR" --jq '\''.state + " " + (.draft|tostring)'\''' "$r/.github/scripts/pr-still-open.sh"
   # shellcheck disable=SC2016
-  grep -qF '[ "$state" != "open false" ]' <<<"$preview_job"
+  grep -qF '[ "$state" != "open false" ]' "$r/.github/scripts/pr-still-open.sh"
   # The PR-state check is its own step, which the deploy step waits on and shares no token with.
   grep -qx '        id: pr' <<<"$preview_job"
   grep -qF "steps.pr.outputs.open == 'true'" <<<"$preview_job"
@@ -245,6 +252,18 @@ test -f "$out/st-build/Cargo.toml"
   exit 1
 }
 grep -qF 'href="/star-me/guide/"' "$out/st-build/_docs/index.html"
+# A Rust repo with the Starlight docs installs Node packages too: it ignores node_modules/, its
+# DEVELOPMENT.md asks for pnpm, and the YAML hooks leave the real lockfile the build wrote alone.
+grep -qx 'node_modules/' st/.gitignore
+grep -qF '[pnpm](https://pnpm.io)' st/DEVELOPMENT.md
+rm -rf st-hooks
+cp -R st st-hooks
+cp "$out/st-build/docs-site/pnpm-lock.yaml" st-hooks/docs-site/
+git -C st-hooks init -q
+git -C st-hooks add -A
+(cd st-hooks && quiet uvx -q "prek${PREK_VERSION:+@$PREK_VERSION}" run --all-files check-yaml yamlfmt yamllint)
+git -C st-hooks diff --quiet docs-site/pnpm-lock.yaml
+rm -rf st-hooks
 # The page-weight budget passes, with the base read from astro.config.mjs; a page over it fails.
 (cd "$out/st-build" && just docs-page-weight) >starlight-weight.log 2>&1 || {
   cat starlight-weight.log >&2
@@ -333,12 +352,12 @@ for r in a c x w; do
 done
 (lacks -q '"docs: build"' c/.github/rulesets/main-checks.json)
 # A strict build refuses a fresh render until the docs dependencies have a lockfile.
-if (cd m && just docs) >zensical-unlocked.log 2>&1; then
+if (cd "$sw/m" && just docs) >zensical-unlocked.log 2>&1; then
   echo "Zensical built without a lockfile" >&2
   exit 1
 fi
 grep -qF 'uv.lock' zensical-unlocked.log
-test ! -e m/docs-site/uv.lock
+test ! -e "$sw/m/docs-site/uv.lock"
 # A docs migration must keep an existing application workspace's lock and Python range.
 (
   workspace=$(mktemp -d)
@@ -385,19 +404,19 @@ TOML
   grep -qx -- 'python' without-url.log
 )
 # A real strict build: the API reference from the docstrings, and the badge pages.
-(cd m && just docs-sync docs && just docs-page-weight) >zensical-weight.log 2>&1 || {
+(cd "$sw/m" && just docs-sync docs && just docs-page-weight) >zensical-weight.log 2>&1 || {
   cat zensical-weight.log >&2
   exit 1
 }
 grep -q '^reference/index.html ' zensical-weight.log
-grep -qF 'Add two numbers' m/_docs/reference/index.html
+grep -qF 'Add two numbers' "$sw/m/_docs/reference/index.html"
 # Code blocks carry no empty line-anchor links, which axe flags as links without a name.
-grep -qF '<code>' m/_docs/reference/index.html
-(lacks -q '__codelineno' m/_docs/reference/index.html)
-(cd h && just docs-sync docs)
-test -f h/_docs/assurance-case/index.html
+grep -qF '<code>' "$sw/m/_docs/reference/index.html"
+(lacks -q '__codelineno' "$sw/m/_docs/reference/index.html")
+(cd "$sw/h" && just docs-sync docs)
+test -f "$sw/h/_docs/assurance-case/index.html"
 # k's flat package: mkdocstrings finds the module at the root, through paths = ["."].
-(cd k && just docs-sync docs)
+(cd "$sw/k" && just docs-sync docs)
 # A private repo's page has no links into the repo, which its readers cannot open.
 (lacks -rq 'github.com/' hush-plain/site hush-astro/site/src)
 grep -q 'href="https://github.com/.*/issues"' x/site/index.html
@@ -437,12 +456,12 @@ test "$(grep -c '^          - {slug: ' s/.github/workflows/preview-retire.yml)" 
 grep -qxF "          version: \"$pnpm_pin\"" x/.github/workflows/site.yml
 grep -qx '          package_json_file: web/package.json' d/.github/workflows/site.yml
 # The starter page builds as it is.
-(cd x && just site) >site-build.log 2>&1 || {
+(cd "$sw/x" && just site) >site-build.log 2>&1 || {
   cat site-build.log >&2
   exit 1
 }
-test -f x/_site/index.html
-test -f x/_site/main.mjs
+test -f "$sw/x/_site/index.html"
+test -f "$sw/x/_site/main.mjs"
 # The page-weight budget runs after the build, in CI and by hand, and passes on the starter.
 for r in x r d y t; do
   test -f "$r/.github/scripts/page-weight.mjs"
@@ -454,13 +473,13 @@ grep -qx '    node .github/scripts/page-weight.mjs _site' x/justfile
 grep -qx '    node .github/scripts/page-weight.mjs site/dist /site-me' y/justfile
 sed -n '/^check:/,/^$/p' y/justfile | has -qx '    @just site-page-weight'
 for r in a w; do test ! -e "$r/.github/scripts/page-weight.mjs"; done
-(cd x && just site-page-weight) >x-page-weight.log 2>&1 || {
+(cd "$sw/x" && just site-page-weight) >x-page-weight.log 2>&1 || {
   cat x-page-weight.log >&2
   exit 1
 }
 # The starter's own stylesheet and module count, through their relative links.
 x_kb=$(awk '$1 == "index.html" { print $2 }' x-page-weight.log)
-awk -v kb="$x_kb" -v min="$(cat x/_site/index.html x/_site/style.css x/_site/main.mjs | gzip -c | wc -c)" 'BEGIN { exit !(kb * 1000 >= min * 0.9) }'
+awk -v kb="$x_kb" -v min="$(cd "$sw/x/_site" && cat index.html style.css main.mjs | gzip -c | wc -c)" 'BEGIN { exit !(kb * 1000 >= min * 0.9) }'
 # Fixtures: a root-relative link under the base path and the module it imports count; a
 # dynamic import, a cross-origin script, a commented-out tag, 404.html and a redirect stub do not.
 # An import-looking comment warns, and a stray % in a link is a file name, not an error.
@@ -530,9 +549,6 @@ cp x/justfile revision-fixture/
   cat site-revision.log >&2
   exit 1
 }
-# deploy-worker.sh with the site's wrangler command and config, as the workflow sets it.
-site_wrangler=$(sed -n 's/^ *WRANGLER: //p' x/.github/workflows/site.yml | sort -u)
-test "$(wc -l <<<"$site_wrangler")" = 1
 # The preview job's assembly step runs on a fake Pages artifact: the build under /<repo>/,
 # a redirect to it and the noindex header.
 assemble=$out/fake-preview-assemble
@@ -548,9 +564,6 @@ print(run)' x/.github/workflows/site.yml >"$assemble/step.sh"
 grep -qx '<h1>hi</h1>' "$assemble/_site/cli-me/index.html"
 grep -qx '/ /cli-me/ 302' "$assemble/_site/_redirects"
 grep -qx '  X-Robots-Tag: noindex' "$assemble/_site/_headers"
-(cd "$dstub/work" && env STUB="$dstub" PATH="$dstub:$PATH" GITHUB_OUTPUT="$dstub/gho" GITHUB_STEP_SUMMARY="$dstub/sum" \
-  WRANGLER="$site_wrangler" "$deploy_sh" Preview cli-me-site-pr-4 --config wrangler.site.jsonc >"$dstub/out" 2>&1)
-test "$(tail -n 1 "$dstub/calls")" = "$site_wrangler deploy --name cli-me-site-pr-4 --config wrangler.site.jsonc"
 # A nested package's knip never sees the page's files.
 jq -e '.knip | has("ignoreFiles") | not' d/web/package.json >/dev/null
 # The preview serves the build under /<repo>/, as Pages does.
@@ -637,37 +650,42 @@ done
 (lacks -q 'project edit' y/site/package.json)
 # It builds: every page, Markdown included, inside the layout.
 astro_start=$SECONDS
-(cd y && just site-sync && just site) >astro-build.log 2>&1 || {
+(cd "$sw/y" && just site-sync && just site) >astro-build.log 2>&1 || {
   cat astro-build.log >&2
   exit 1
 }
 echo "check-render: the Astro build took $((SECONDS - astro_start)) s" >&2
-test -f y/site/dist/index.html
-test -f y/site/dist/about/index.html
-grep -qxF 'unknown' y/site/dist/version.txt
-grep -qF 'Revision: unknown</p>' y/site/dist/index.html
-grep -qF '<h1>About</h1>' y/site/dist/about/index.html
-grep -qF 'href="/site-me/about/"' y/site/dist/index.html
+test -f "$sw/y/site/dist/index.html"
+test -f "$sw/y/site/dist/about/index.html"
+grep -qxF 'unknown' "$sw/y/site/dist/version.txt"
+grep -qF 'Revision: unknown</p>' "$sw/y/site/dist/index.html"
+grep -qF '<h1>About</h1>' "$sw/y/site/dist/about/index.html"
+grep -qF 'href="/site-me/about/"' "$sw/y/site/dist/index.html"
 # The Astro build's links carry the Pages base path, which the budget strips.
-(cd y && just site-page-weight) >y-page-weight.log 2>&1 || {
+(cd "$sw/y" && just site-page-weight) >y-page-weight.log 2>&1 || {
   cat y-page-weight.log >&2
   exit 1
 }
 grep -q '^about/index.html ' y-page-weight.log
-test -f y/site/pnpm-lock.yaml
+test -f "$sw/y/site/pnpm-lock.yaml"
 # just site-serve serves each starter at the address its comment names. The port must be
 # free first: astro dev leaves the process group, so the cleanup kills what holds the port.
 site_serve() { # render, URL, text the page holds, recipe
   local recipe=${4:-site-serve} pid rc=0
-  local log=$out/$1-$recipe.log
+  local log=$out/${1##*/}-$recipe.log
   if [ "$recipe" = site-serve ]; then grep -qF "at $2" "$1/justfile"; fi
   (! fuser -s -n tcp 4321) || {
     echo "check-render: port 4321 is in use; stop what serves it" >&2
     return 1
   }
-  (cd "$1" && exec setsid just "$recipe") >"$log" 2>&1 &
+  (cd "$1" && exec setsid just "$recipe") >"$log" 2>&1 {port_lock}>&- &
   pid=$!
-  curl -fsS --retry 60 --retry-connrefused --retry-delay 1 --max-time 10 -o "$log.html" "$2" && grep -qF "$3" "$log.html" || rc=$?
+  # A dev server's first start installs and compiles, which takes minutes on a loaded host.
+  curl -fsS --retry 180 --retry-max-time 180 --retry-connrefused --retry-delay 1 --max-time 10 -o "$log.html" "$2" || {
+    rc=$?
+    echo "check-render: just $recipe in $1 served nothing at $2 within 180 s" >&2
+  }
+  [ "$rc" -ne 0 ] || grep -qF "$3" "$log.html" || rc=$?
   kill -- "-$pid" 2>/dev/null || true
   fuser -s -k -n tcp 4321 || true
   wait "$pid" || true
@@ -680,12 +698,26 @@ site_serve() { # render, URL, text the page holds, recipe
     return 1
   }
 }
-# setsid, flock and `fuser -n` are Linux-only, so macOS runs skip this; CI runs it.
-if command -v setsid >/dev/null && command -v fuser >/dev/null && command -v flock >/dev/null; then
-  # The recipe's port is fixed, so runs in other worktrees take turns here.
-  exec {port_lock}>"${TMPDIR:-/tmp}/check-render-port-4321.lock"
-  flock "$port_lock"
-  site_serve y http://localhost:4321/site-me/ 'href="/site-me/about/"'
+# setsid, flock and `fuser -n` are Linux-only, so macOS runs skip this; CI fails without them.
+if ! command -v setsid >/dev/null || ! command -v fuser >/dev/null || ! command -v flock >/dev/null; then
+  [ -z "${CI:-}" ] || {
+    echo "check-render: the dev-server checks need setsid, fuser and flock" >&2
+    exit 1
+  }
+else
+  # The recipe's port is fixed, so runs in other worktrees and sessions take turns here.
+  # Not $TMPDIR, which differs per session. Made writable by all and opened read-only: in a
+  # sticky /var/tmp the kernel refuses to open another user's file for writing.
+  # Background jobs close the descriptor, or a server left running would keep the lock.
+  port_lock_file=/var/tmp/check-render-port-4321.lock
+  [ -e "$port_lock_file" ] || (umask 0 && : >"$port_lock_file") 2>/dev/null || true
+  exec {port_lock}<"$port_lock_file"
+  flock -w 1800 "$port_lock" || {
+    echo "check-render: waited 30 minutes for $port_lock_file, which these hold:" >&2
+    fuser -v "$port_lock_file" >&2 || true
+    exit 1
+  }
+  site_serve "$sw/y" http://localhost:4321/site-me/ 'href="/site-me/about/"'
   # astro dev prints the address without the Pages base, so the recipe prints it whole.
   grep -qxF 'Open http://localhost:4321/site-me/' "$out/y-site-serve.log"
   # Both Markdown links and the social card must use the mount the preview advertises.
@@ -699,7 +731,7 @@ if command -v setsid >/dev/null && command -v fuser >/dev/null && command -v flo
     grep -qF "content=\"https://example-org.github.io${path%/}/og.png\"" "$out/st-build-docs-serve.log.html"
     mv st-build/docs-site/astro.config.mjs.bak st-build/docs-site/astro.config.mjs
   done
-  site_serve x http://localhost:4321/ '<script type="module" src="main.mjs"></script>'
+  site_serve "$sw/x" http://localhost:4321/ '<script type="module" src="main.mjs"></script>'
   # A busy port is an error, not a silent move to 4322.
   # Astro listens on ::1 and the plain recipe on 127.0.0.1, so hold both.
   python3 -c 'import socket, time
@@ -710,7 +742,7 @@ for family, host in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
     s.listen()
     globals()[host] = s
 print("holding", flush=True)
-time.sleep(120)' >"$out/port-holder.log" 2>&1 &
+time.sleep(600)' >"$out/port-holder.log" 2>&1 {port_lock}>&- &
   holder=$!
   # The holder must own the port, or a server left from above passes the check for it.
   for _ in $(seq 50); do
@@ -721,11 +753,12 @@ time.sleep(120)' >"$out/port-holder.log" 2>&1 &
   grep -q holding "$out/port-holder.log" || {
     cat "$out/port-holder.log" >&2
     fuser -v -n tcp 4321 >&2 || true
+    kill "$holder" 2>/dev/null || true
     exit 1
   }
   for r in x y; do
     # setsid and kill the group: timeout alone stops just and orphans the dev server.
-    (cd "$r" && exec setsid timeout 60 just site-serve) >"$out/$r-site-busy.log" 2>&1 &
+    (cd "$sw/$r" && exec setsid timeout 180 just site-serve) >"$out/$r-site-busy.log" 2>&1 {port_lock}>&- &
     busy=$!
     rc=0
     wait "$busy" || rc=$?
@@ -744,13 +777,20 @@ time.sleep(120)' >"$out/port-holder.log" 2>&1 &
   wait "$holder" 2>/dev/null || true
   exec {port_lock}>&-
 fi
-# The deploy job's gate: it deploys only when Pages deploys from Actions, skips with a
+# The Pages deploy job's gate: it deploys only when Pages deploys from Actions, skips with a
 # notice while Pages is off (404), and fails on any other error. Run against a stub gh.
+# Every Pages deploy job runs it from a sparse checkout of .github/scripts.
+n=0
+for wf in */.github/workflows/{docs,site}.yml; do
+  deploys=$(grep -c 'uses: actions/deploy-pages@' "$wf" || true)
+  test "$(grep -cxF "        run: '\"\$GITHUB_WORKSPACE/.github/scripts/pages-gate.sh\"'" "$wf" || true)" = "$deploys"
+  [ "$deploys" = 0 ] || sed -n '/^  deploy:$/,/^  [a-z]/p' "$wf" | has -qx '          sparse-checkout: .github/scripts'
+  n=$((n + deploys))
+done
+test "$n" -ge 4
 gate_sh=$out/fake-pages-gate
 mkdir -p "$gate_sh"
-sed -n '/^  deploy:$/,/^  [a-z]/p' x/.github/workflows/site.yml |
-  sed -n '/^          if build=/,/^          echo "run=false"/s/^          //p' >"$gate_sh/gate.sh"
-test -s "$gate_sh/gate.sh"
+cp x/.github/scripts/pages-gate.sh "$gate_sh/gate.sh"
 cat >"$gate_sh/gh" <<'STUB'
 #!/usr/bin/env bash
 [ "$*" = 'api repos/o/r/pages --jq .build_type' ] || { echo "gh: unexpected call: $*" >&2; exit 2; }
@@ -848,9 +888,9 @@ test ! -e x/site/worker
 test ! -e cfa/site/worker
 grep -qx '    node --test site/worker/index.test.mjs' cfp/justfile
 (lacks -q 'node --test' x/justfile cfa/justfile)
-(cd cfp && just site >/dev/null 2>&1)
-test -f cfp/_site/index.html
-test ! -e cfp/_site/worker
+(cd "$sw/cfp" && just site >/dev/null 2>&1)
+test -f "$sw/cfp/_site/index.html"
+test ! -e "$sw/cfp/_site/worker"
 sed -n '/^  build:$/,/^  deploy:$/p' cfp/.github/workflows/site.yml | has -q 'uses: actions/setup-node@'
 (sed -n '/^  build:$/,/^  deploy:$/p' x/.github/workflows/site.yml | lacks -q 'uses: actions/setup-node@')
 # A custom domain goes to production alone, as --domain: previews deploy the same config.
@@ -974,23 +1014,22 @@ done
 # The recipe's stamp turns the card's URL into a cache-busting one.
 sed -E -i.bak 's/og\.png(\?v=[0-9a-f]+)?"/og.png?v=deadbeef"/' "$out/st-build/docs-site/astro.config.mjs"
 grep -qx 'const OG = "og.png?v=deadbeef";' "$out/st-build/docs-site/astro.config.mjs"
-# The CI job audits every render under $out with zizmor, which would read the .github/workflows
-# that installed packages ship inside node_modules. The build is done, so the packages go.
+# The build is done, so its packages go: they hold hundreds of megabytes.
 rm -rf "$out/st-build/docs-site/node_modules"
 (lacks -rq 'og_image' a/)
 for t in 'og:title" content="mutate-me"' 'og:image" content="https://example-org.github.io/mutate-me/assets/og.png' 'og:image:alt"' 'twitter:card" content="summary_large_image"'; do
-  grep -qF "$t" m/_docs/index.html
+  grep -qF "$t" "$sw/m/_docs/index.html"
 done
 # With a description set (k), the head carries it and the alt text; without one (m) neither prints None.
-(lacks -q 'content="None"' m/_docs/index.html)
-grep -qF 'name="description" content="Mutates &quot;the&quot; tests &amp; more."' k/_docs/index.html
-grep -qF 'og:description" content="Mutates &quot;the&quot; tests &amp; more."' k/_docs/index.html
-grep -qF 'og:image:alt" content="adopt-me: Mutates &quot;the&quot; tests &amp; more."' k/_docs/index.html
+(lacks -q 'content="None"' "$sw/m/_docs/index.html")
+grep -qF 'name="description" content="Mutates &quot;the&quot; tests &amp; more."' "$sw/k/_docs/index.html"
+grep -qF 'og:description" content="Mutates &quot;the&quot; tests &amp; more."' "$sw/k/_docs/index.html"
+grep -qF 'og:image:alt" content="adopt-me: Mutates &quot;the&quot; tests &amp; more."' "$sw/k/_docs/index.html"
 # A site_url without its trailing slash still gives an absolute image URL and the bare home title.
-cp -R m "$out/m-noslash"
-sed -i.bak 's#^site_url = "\(.*\)/"$#site_url = "\1"#' "$out/m-noslash/zensical.toml"
-grep -qx 'site_url = "https://example-org.github.io/mutate-me"' "$out/m-noslash/zensical.toml"
-uv run python - "$out/m-noslash/docs/index.md" <<'PYTEST'
+cp -R "$sw/m" "$sw/m-noslash"
+sed -i.bak 's#^site_url = "\(.*\)/"$#site_url = "\1"#' "$sw/m-noslash/zensical.toml"
+grep -qx 'site_url = "https://example-org.github.io/mutate-me"' "$sw/m-noslash/zensical.toml"
+uv run python - "$sw/m-noslash/docs/index.md" <<'PYTEST'
 from pathlib import Path
 import sys
 page = Path(sys.argv[1])
@@ -999,11 +1038,11 @@ description: 'Page "<b>" tags & more'
 ---
 """ + page.read_text())
 PYTEST
-(cd "$out/m-noslash" && just docs >/dev/null 2>&1)
-grep -qF 'og:image" content="https://example-org.github.io/mutate-me/assets/og.png' "$out/m-noslash/_docs/index.html"
-grep -qF 'og:title" content="mutate-me"' "$out/m-noslash/_docs/index.html"
+(cd "$sw/m-noslash" && just docs >/dev/null 2>&1)
+grep -qF 'og:image" content="https://example-org.github.io/mutate-me/assets/og.png' "$sw/m-noslash/_docs/index.html"
+grep -qF 'og:title" content="mutate-me"' "$sw/m-noslash/_docs/index.html"
 
-uv run python - "$out/m-noslash/_docs/index.html" k/_docs/index.html <<'PYTEST'
+uv run python - "$sw/m-noslash/_docs/index.html" "$sw/k/_docs/index.html" <<'PYTEST'
 from html.parser import HTMLParser
 from pathlib import Path
 import sys

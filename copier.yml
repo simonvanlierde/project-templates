@@ -789,13 +789,15 @@ python_version:
 
 # A library's requires-python floor and the oldest version its CI tests. SPEC 0
 # supports a Python release for three years, about three minors, so the default is
-# two minors below python_version, and never below the template's own 3.12.
+# two minors below python_version, and never below 3.13, the oldest SPEC 0 still
+# supports (3.12 left it in 2026-Q4), unless python_version itself is older. The
+# validator still takes a stored 3.12.
 python_min:
   type: str
   when: "{{ 'python' in stacks and python_kind == 'library' }}"
   ask: "{{ customise }}"
   help: Oldest Python the library supports (requires-python, tested in CI)
-  default: "3.{{ [python_version.split('.')[1] | int - 2, 12] | max }}"
+  default: "3.{{ [[python_version.split('.')[1] | int - 2, 13] | max, python_version.split('.')[1] | int] | min }}"
   validator: >-
     {% if not python_min|regex_search('^3\\.(1[2-9]|[2-9][0-9])$') %}
     Give a version from 3.12 up, as `3.13`: the template uses `type` statements.
@@ -1132,8 +1134,9 @@ prek_version:
   when: false
   default: 0.5.7
 
-# The govulncheck a new go.mod requires as a tool. Dependabot bumps it in the
-# project after that.
+# govulncheck. A binary's new go.mod requires it as a tool, which Dependabot bumps after
+# that. A library runs it with `go run`, as gremlins, so the x/ modules it needs stay out
+# of every consumer's module graph; `copier update` moves its version.
 # renovate: datasource=go depName=golang.org/x/vuln
 govulncheck_version:
   type: str

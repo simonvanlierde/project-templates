@@ -41,7 +41,7 @@ def main() -> None:
 if __name__ == "__main__":
     main()
 {%- else -%}
-{%- if python_kind == 'data-pipeline' -%}
+{%- if pipeline -%}
 """Entrypoint for the container image: fetch, build and validate, as `just pipeline` does."""
 
 import sys

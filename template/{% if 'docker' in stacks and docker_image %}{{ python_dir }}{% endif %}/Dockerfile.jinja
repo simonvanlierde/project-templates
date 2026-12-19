@@ -43,7 +43,7 @@ LABEL org.opencontainers.image.source="https://github.com/{{ github_user }}/{{ s
       org.opencontainers.image.title={{ project_name | to_json(ensure_ascii=False) | replace('$', '\\$') }}
 
 RUN groupadd --system --gid 1001 app \
- && useradd --system --uid 1001 --gid app --no-create-home app
+ && useradd --uid 1001 --gid app --no-create-home app
 
 WORKDIR /app
 
@@ -61,7 +61,7 @@ ENV PATH="/app/.venv/bin:$PATH" \
 # interface for the published port to reach it.
 ENV HOST=0.0.0.0 \
     PORT={{ app_port }}
-{%- elif python_kind == 'data-pipeline' %}
+{%- elif pipeline %}
 
 # The stages read ./sources.toml and write ./data/. pyproject.toml names the data
 # package. data/ belongs to the app user, so a fresh named volume mounted there does too.
@@ -78,7 +78,7 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD ["python", "-c", "import urllib.request as r,sys; sys.exit(0 if r.urlopen('http://127.0.0.1:{{ app_port }}/health').status==200 else 1)"]
 {%- endif %}
 
-{% if python_kind == 'data-pipeline' -%}
+{% if pipeline -%}
 # Fetch, build and validate, as `just pipeline` does, then exit.
 {% elif python_kind != 'web-service' -%}
 # NOTE: runs once and exits. Replace with your real entrypoint in src/{{ module_name }}/__main__.py.

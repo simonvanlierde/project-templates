@@ -549,9 +549,9 @@ def run(path, step, work, **extra):
                           capture_output=True, text=True), runner
 def tracked_lock(work, content="locked"):
     (work / "Cargo.lock").write_text(content)
-    git = ["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
-           "-c", "user.name=CI", "-c", "user.email=ci@example.org"]
-    env = {"PATH": os.environ["PATH"], "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+    git = ["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"]
+    env = {k: v for k, v in os.environ.items() if k == "PATH" or k.startswith(("GIT_AUTHOR_", "GIT_COMMITTER_"))}
+    env |= {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
     for args in (["init", "-q"], ["add", "Cargo.lock"], ["commit", "-qm", "lock"]):
         subprocess.run(git + args, cwd=work, env=env, check=True)
 

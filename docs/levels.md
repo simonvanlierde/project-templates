@@ -1,4 +1,4 @@
-# Levels
+# Repo levels
 
 `level` sets how much a public repo commits to. Each level adds requirements to the one below it:
 

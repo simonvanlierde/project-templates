@@ -32,19 +32,22 @@ grep -qx '    @just rs-check' a/justfile
 # go library: a package named from the slug, its Example importing it under that
 # name, since render-me is not an identifier.
 test -f a/.golangci.yml
-grep -qx 'tool golang.org/x/vuln/cmd/govulncheck' a/go.mod
+# A library runs govulncheck with `go run`, so no tool line pulls x/ modules into its
+# consumers' module graph; a binary (c) keeps it as a go.mod tool.
+(lacks -q 'govulncheck' a/go.mod)
+grep -qx 'tool golang.org/x/vuln/cmd/govulncheck' c/services/tool/go.mod
 test -f a/renderme.go
 test ! -e a/main.go
 grep -qF 'renderme "github.com/example-org/render-me"' a/example_test.go
 grep -qx '    @just go-check' a/justfile
-# govulncheck fails until go-sync writes go.sum, so the setup in DEVELOPMENT.md runs it.
-grep -q '^just go-sync' a/DEVELOPMENT.md
+# go-sync writes go.sum, so the setup in DEVELOPMENT.md runs it. Set up uses the after-copy
+# message's sync recipes for every stack, not the tools under them.
+for p in py ts rs go; do grep -q "^just $p-sync" a/DEVELOPMENT.md; done
+(lacks -qE '^(uv sync|pnpm install)' a/DEVELOPMENT.md)
 grep -q 'id: golangci-lint$' a/.pre-commit-config.yaml
 grep -q golang.go a/.vscode/extensions.json
 grep -q 'package-ecosystem: gomod' a/.github/dependabot.yml
-# One cooldown for every ecosystem and update type: a week.
-# The exception: the author's own hooks (and sourceledger, in a data pipeline), in a project of his only.
-test "$(grep -cx '    cooldown: {default-days: 7}' a/.github/dependabot.yml)" = "$(grep -c 'package-ecosystem:' a/.github/dependabot.yml)"
+# Every update waits a week (parse.sh checks each render). The exception: the author's own hooks (and sourceledger, in a data pipeline), in a project of his only.
 (lacks -q 'simonvanlierde' a/.github/dependabot.yml)
 # Only the template's own `gh:` source gets a lookup override: no author-specific rule.
 (lacks -q "matchPackageNames: \\['simonvanlierde/" d/renovate.json5)
@@ -136,6 +139,8 @@ test "$(grep -c '^      - "127.0.0.1:' b/compose.yaml)" = 1
 # d data-pipeline) run once and exit: no port, healthcheck, watch or restart loop.
 grep -qx 'EXPOSE 8000' b/svc/Dockerfile
 grep -q '^HEALTHCHECK ' b/svc/Dockerfile
+# A fixed uid above 999 with --system makes useradd warn on every build.
+grep -qx ' && useradd --uid 1001 --gid app --no-create-home app' b/svc/Dockerfile
 grep -qx '    restart: unless-stopped' b/compose.yaml
 grep -qx 'app_port: 8000' b/.copier-answers.yml
 (lacks -qE '^(EXPOSE|HEALTHCHECK) ' a/Dockerfile c/api/Dockerfile d/pipe/Dockerfile)
@@ -225,7 +230,7 @@ test -f x/.github/workflows/python.yml
 (lacks -q 'griffe' x/.github/workflows/python.yml)
 test -f x/.github/workflows/python-release.yml
 # Local versions use the same inputs as the generated workflows.
-node_major=$(pin node_version | tr -d '"')
+node_major=$(pin node_version)
 for r in a c x st h; do grep -qxF "$node_major" "$r/.node-version"; done
 for r in w i; do test ! -e "$r/.node-version"; done
 uv_requirement=$(printf 'required-version = ">=%s"' "$(pin uv_version)")

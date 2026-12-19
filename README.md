@@ -33,7 +33,9 @@ git hooks (`prek`). If you have `uv` but not Copier, use `uvx copier` instead of
 Create an empty repo and run Copier:
 
 ```sh
-mkdir myproject && cd myproject && git init -b main
+mkdir myproject
+cd myproject
+git init -b main
 copier copy gh:simonvanlierde/project-templates "$PWD"
 ```
 

@@ -8,11 +8,11 @@ Notes for coding agents working on this Copier template. `just` lists the comman
   `scripts/check-render.sh`, which renders every answer set with `--vcs-ref=HEAD`
   (uncommitted edits included). A new question, answer or file adds a render to
   `scripts/render/cases.sh` and its checks to that area's file in `scripts/render/`.
-  The files run in the order check-render.sh sources them, and later checks read
-  state that earlier ones leave, so add to a file rather than reorder. CI runs cases.sh
-  once, then the other areas in the `render-checks` groups in ci.yml, each on its own copy
-  of the renders. A check that reads a render, file or variable another area makes goes in
-  that area's group, and a cases.sh variable a later area reads goes into `.cases-vars`.
+  cases.sh renders first; every other area reads only the cases renders, so it runs
+  alone, again on the same output, or in any `render-checks` group in ci.yml. An area
+  builds or edits only in its own copy of a render, never in the render itself; each
+  check-render.sh run first removes what earlier runs left beside the cases renders. A new
+  area goes into `all_areas` and one ci.yml group; the refusals area checks the two agree.
 - The cases area tags HEAD only in a private clone under OUT, so cases runs share no ref:
   they can overlap in one worktree or many, and a `git fetch` cannot break them.
 - A render from an untagged commit records your local path as `_src_path`. Render a

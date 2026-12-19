@@ -26,7 +26,7 @@ quiet() {
 # The repo root, for the areas that cd away from it.
 repo=$PWD
 # The default of a version question in copier.yml.
-pin() { sed -n "/^$1:/,/^\$/s/^  default: //p" "$repo/copier.yml"; }
+pin() { "$repo/scripts/pin.sh" "$1"; }
 # `cmd | grep -q` fails under pipefail when grep exits on its first match while cmd is still
 # writing (SIGPIPE, exit 141). has reads all of stdin first: `cmd | has -qx line`.
 has() {
@@ -39,6 +39,56 @@ no_image() {
   test -z "$(find "$1" -name 'Dockerfile*' -not -path '*/.git/*')"
   test -f "$1/.github/workflows/compose.yml"
   test ! -e "$1/.github/workflows/docker.yml"
+}
+
+# A version ci.yml's env pins, for the tools the renders' audits run.
+ci_pin() { sed -n "s/^ *$1: *//p" "$repo/.github/workflows/ci.yml"; }
+# An audit tool missing here fails under CI and is skipped with a line locally.
+missing() {
+  if [ -n "${CI:-}" ]; then
+    echo "check-render: $1 is not installed" >&2
+    exit 1
+  fi
+  echo "check-render: $1 not installed, its checks skipped"
+}
+# No linter can parse the .jinja workflows, so the rendered ones are audited. zizmor runs
+# offline without GH_TOKEN, as in a project's own hook. jactionlint checks what zizmor
+# doesn't: unknown keys, bad `needs`, expression types, and shellcheck over every `run:`.
+audit_workflows() {
+  local r workflows=() zizmor=(uvx "zizmor@${ZIZMOR_VERSION:-$(ci_pin ZIZMOR_VERSION)}" -q "$@")
+  if [ -n "${GH_TOKEN:-}" ]; then
+    quiet "${zizmor[@]}"
+  else
+    ZIZMOR_OFFLINE=true quiet "${zizmor[@]}"
+  fi
+  if command -v jactionlint >/dev/null; then
+    for r in "$@"; do workflows+=("$r"/.github/workflows/*.yml); done
+    quiet env -u GH_TOKEN jactionlint "${workflows[@]}"
+  else
+    missing jactionlint
+  fi
+}
+# The audit area audits the cases renders. A render another area adds beside them is
+# audited after that area, once per run; a copy of a cases render, with its answers file
+# unchanged, is not.
+audited=
+audit_added() {
+  local answers r added=()
+  [ -n "${cases_sums:-}" ] || cases_sums=$(cd "$out" && for r in $cases_entries; do
+    [ ! -f "$r/.copier-answers.yml" ] || cksum <"$r/.copier-answers.yml"
+  done)
+  for answers in "$out"/*/.copier-answers.yml; do
+    [ -e "$answers" ] || continue
+    r=${answers%/.copier-answers.yml}
+    r=${r##*/}
+    if [[ $'\n'$cases_entries$'\n'$audited$'\n' == *$'\n'"$r"$'\n'* ]]; then continue; fi
+    if [[ $'\n'$cases_sums$'\n' == *$'\n'"$(cksum <"$answers")"$'\n'* ]]; then continue; fi
+    added+=("$r")
+  done
+  [ "${#added[@]}" -gt 0 ] || return 0
+  echo "check-render: auditing the workflows of ${added[*]}"
+  (cd "$out" && audit_workflows "${added[@]}")
+  audited+=$'\n'$(printf '%s\n' "${added[@]}")
 }
 
 # Independent renders run in parallel, one per core: `bg cmd...` starts one, `bg_wait`
@@ -79,13 +129,11 @@ fi
 
 out=${1:?usage: scripts/check-render.sh OUT_DIR [AREA...]}
 shift
-# The checks live in scripts/render/, one file per area, run in this order. Each file's
-# checks may read state an earlier one left: cases.sh renders first, coverage.sh reads
-# only its renders, web.sh sets up what site.sh and hooks.sh use, and later files
-# re-render d, render n and edit renders in place, so keep the order. Name areas to run
-# only those: CI runs cases, then the rest in groups that share no state, each on a copy
-# of the cases output. refusals.sh needs no other area.
-all_areas=(cases refusals coverage parse release ci stacks web site hooks recipes repo update)
+# The checks live in scripts/render/, one file per area, run in this order. cases.sh renders
+# first; every other area reads only the cases renders, so it runs alone, again on the same
+# output, or in any group. Name areas to run only those: CI runs cases, then the rest in
+# groups, each on a copy of the cases output. refusals.sh needs no cases run.
+all_areas=(cases refusals coverage parse release ci stacks web site hooks recipes repo audit update)
 [ "$#" -gt 0 ] || set -- "${all_areas[@]}"
 requested=" $* "
 for area in "$@"; do
@@ -115,7 +163,7 @@ PREK_VERSION=${PREK_VERSION:-$(sed -n 's/^ *PREK_VERSION: *//p' .github/workflow
 # shellcheck disable=SC2034 # read in scripts/render/
 copier_pin=$(pin copier_version)
 # shellcheck disable=SC2034 # read in scripts/render/
-howfairis_pin=$(sed -n '/^howfairis_version:/,/^$/s/^  default: \([^ ]*\).*/\1/p' copier.yml)
+howfairis_pin=$(pin howfairis_version)
 # shellcheck disable=SC2034 # read in scripts/render/
 copier=(uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" copy --defaults --overwrite)
 
@@ -149,6 +197,13 @@ if [[ $requested != *" cases "* ]] && [ -e "$out/.cases-vars" ]; then
     echo "check-render: the template changed since $out was rendered; run the cases area into a new directory" >&2
     exit 2
   fi
+  # Each run starts from what cases left: an earlier run's scratch files and renders go, so
+  # an area runs again on the same output and never reads what another area made.
+  # shellcheck disable=SC2154 # .cases-vars sets cases_entries
+  for entry in "$out"/* "$out"/.[!.]*; do
+    [ -e "$entry" ] || [ -L "$entry" ] || continue
+    [[ $'\n'$cases_entries$'\n' == *$'\n'"${entry##*/}"$'\n'* ]] || rm -rf "$entry"
+  done
 else
   cases_tree=$(inputs_tree)
 fi
@@ -162,8 +217,23 @@ for area in "${all_areas[@]}"; do
   esac
   # shellcheck source=/dev/null # the area files lint on their own
   source "$render/$area.sh"
-  # shellcheck disable=SC2154 # cases.sh sets d_args
-  [ "$area" != cases ] || declare -p d_args cases_tree >"$out/.cases-vars"
+  if [ "$area" = cases ]; then
+    cases_entries=$(ls -A "$out" && echo .cases-vars)
+    declare -p cases_tree cases_entries >"$out/.cases-vars"
+  fi
+  # No area leaves an absolute link in a case render: `git add -A` commits it, and it
+  # breaks once its target goes. A .venv is gitignored, and uv links its python absolutely.
+  # shellcheck disable=SC2086 # one name per line, none with a space
+  links=$(cd "$out" && [ -z "${cases_entries:-}" ] || find $cases_entries -type l -lname '/*' -not -path '*/.venv/*')
+  [ -z "$links" ] || {
+    echo "check-render: $area left absolute links in the case renders:" >&2
+    echo "$links" >&2
+    exit 1
+  }
+  case $area in
+  cases | refusals | audit) ;;
+  *) audit_added ;;
+  esac
   echo "check-render: $area done at ${SECONDS}s"
 done
 

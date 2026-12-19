@@ -1,4 +1,4 @@
-# Setting up the repo
+# Set up the repo
 
 One-time GitHub setup after [rendering the template](usage.md): making a repo public,
 protecting `main`, syncing the About box, and publishing releases.
@@ -53,6 +53,18 @@ change. It requires admin permissions and applies `.github/rulesets/main.json` v
   updates once required checks pass.
 - Applies `.github/rulesets/tags.json` so only admins can push `v*` tags.
 - Enables Dependabot security alerts (`gh api -X PUT repos/OWNER/REPO/vulnerability-alerts`).
+- In public repos, turns on secret scanning with push protection, private vulnerability
+  reporting, and CodeQL default setup.
+- Creates the `copier-update` environment, limited to `main`
+  ([the update App](updates.md#the-update-app)). With a publish answer on, it also creates
+  the release environments with required review ([Publishing](#publishing)). A web app also
+  gets the `production` environment, limited to `main`, the `preview` environment, and the
+  `bundle-growth` label.
+
+In a public repo with one maintainer, nobody else can approve your pull requests. As an
+admin, you merge your own with **Merge without waiting for requirements**. That skips the
+required checks too, so wait until they pass. Other people's pull requests still need your
+approval.
 
 > **Note**
 >

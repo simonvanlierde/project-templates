@@ -125,12 +125,12 @@ repos:
   - repo: https://github.com/rvben/rumdl-pre-commit
     rev: eaeb8abc646954face3eb41726f085385410f761 # frozen: v0.3.1
     hooks:
-      - id: rumdl
+      - id: rumdl-check
         args: [--fix, --config, template/.rumdl.toml]
 
   # The citation files and package manifests must agree (CITATION.cff is the source).
   - repo: https://github.com/simonvanlierde/citesync
-    rev: a3c5a9794449e78a33583e456af41bb24ebd240e # frozen: v0.1.0
+    rev: 68d2b9dbe330580dbcbb40b1937923b9bcbf67f1 # frozen: v0.10.0
     hooks:
       - id: citesync
         additional_dependencies: [packaging==26.3, ruamel-yaml==0.19.1, tomlkit==0.15.2]
@@ -180,6 +180,17 @@ repos:
         entry: python scripts/levels_doc.py --check
         language: python
         files: ^(levels\.toml|docs/levels\.md|CHANGELOG\.md|scripts/levels_doc\.py)$
+        pass_filenames: false
+
+  # Every question has a row in docs/usage.md; README and the chooser create the same directory.
+  - repo: local
+    hooks:
+      - id: doc-facts
+        name: docs match copier.yml and each other
+        entry: python scripts/check_doc_facts.py
+        language: python
+        additional_dependencies: [pyyaml==6.0.3]
+        files: ^(copier\.yml|README\.md|docs/(usage|choose)\.md|scripts/check_doc_facts\.py)$
         pass_filenames: false
 
   # check_level.py's tests, on small repos it writes to a temp dir.

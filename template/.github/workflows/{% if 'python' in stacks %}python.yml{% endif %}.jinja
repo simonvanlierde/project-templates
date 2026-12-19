@@ -3,7 +3,7 @@ name: python
 
 on:
 {{- push_and_pr(python_dir, 'python') }}
-{%- if python_kind == 'data-pipeline' %}
+{%- if pipeline %}
   # Weekly, to catch a publisher revising its data. This is the only run that sets TRIPWIRE.
   schedule:
     - cron: "0 6 * * 1"
@@ -30,7 +30,7 @@ env:
 
 jobs:
   check:
-    name: "python: lint, types, {% if python_kind == 'data-pipeline' %}pipeline, {% endif %}tests"
+    name: "python: lint, types, {% if pipeline %}pipeline, {% endif %}tests"
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -81,7 +81,7 @@ jobs:
       - run: uv run ruff check --output-format=github
       - run: uv run ruff format --check
       - run: uv run ty check
-{%- if python_kind == 'data-pipeline' %}
+{%- if pipeline %}
 
       # The committed fetch log, before fetch appends to it, for the revisions report below.
       - run: cp data/fetches.jsonl "$RUNNER_TEMP/fetches-before.jsonl" 2>/dev/null || touch "$RUNNER_TEMP/fetches-before.jsonl"
@@ -143,7 +143,7 @@ jobs:
           flags: python
 {%- endif %}
 {%- endif %}
-{%- if python_kind == 'data-pipeline' %}
+{%- if pipeline %}
 
   revisions:
     # Weekly only. Comments on one open issue when a publisher served new bytes for a

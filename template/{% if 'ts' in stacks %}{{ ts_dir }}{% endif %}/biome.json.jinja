@@ -13,10 +13,10 @@
   "files": { "includes": ["**", "!.vscode"{% if site == 'astro' and ts_dir == '.' %}, "!site/**/*.astro"{% endif %}] },
   "assist": { "actions": { "source": { "organizeImports": "on" } } },
   "formatter": { "indentStyle": "space", "lineWidth": 120 },
-{%- if ts_kind == 'web-app' and web_framework == 'preact' %}
+{%- if web_app and web_framework == 'preact' %}
   "linter": { "rules": { "security": { "noDangerouslySetInnerHtml": "error" } } },
 {%- endif %}
-{%- if ts_kind == 'web-app' and web_framework == 'svelte' %}
+{%- if web_app and web_framework == 'svelte' %}
   "overrides": [
     {
       "includes": ["**/*.svelte"],

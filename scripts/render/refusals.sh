@@ -42,6 +42,25 @@ near_miss() {
 }
 bg near_miss
 refuses 'Go keyword' --data 'stacks=[go]' --data project_name=type
+refuses 'which is not a valid identifier' --data 'stacks=[go]' --data project_name=1abc
+# These land in CITATION.cff, codemeta.json, the license and the CI matrix.
+refuses 'Give an author name' --data author_name=' '
+refuses 'without the https://orcid.org/ prefix' --data author_orcid=https://orcid.org/0000-0002-1825-0097
+# shellcheck disable=SC2016 # the messages quote with backticks
+{
+  refuses 'as `3.14`: the template uses `type` statements' --data 'stacks=[python]' --data python_version=3.11
+  refuses 'as `3.13`: the template uses `type` statements' --data 'stacks=[python]' --data python_min=3.11
+}
+refuses "can't be newer than python_version" --data 'stacks=[python]' --data python_version=3.13 --data python_min=3.14
+# The oldest python_version a library takes still renders: python_min's default stops at it.
+oldest_python() {
+  "${copier[@]}" --quiet --vcs-ref=HEAD --data project_name=old-py --data 'stacks=[python]' \
+    --data python_kind=library --data python_version=3.12 . "$out/oldest-python"
+  grep -qx 'requires-python = ">=3.12"' "$out/oldest-python/pyproject.toml"
+  rm -rf "$out/oldest-python"
+}
+bg oldest_python
+refuses 'A module name is lower-case letters' --data 'stacks=[python]' --data customise=true --data module_name=Bad-Name
 refuses 'Keep the description to one line' --data 'project_description=Says """hi"""'
 refuses 'Keep the description to one line' --data 'project_description=Ends a comment */ early'
 refuses 'Keep the description to one line' --data $'project_description=Two\nlines'

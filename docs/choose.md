@@ -62,8 +62,8 @@ Choose what you want to make to get a Copier command. Copier asks for the other 
 <ul data-chooser-files></ul>
 <h3>Create the project</h3>
 <p>Install the tools listed in the <a href="https://github.com/simonvanlierde/project-templates#quick-start">GitHub quick start</a>. Create a new, empty directory and initialise Git there:</p>
-<pre><code>mkdir my-project
-cd my-project
+<pre><code>mkdir myproject
+cd myproject
 git init -b main</code></pre>
 <p>Run this command inside that directory, in bash or zsh. In PowerShell, remove the backslashes and put the command on one line:</p>
 <pre class="chooser-command"><code data-chooser-command></code></pre>

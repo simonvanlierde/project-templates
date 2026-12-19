@@ -1,0 +1,9 @@
+{% extends "main.html" %}
+
+{#- Old doc URLs land here, so the page offers the usual ways back in. #}
+{% block content %}
+  <h1>Page not found</h1>
+  <p>This page moved or never existed. Go to the <a href="{{ '.' | url }}">Overview</a>,
+    <a href="{{ 'choose/' | url }}">Help me choose</a> or <a href="{{ 'updates/' | url }}">Updates</a>,
+    or search the docs (press <kbd>/</kbd>).</p>
+{% endblock %}

@@ -23,21 +23,24 @@ Decisions that shape the project are recorded in `docs/decisions/` when present.
 
 ## Keys and secrets
 
-<!-- Who can reach each credential the project depends on. Name people, not "the team". -->
+<!-- Who can reach each credential the project depends on. Name people, not "the team".
+     The template names the author in both rows. In an organisation's repository, name
+     the people who hold the organisation's admin and release rights instead.
+     TODO: add a row for each deploy or domain account, and who holds it. -->
 
 | What | Used for | Held by |
 | --- | --- | --- |
-| GitHub repository admin | Settings, rulesets, secrets | TODO |
-| Release rights | Tags{% if publish_to_pypi or publish_to_npm or publish_to_crates or publish_to_ghcr %}, package registries{% endif %} and GitHub releases | TODO |
-| TODO: deploy or domain account | TODO | TODO |
+| GitHub repository admin | Settings, rulesets, secrets | {{ author_name | trim }} |
+| Release rights | Tags{% if publish_to_pypi or publish_to_npm or publish_to_crates or publish_to_ghcr %}, package registries{% endif %} and GitHub releases | {{ author_name | trim }} |
 
 ## Continuity
 
 <!-- What happens within a week if a maintainer dies, is incapacitated or stops
      responding: who can still triage issues, merge changes and release, and where
-     the access for that is kept. State the bus factor honestly, even when it is 1. -->
+     the access for that is kept. State the bus factor honestly, even when it is 1:
+     the fewest people whose departure would leave the project unable to continue.
+     TODO: replace both "not stated yet" lines. -->
 
-Bus factor: TODO (the fewest people whose departure would leave the project unable to continue).
+Bus factor: not stated yet.
 
-If no maintainer can continue, TODO: who takes over the repository and the keys above,
-and how they get access.
+Who takes over the repository and the keys above if no maintainer can continue: not stated yet.
