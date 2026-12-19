@@ -29,6 +29,8 @@ Upgrade steps:
 
 ### Fixed
 
+- The weekly `links.yml` run no longer fails on Jinja in HTML templates, such as `href="{{ url_for(...) }}"`, which lychee read as a missing local file ("File not found"). Every project now gets a root `lychee.toml` that skips `{{` and `{%`, and both the lychee git hook and `links.yml` read it. A web app's `root_dir` moved into the same file.
+- When `main` moves after `just review-stamp`, such as a Renovate merge, the tag step now names the diff since the stamped commit instead of asking for a review of the whole release. `just review-stamp` records that commit on the second line of `.github/release-review`. A stamp made before this update names no commit, so the first refusal after it still asks for the whole release.
 - The npm release workflow refuses to publish a tarball or SBOM that changed between its build and publish jobs, as the PyPI workflow does. When it creates a public repository's GitHub release, it also verifies the tarball's attestation against the release tag before publishing to npm. See [release workflows](docs/tooling.md#release-workflows).
 - A `web-service` project's tests no longer stop at collection: FastAPI imports `opentelemetry._logs`, which OpenTelemetry 1.46 deprecated, and pytest turns warnings into errors. That one warning is ignored by its text.
 - A project that deleted any rendered file no longer gets `.rej` conflicts on update in its own root-level `compose.yaml`, `.env.example`, Python samples, `tests/test_benchmarks.py` or TypeScript API report.

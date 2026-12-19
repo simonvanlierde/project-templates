@@ -134,20 +134,30 @@ cp -R k "$rel/w"
   git add 'café notes.txt'
   git commit -q -s -m 'docs: add notes'
   git push -q origin main
+  # The stamp records the commit it hashed, so the refusal names only the changes since.
+  stamped=$(git rev-parse HEAD)
   just review-stamp >/dev/null
-  stamped=$(git rev-parse --short HEAD)
+  test "$(sed -n 2p .github/release-review)" = "$stamped"
   echo '# after the review' >>README.md
   git commit -q -s -am 'docs: change after the review'
   git push -q origin main
   (! just release 0.1.0 >release.log 2>&1)
   grep -qxF "main changed after the release review: review git diff $stamped $(git rev-parse HEAD), then run just review-stamp and merge it" release.log
-  # A stamp squash-merged onto a main that moved carries the other change in its own commit.
-  .github/scripts/review-stamp.sh >.github/release-review
+  # A stamp squash-merged onto a main that moved carries the other change in its own
+  # commit, which the diff from the stamped commit shows.
+  stamped=$(git rev-parse HEAD)
+  printf '%s\n%s\n' "$(.github/scripts/review-stamp.sh)" "$stamped" >.github/release-review
   echo '# merged beside the stamp' >>README.md
   git commit -q -s -am 'chore: record the release review (#2)'
   git push -q origin main
   (! just release 0.1.0 >release.log 2>&1)
-  grep -qxF "the stamp commit $(git rev-parse --short HEAD) also holds changes the review did not see: review the whole release again, then run just review-stamp and merge it" release.log
+  grep -qxF "main changed after the release review: review git diff $stamped $(git rev-parse HEAD), then run just review-stamp and merge it" release.log
+  # A stamp made before it recorded its commit names no diff to review.
+  .github/scripts/review-stamp.sh HEAD~1 >.github/release-review
+  git commit -q -s -am 'chore: record the release review'
+  git push -q origin main
+  (! just release 0.1.0 >release.log 2>&1)
+  grep -qxF "the release review stamp names no commit: review the whole release again, then run just review-stamp and merge it" release.log
   just review-stamp >/dev/null
   git push -q origin main
   # A commit that changes only the stamp's own file, or nothing, keeps the stamp valid.

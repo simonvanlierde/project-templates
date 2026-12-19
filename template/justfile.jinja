@@ -279,9 +279,17 @@ release version:
 
 # Record that the release review covered every file in HEAD. Run it after the last review pass is clean and merge it: the tag step refuses a main that changed since.
 review-stamp:
-    .github/scripts/review-stamp.sh >.github/release-review
+    #!/usr/bin/env bash
+    set -euo pipefail
+    stamp=$(.github/scripts/review-stamp.sh)
+    if [ "$(sed -n 1p .github/release-review 2>/dev/null)" = "$stamp" ]; then
+        echo "The release review stamp already matches HEAD: nothing to commit"
+        exit 0
+    fi
+    # The commit goes on the second line, so the tag step can name the diff since the review.
+    printf '%s\n%s\n' "$stamp" "$(git rev-parse HEAD)" >.github/release-review
     git add .github/release-review
-    if git diff --cached --quiet -- .github/release-review; then echo "The release review stamp already matches HEAD: nothing to commit"; else git commit -s -m "chore: record the release review" -- .github/release-review; fi
+    git commit -s -m "chore: record the release review" -- .github/release-review
 
 # Protect the default branch (no deletion, no force-push, linear history, PRs squash-merged after the always-on checks pass{% if public %} and one approval{% endif %}) and the v* tags{% if public %}. Turn on secret scanning with push protection, private vulnerability reporting, CodeQL default setup{% endif %} and Dependabot alerts{% if publish_to_pypi or publish_to_npm or publish_to_ghcr or publish_to_crates %}. Set up release environments with required review{% endif %}{% if web_app %}. Create the `preview` environment for pull request previews and the `production` environment, deployed from `main` only, and the `bundle-growth` label{% endif %}. Create the `copier-update` environment, used from `main` only. Safe to rerun.
 repo-settings:
