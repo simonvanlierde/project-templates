@@ -17,6 +17,9 @@ for r in a c m; do (lacks -q 'Releasing' "$r/README.md"); done
 grep -q '`just release X.Y.Z`' c/DEVELOPMENT.md
 # shellcheck disable=SC2016 # literal backticks in the rendered text
 (lacks -q '`just release X.Y.Z`' c/.github/CONTRIBUTING.md)
+# just release refuses a version the manifests do not carry, so the bump comes first.
+# shellcheck disable=SC2016 # literal backticks in the rendered text
+grep -qF 'set the version in `api/pyproject.toml`, `crates/cli/Cargo.toml` and `apps/web/package.json`' c/DEVELOPMENT.md
 # PyPI and npm render the README as the package page, so its links must not be relative.
 # A link may start with http, # or {; anything else is a repo path that is dead there.
 for f in c/README.md c/api/README.md k/README.md m/README.md t/README.md; do

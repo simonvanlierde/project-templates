@@ -89,10 +89,20 @@ records. Neither directory goes into git.{% if citable %} `just data-release` wr
 this repository reuses, and on what terms.
 {% endif %}
 ## Maintainer tasks
+{#- The manifests `just release` checks; it sets a web app's package.json itself. #}
+{%- set manifests = [
+  ('`' ~ python_prefix ~ 'pyproject.toml`', 'python' in stacks),
+  ('`' ~ rust_prefix ~ 'Cargo.toml`', 'rust' in stacks),
+  ('`' ~ ts_prefix ~ 'package.json`', 'ts' in stacks and (publish_to_npm or not web_app)),
+] | selectattr('1') | map(attribute='0') | list %}
 
 Run `just repo-settings` once after pushing to protect `main` and `v*` tags.
 
-Run `just release X.Y.Z` to cut a release. [Publishing](https://github.com/simonvanlierde/project-templates/blob/main/docs/setup.md#publishing) has the steps and the one-time setup.
+{% if manifests -%}
+To cut a release, set the version in {{ manifests[:-1] | join(', ') ~ ' and ' ~ manifests[-1] if manifests | length > 1 else manifests[0] }}{% if citable %} (and in `CITATION.cff` once it has a `version`, then run `just citation`){% endif %} and commit. Then run `just release X.Y.Z`: it refuses a version those files do not carry.
+{%- else -%}
+Run `just release X.Y.Z` to cut a release.
+{%- endif %} [Publishing](https://github.com/simonvanlierde/project-templates/blob/main/docs/setup.md#publishing) has the steps and the one-time setup.
 {% if codspeed %}
 Before a release, list the entry points that take size-capped or user-sized input, or run hot,
 and verify each has a benchmark case.

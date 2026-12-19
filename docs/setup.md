@@ -75,7 +75,9 @@ gh api -X PUT repos/OWNER/REPO/actions/permissions -F enabled=true -f allowed_ac
 
 `just repo-about` syncs repository metadata with `gh repo edit`:
 
-- Sets the description from `project_description`.
+- Sets the description from `project_description`. When you change the description in the
+  manifests or citation files, change the answer too, with
+  `copier update --data project_description='...'`, or the recipe sets the old one.
 - Sets the homepage from `site_url` (for a web app or Cloudflare site), from the GitHub
   Pages address, or from `[project].site_url` in `zensical.toml` when Zensical is the main
   site (keeping any existing homepage if unset).
