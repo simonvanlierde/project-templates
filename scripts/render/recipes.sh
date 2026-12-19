@@ -164,6 +164,13 @@ rc=0
 (cd "$meta" && UV=false PYTHONPATH=site python3 -S "$out/a/scripts/check_licenses.py") >"$meta/out" 2>&1 || rc=$?
 test "$rc" = 1
 grep -qF CalledProcessError "$meta/out"
+# An expression nested too deep to parse is refused, not a crash.
+deep="$(printf '%5000s' '' | tr ' ' '(')MIT$(printf '%5000s' '' | tr ' ' ')')"
+rc=0
+python3 -S "$out/a/scripts/check_licenses.py" "$deep" >"$meta/out" 2>&1 || rc=$?
+test "$rc" = 1
+grep -q '^NOT ALLOWED ' "$meta/out"
+(lacks -F Traceback "$meta/out")
 
 # The same package version can have a different license on each wheel.
 rm -r "$meta/site"

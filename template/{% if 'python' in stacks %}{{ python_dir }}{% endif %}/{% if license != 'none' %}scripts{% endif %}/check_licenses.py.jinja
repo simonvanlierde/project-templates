@@ -84,7 +84,7 @@ def allowed(expression: str, *, refs: bool = False) -> bool:  # noqa: C901 one r
     An OR needs one side allowed, an AND both. AND binds tighter than OR, and parentheses
     group. Operators are upper case, as SPDX spells them: `MIT with restrictions` is prose.
     An exception (`WITH`) only adds permissions, so the license it qualifies
-    decides. A malformed expression is refused.
+    decides. A malformed expression, or one nested too deep to parse, is refused.
     """
     rest = re.findall(r"[()]|[^\s()]+", expression)[::-1]
 
@@ -127,7 +127,7 @@ def allowed(expression: str, *, refs: bool = False) -> bool:  # noqa: C901 one r
 
     try:
         return any_of() and not rest
-    except ValueError:
+    except (ValueError, RecursionError):
         return False
 
 
