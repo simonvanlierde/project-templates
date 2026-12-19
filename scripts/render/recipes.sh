@@ -198,6 +198,12 @@ fake ref-and-gpl 'License-Expression: GPL-3.0-only AND LicenseRef-X\n'
 fake ref-and-mit 'License-Expression: MIT AND LicenseRef-X\n'
 fake ref-or-gpl 'License-Expression: GPL-3.0-only OR LicenseRef-X\n'
 fake ref-with 'License-Expression: LicenseRef-X WITH Classpath-exception-2.0\n'
+# SPDX ids match without regard to case; a DocumentRef- prefix names another document's ref.
+fake ref-lower 'License-Expression: licenseref-x\n'
+fake ref-upper 'License-Expression: LICENSEREF-X\n'
+fake ref-doc 'License-Expression: DocumentRef-a:LicenseRef-b\n'
+# A ref needs an idstring after the dash.
+fake ref-empty 'License-Expression: LicenseRef-\n'
 fake reordered 'License-Expression: MIT OR Apache-2.0\n'
 fake lower 'License-Expression: mit\n'
 fake spaced 'License-Expression: MIT \n'
@@ -207,7 +213,8 @@ fake empty 'License-Expression: \n'
 known='"ref-known==1.0": "MIT", "ref-gpl==1.0": "GPL-3.0-only", "reordered==1.0": "Apache-2.0 OR MIT"'
 known+=', "lower==1.0": "MIT", "spaced==1.0": "MIT", "classified-gpl==1.0": "MIT", "texted-gpl==1.0": "MIT"'
 known+=', "empty==1.0": "MIT", "mixed-wheel==1.0": "MIT", "ref-and-gpl==1.0": "MIT", "ref-and-mit==1.0": "MIT"'
-known+=', "ref-or-gpl==1.0": "MIT", "ref-with==1.0": "MIT"'
+known+=', "ref-or-gpl==1.0": "MIT", "ref-with==1.0": "MIT", "ref-lower==1.0": "MIT", "ref-upper==1.0": "MIT"'
+known+=', "ref-doc==1.0": "MIT", "ref-empty==1.0": "MIT"'
 sed "s/^KNOWN: dict\[str, str\] = {}\$/KNOWN = {$known}/" "$out/a/scripts/check_licenses.py" >"$meta/known.py"
 rc=0
 (cd "$meta" && UV="$meta/uv" MIXED_WINDOWS=GPL-3.0-only PYTHONPATH=site python3 -S known.py) >"$meta/out" 2>&1 || rc=$?
@@ -218,9 +225,13 @@ printf '%s\n' 'ok  classified-gpl==1.0: MIT' 'ok  empty==1.0: MIT' 'ok  lower==1
   'NOT ALLOWED  ref-alone==1.0: LicenseRef-Proprietary' \
   'NOT ALLOWED  ref-and-gpl==1.0: metadata says GPL-3.0-only AND LicenseRef-X but KNOWN says MIT' \
   'ok  ref-and-mit==1.0: MIT (KNOWN over: MIT AND LicenseRef-X)' \
+  'ok  ref-doc==1.0: MIT (KNOWN over: DocumentRef-a:LicenseRef-b)' \
+  'NOT ALLOWED  ref-empty==1.0: metadata says LicenseRef- but KNOWN says MIT' \
   'NOT ALLOWED  ref-gpl==1.0: GPL-3.0-only (KNOWN over: LicenseRef-Proprietary)' \
   'ok  ref-known==1.0: MIT (KNOWN over: LicenseRef-Proprietary)' \
+  'ok  ref-lower==1.0: MIT (KNOWN over: licenseref-x)' \
   'ok  ref-or-gpl==1.0: MIT (KNOWN over: GPL-3.0-only OR LicenseRef-X)' \
+  'ok  ref-upper==1.0: MIT (KNOWN over: LICENSEREF-X)' \
   'ok  ref-with==1.0: MIT (KNOWN over: LicenseRef-X WITH Classpath-exception-2.0)' \
   'ok  reordered==1.0: MIT OR Apache-2.0' 'ok  spaced==1.0: MIT ' \
   'ok  texted-gpl==1.0: MIT' >"$meta/want"

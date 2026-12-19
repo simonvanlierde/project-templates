@@ -70,6 +70,10 @@ LEGACY = {
 
 OPERATORS = frozenset({"AND", "OR", "WITH", "(", ")"})
 
+# A user-defined SPDX id: `LicenseRef-x`, or `DocumentRef-d:LicenseRef-x` for one defined in
+# another SPDX document. Idstrings hold letters, digits, `.` and `-`; case does not matter.
+REF = re.compile(r"(?i)(DocumentRef-[A-Za-z0-9.-]+:)?LicenseRef-[A-Za-z0-9.-]+")
+
 # sys.platform to uv's --python-platform, for the platforms the check covers.
 PLATFORMS = {"linux": "linux", "darwin": "macos", "win32": "windows"}
 
@@ -103,7 +107,7 @@ def allowed(expression: str, *, refs: bool = False) -> bool:  # noqa: C901 one r
                 raise ValueError(expression)
             return ok
         token = name()
-        ok = token.lower() in ALLOWED or (refs and token.startswith("LicenseRef-"))
+        ok = token.lower() in ALLOWED or (refs and REF.fullmatch(token) is not None)
         if take("WITH"):
             name()
         return ok
