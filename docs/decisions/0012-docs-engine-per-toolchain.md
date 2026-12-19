@@ -35,10 +35,12 @@ asked; the default follows the toolchain, and `--data docs_engine=...` picks the
 * Zensical for a repo with a Python stack, or with neither a `ts` nor a `rust` one.
 * Starlight for a repo with a `ts` or `rust` stack and no Python one.
 
-An update keeps what it had: a project that stored no `docs_engine` stays on Zensical. Copier
-leaves `_copier_operation` unset while defaults render, so the default tells an update from a
-copy by the stored answers it can see; a `_migrations` entry would need `--trust` on every
-update, which the template does not ask for.
+An update keeps what it had: a project whose stored answers already had a docs site but no
+`docs_engine` stays on Zensical. A project that adds the docs site in an update, with
+`--data extras=...`, gets the toolchain default like a new one. Copier leaves
+`_copier_operation` unset while defaults render, so the default tells an update from a copy
+by the stored answers it can see (`has_previous_answers`); a `_migrations` entry would need
+`--trust` on every update, which the template does not ask for.
 
 This supersedes only the engine rule of 0006: the requirements, the default Pages deployment, the
 single-publisher rule and the `--strict` build remain. The API reference stays
@@ -113,7 +115,8 @@ Known differences:
 checks each one's files and workflow, builds the Rust render with `just docs-sync docs
 docs-check` (link, anchor, origin and script-hash checks and axe), and checks that a link to a
 missing file or a `<script>` in the Markdown stops the build. `scripts/render/update.sh`
-updates v0.15.0 Rust and TypeScript docs sites and checks they stay on Zensical.
+updates v0.15.0 Rust and TypeScript docs sites and checks they stay on Zensical, and
+adds a docs site to a TypeScript project by update and checks it gets Starlight.
 `scripts/render/cases.sh` refuses a package directory that collides with `docs-site/` or
 `_docs/`.
 

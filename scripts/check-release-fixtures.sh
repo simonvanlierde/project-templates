@@ -31,7 +31,7 @@ blob=$(printf '' | git --git-dir="$scratch/tags.git" hash-object -w --stdin)
 for tag in v1.9.0 v2.0.0 v2.0.0-rc1; do
   git --git-dir="$scratch/tags.git" update-ref "refs/tags/$tag" "$blob"
 done
-workflow="$root/template/.github/workflows/{% if dependency_bot == 'dependabot' %}copier-update.yml{% endif %}.jinja"
+workflow="$root/template/.github/workflows/copier-update.yml.jinja"
 # The workflow's own tag listing, newest stable first: the update takes the first one that is a week old.
 selection=$(sed -n 's/^ *tags=//p' "$workflow")
 # shellcheck disable=SC2034 # the workflow selection below reads url through eval
