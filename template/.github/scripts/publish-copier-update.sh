@@ -35,9 +35,12 @@ if [ "$declined" = true ]; then
 fi
 if [ "$HAS_TOKEN" != true ] && [ "$WORKFLOWS" = true ]; then
   title="Update from template $LATEST by hand"
+  # Neither a push nor an issue can deliver this update, so the run fails, every week, until one can.
   if [ "$has_issues" != true ]; then
-    echo "::warning::$title: GITHUB_TOKEN can't push workflow changes, and Issues are turned off"
-    exit 0
+    msg="$title: GITHUB_TOKEN can't push workflow changes and Issues are turned off, so this update can't be delivered. This is a repository setting, not a bug: turn on Issues, or set up the update App (https://simonvanlierde.com/project-templates/updates/#the-update-app)."
+    echo "::error::$msg"
+    echo "- $msg" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
+    exit 1
   fi
   issue_body="$RUNNER_TEMP/copier-update-issue.md"
   {

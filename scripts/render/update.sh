@@ -283,7 +283,7 @@ chmod +x "$cuh/gh" "$cuh/uvx" "$cuh/git-fails/git"
           exit 1
         }
         bash --noprofile --norc -eo pipefail "$sd/push.sh" >>"$p.out" 2>&1 || {
-          if [ "$name" = list-fails ] || [ "$name" = repo-fails ]; then : >"$p.failed" && exit 0; fi
+          case $name in list-fails | repo-fails | issue-no-issues) : >"$p.failed" && exit 0 ;; esac
           cat "$p.out" >&2
           exit 1
         }
@@ -455,9 +455,12 @@ CASES
   # Copier's own markers in such a file go to its .rej file, as in any other.
   git -C nodiff-copier.git show chore/copier-update:notes.md | has -qx 'project line'
   git -C nodiff-copier.git show chore/copier-update:notes.md.rej | has -qx '<<<<<<< before updating'
-  # With Issues turned off and no App, a workflow change logs a warning: no issue, no push, no failure.
-  test ! -e issue-no-issues.failed
-  grep -qxF "::warning::Update from template v0.10.0 by hand: GITHUB_TOKEN can't push workflow changes, and Issues are turned off" issue-no-issues.out
+  # With Issues turned off and no App, a workflow change fails the run with both remedies named,
+  # in the log and the step summary: no issue, no push.
+  test -e issue-no-issues.failed
+  msg="Update from template v0.10.0 by hand: GITHUB_TOKEN can't push workflow changes and Issues are turned off, so this update can't be delivered. This is a repository setting, not a bug: turn on Issues, or set up the update App (https://simonvanlierde.com/project-templates/updates/#the-update-app)."
+  grep -qxF "::error::$msg" issue-no-issues.out
+  grep -qxF -- "- $msg" issue-no-issues.summary
   (lacks -q '^issue \|^pr create\|^pr edit\|^auth setup-git' issue-no-issues.log)
   # An issue that exists, open or closed, is not asked again.
   (lacks -q '^issue create' asked.log)

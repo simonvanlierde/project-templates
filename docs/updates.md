@@ -117,7 +117,7 @@ Without [the update App](#the-update-app), `copier-update.yml` uses `GITHUB_TOKE
 
 - If an update changes `.github/workflows/`, it opens an issue asking you to update locally
   and closes the issue it opened for an older tag. It leaves any older update PR open. With
-  Issues turned off, it logs a warning instead.
+  Issues turned off, the run fails every week and says to turn on Issues or set up the App.
 - For other updates, enable Settings > Actions > General > **Allow GitHub Actions to create
   and approve pull requests**, then select **Approve workflows to run** on the PR to start
   checks.
