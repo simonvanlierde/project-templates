@@ -127,24 +127,25 @@ def allowed(expression: str, *, refs: bool = False) -> bool:  # noqa: C901 one r
         return False
 
 
-def license_of(dist: metadata.Distribution) -> str:
+def license_of(dist: metadata.Distribution) -> tuple[str, str]:
     """The SPDX expression a distribution's metadata gives, or what it says instead.
 
     An allowed License-Expression stands whatever KNOWN says. KNOWN replaces a refused one only
     when its `LicenseRef-` ids, which no allow-list can name, are all that refuse it: counted as
     allowed, they leave it allowed. Against any other refused one, the result names both and is
-    no SPDX expression, so it is refused too.
+    no SPDX expression, so it is refused too. The second item is the License-Expression that
+    KNOWN replaced, for display only, or "".
     """
     meta = dist.metadata
     known = KNOWN.get(f"{canonical(dist.name)}=={dist.version}")
     if expression := meta.get("License-Expression"):
         if not known or allowed(expression):
-            return expression
+            return expression, ""
         if allowed(expression, refs=True):
-            return known
-        return f"metadata says {expression} but KNOWN says {known}"
+            return known, expression
+        return f"metadata says {expression} but KNOWN says {known}", ""
     if known:
-        return known
+        return known, ""
     classifiers = [
         c.rsplit(" :: ", 1)[-1]
         for c in meta.get_all("Classifier", [])
@@ -152,12 +153,12 @@ def license_of(dist: metadata.Distribution) -> str:
     ]
     if classifiers:
         # A package may list every license it holds parts under, so all must be allowed.
-        return " AND ".join(LEGACY.get(c, c) for c in classifiers)
+        return " AND ".join(LEGACY.get(c, c) for c in classifiers), ""
     # Some packages put the whole license text here. Its first line counts only as a known title,
     # so text further down cannot hide another license; other text is shown cut, and refused.
     first, _, more = (meta.get("License") or "UNKNOWN").strip().partition("\n")
     first = first.strip()
-    return LEGACY.get(first) or (f"{first} ..." if more.strip() else first)
+    return LEGACY.get(first) or (f"{first} ..." if more.strip() else first), ""
 
 
 def canonical(name: str) -> str:
@@ -177,8 +178,8 @@ def own() -> set[str]:
     return {canonical(name) for name in names}
 
 
-def shipped() -> set[tuple[str, str]]:
-    """The distinct license expressions for each `name==version` across platforms.
+def shipped() -> set[tuple[str, str, str]]:
+    """The distinct license_of() results for each `name==version` across platforms.
 
     This environment gives the platform it runs on. uv installs the same locked selection for
     each other platform into a throwaway environment, with this interpreter so that
@@ -188,7 +189,7 @@ def shipped() -> set[tuple[str, str]]:
     # shortcut: resolves only this interpreter's Python version, run the check per version when
     # a dependency that only another supported Python installs matters.
     skip = own()
-    licenses: set[tuple[str, str]] = set()
+    licenses: set[tuple[str, str, str]] = set()
     with tempfile.TemporaryDirectory() as tmp:
         paths = [sys.path]
         for platform in sorted(set(PLATFORMS.values()) - {PLATFORMS.get(sys.platform)}):
@@ -203,7 +204,7 @@ def shipped() -> set[tuple[str, str]]:
         for path in paths:
             # Wheels for the same version can declare different licenses.
             licenses |= {
-                (f"{d.name}=={d.version}", license_of(d))
+                (f"{d.name}=={d.version}", *license_of(d))
                 for d in metadata.distributions(path=path)
                 if canonical(d.name) not in skip
             }
@@ -212,12 +213,13 @@ def shipped() -> set[tuple[str, str]]:
 
 def main() -> int:
     """Print one line per distinct license and return 1 when one is not allowed."""
-    licenses = {(expression, expression) for expression in sys.argv[1:]} or shipped()
+    licenses = {(expression, expression, "") for expression in sys.argv[1:]} or shipped()
     refused = 0
-    for name, expression in sorted(licenses):
+    for name, expression, replaced in sorted(licenses):
         ok = allowed(expression)
         refused += not ok
-        print(f"{'ok' if ok else 'NOT ALLOWED'}  {name}: {expression}", flush=True)
+        over = f" (KNOWN over: {replaced})" if replaced else ""
+        print(f"{'ok' if ok else 'NOT ALLOWED'}  {name}: {expression}{over}", flush=True)
     if refused:
         print(
             "A dependency's license is not allowed. Add it to ALLOWED in scripts/check_licenses.py only if"

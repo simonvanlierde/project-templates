@@ -143,7 +143,8 @@ Both `just check` and CI run dependency audits:
     environments (needs network or a warm uv cache). Packages lacking SPDX metadata fall
     back to license classifiers; if both are missing, add `name==version` under `KNOWN` in
     `scripts/check_licenses.py`. `KNOWN` also decides for an expression refused only for its
-    `LicenseRef-` ids, and never passes any other expression the metadata refuses.
+    `LicenseRef-` ids, and its row then shows that expression after `KNOWN over:`. It never
+    passes any other expression the metadata refuses.
 - Knip for unused TypeScript files, exports, and packages.
 
 ## Release workflows
