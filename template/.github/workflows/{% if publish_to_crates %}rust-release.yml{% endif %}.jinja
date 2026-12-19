@@ -100,10 +100,7 @@ jobs:
 
       # No cache: an entry written from any branch is restorable here, which
       # would put attacker-controlled bytes into what this workflow signs.
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
-        with:
-          toolchain: stable
-          components: clippy, rustfmt
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update && rustup default stable
 
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
@@ -180,10 +177,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
-        with:
-          toolchain: stable
-          targets: {% raw %}${{ matrix.target }}{% endraw %}
+      - run: rustup toolchain install stable --profile minimal --target "$TARGET" --no-self-update && rustup default stable
+        env:
+          TARGET: {% raw %}${{ matrix.target }}{% endraw %}
 
       - name: build and archive
         env:
@@ -336,9 +332,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
-        with:
-          toolchain: stable
+      - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: auth
 {%- if rust_kind == 'binary' or not public %}

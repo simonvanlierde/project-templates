@@ -141,7 +141,6 @@ inputs_tree() {
   rm -rf "$index"
 }
 # A run that starts after cases reads the cases variables that later areas use.
-render_tag=check-render-$(printf %s "$repo" | cksum | cut -d' ' -f1)
 if [[ $requested != *" cases "* ]] && [ -e "$out/.cases-vars" ]; then
   # shellcheck source=/dev/null # the cases run writes it, below
   source "$out/.cases-vars"
@@ -152,12 +151,6 @@ if [[ $requested != *" cases "* ]] && [ -e "$out/.cases-vars" ]; then
   fi
 else
   cases_tree=$(inputs_tree)
-fi
-# Only cases renders from a throwaway tag. Other areas must not replace or delete
-# the tag of a cases run in this worktree.
-if [[ $requested == *" cases "* ]]; then
-  trap 'git -C "$repo" tag -d "$render_tag" >/dev/null 2>&1 || true' EXIT
-  git tag -f "$render_tag" >/dev/null
 fi
 
 # NOTE: a bare `! cmd` never trips set -e; the negated subshells in the areas do.
@@ -170,7 +163,7 @@ for area in "${all_areas[@]}"; do
   # shellcheck source=/dev/null # the area files lint on their own
   source "$render/$area.sh"
   # shellcheck disable=SC2154 # cases.sh sets d_args
-  [ "$area" != cases ] || declare -p d_args cases_tree render_tag >"$out/.cases-vars"
+  [ "$area" != cases ] || declare -p d_args cases_tree >"$out/.cases-vars"
   echo "check-render: $area done at ${SECONDS}s"
 done
 

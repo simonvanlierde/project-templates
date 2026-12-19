@@ -29,7 +29,9 @@ for r in x r d; do
   grep -q '^      id-token: write' <<<"$deploy_job"
   grep -qx '      name: github-pages' <<<"$deploy_job"
   grep -qxF "    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'" <<<"$deploy_job"
-  test "$(grep -c '^    timeout-minutes:' "$wf")" = 4
+  # Every job on a runner has a timeout. notify calls a reusable workflow, which takes none.
+  test "$(grep -c '^    timeout-minutes:' "$wf")" = "$(grep -c '^    runs-on:' "$wf")"
+  test "$(grep -c '^    runs-on:' "$wf")" -ge 4
   test "$(grep -c 'uses: actions/checkout@' "$wf")" = "$(grep -c 'persist-credentials: false' "$wf")"
   grep -qx '      - run: just site' "$wf"
   grep -qx '          path: _site' "$wf"
@@ -191,10 +193,10 @@ for r in st sp nw zs; do
   wf=$r/.github/workflows/docs.yml
   grep -qx '      - run: just docs' "$wf"
   grep -qx '      - run: just docs-check' "$wf"
-  # Playwright's Chromium is restored before docs-check and saved off pull requests only.
+  # Playwright's Chromium is restored before docs-check and saved on the default branch.
   test "$(grep -c '          path: ~/.cache/ms-playwright' "$wf")" = 2
   grep -qF "key: playwright-docs-\${{ runner.os }}-\${{ hashFiles('docs-site/pnpm-lock.yaml') }}" "$wf"
-  grep -qxF "      - if: github.event_name != 'pull_request' && steps.playwright-cache.outputs.cache-hit != 'true'" "$wf"
+  grep -qxF "      - if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.playwright-cache.outputs.cache-hit != 'true'" "$wf"
   grep -qx '      - run: just docs-page-weight' "$wf"
   # shellcheck disable=SC2016 # literal $( in the recipe
   grep -qF '    node .github/scripts/page-weight.mjs _docs "$(node --input-type=module -e' "$r/justfile"
@@ -598,8 +600,8 @@ for r in y t; do
   # The build job sets up node and pnpm from the site's own package.json.
   sed -n '/^  build:$/,/^  deploy:$/p' "$wf" | has -qx '          package_json_file: site/package.json'
   sed -n '/^  build:$/,/^  deploy:$/p' "$wf" | has -q 'uses: actions/setup-node@'
-  # Every push and pull request audits the site's dependencies, as each stack's CI job does.
-  sed -n '/^  build:$/,/^  deploy:$/p' "$wf" | grep -A1 -x '      - run: pnpm audit --audit-level=moderate' | has -qx '        working-directory: site'
+  # Every push and pull request audits the site's dependencies, in a job of its own (parse.sh).
+  sed -n '/^  audit:$/,$p' "$wf" | grep -A1 -x '      - run: pnpm audit --audit-level=moderate' | has -qx '        working-directory: site'
   # Pages serves the site under /<repo>/, and so does its preview.
   grep -qx "  base: \"/$([ "$r" = y ] && echo site-me || echo lib-me)\"," "$r/site/astro.config.mjs"
   # The lockfile it writes is skipped by the YAML hooks at any depth.
@@ -871,7 +873,9 @@ for r in cfp cfa; do
   grep -qxF "          WRANGLER: pnpm --config.minimum-release-age=10080 dlx wrangler@$wrangler_pin" <<<"$deploy_job"
   (lacks -qE 'pages: write|id-token|deploy-pages|_redirects' "$wf")
   (lacks -qF 'repos/{owner}/{repo}/pages' "$r/justfile")
-  test "$(grep -c '^    timeout-minutes:' "$wf")" = 4
+  # Every job on a runner has a timeout. notify calls a reusable workflow, which takes none.
+  test "$(grep -c '^    timeout-minutes:' "$wf")" = "$(grep -c '^    runs-on:' "$wf")"
+  test "$(grep -c '^    runs-on:' "$wf")" -ge 4
   test "$(grep -c 'uses: actions/checkout@' "$wf")" = "$(grep -c 'persist-credentials: false' "$wf")"
 done
 grep -qxF "        run: '\"\$GITHUB_WORKSPACE/.github/scripts/deploy-worker.sh\" Production \"\" --config wrangler.site.jsonc --domain demo.example.org'" cfp/.github/workflows/site.yml

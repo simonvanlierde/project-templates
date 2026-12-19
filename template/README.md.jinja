@@ -34,9 +34,9 @@ Get it from the [releases](https://github.com/{{ github_user }}/{{ slug }}/relea
 {% endif %}{% endif %}{% set pages = 'https://' ~ github_user | lower ~ '.github.io/' ~ slug ~ '/' -%}
 {% set site_at = site_url if site_on_workers and site_domain else pages if site != 'none' and not site_on_workers else '' -%}
 {% set links = [
-  'Use the app at ' ~ site_url ~ '.' if web_app,
-  'The project site is' ~ (' at ' ~ site_at if site_at else ' built from [`site/`](' ~ tree ~ 'site)') ~ '.' if site != 'none',
-  'The [documentation](' ~ tree ~ 'docs) is at ' ~ pages ~ '.' if docs_site and docs_deploy,
+  'Use the app at <' ~ site_url ~ '>.' if web_app,
+  'The project site is' ~ (' at <' ~ site_at ~ '>' if site_at else ' built from [`site/`](' ~ tree ~ 'site)') ~ '.' if site != 'none',
+  'The [documentation](' ~ tree ~ 'docs) is at <' ~ pages ~ '>.' if docs_site and docs_deploy,
   'Read the [documentation](' ~ tree ~ 'docs).' if docs_site and not docs_deploy,
   '[`docs/interface.md`](' ~ blob ~ 'docs/interface.md) lists the URL parameters and data files that scripts and agents can rely on.' if web_app or site != 'none',
 ] | select | list -%}

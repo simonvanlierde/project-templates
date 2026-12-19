@@ -13,7 +13,7 @@ Every rendered project has these. A piece that depends on the stack or the `lice
 | Minimal default permissions (`contents: read` or `{}`) | Every workflow | Implements least privilege; elevated permissions granted per job |
 | `concurrency` with `cancel-in-progress` | Non-release workflows | Cancels stale PR runs when new commits push. Excludes release, property, and copier-update workflows. `mutation.yml` cancels only its pull request runs, never the weekly one |
 | `timeout-minutes` on all jobs | Every workflow | Prevents hung jobs from consuming runner minutes |
-| Caches saved only from `main` | Caching workflows | PRs restore caches saved on `main` without saving new ones, preventing cache eviction within the 10 GB limit |
+| Shared caches saved only on the default branch | Caching workflows | PRs can restore shared caches without filling the repository quota with copies other PRs cannot reuse |
 | `persist-credentials: false` on checkout | Every workflow | Prevents subsequent job steps from reusing the runner checkout token |
 | Stack validation checks | `python.yml`, `ts.yml`, `rust.yml`, `go.yml` | Executes lint, format, type-check, test, and dependency audits matching `just check` |
 | Git hooks executed in CI | `checks.yml` | Enforces hook compliance even if local contributors omit `prek install` |
@@ -25,11 +25,40 @@ Every rendered project has these. A piece that depends on the stack or the `lice
 | Dependency license check | `python.yml` (`scripts/check_licenses.py`), `ts.yml` (`scripts/checkLicenses.mjs`), `rust.yml` (`cargo deny`), `go.yml` (osv-scanner); not with `license=none` | Lists the license of each dependency that ships, not dev tooling, on every pull request and fails on one the project's license cannot take. The allow-list follows the `license` answer: permissive licenses and MPL-2.0 for every project, the GPL family for a GPL or AGPL one |
 | Scheduled dependency audits | `advisories.yml` | Runs weekly scans (`uv audit`, `pnpm audit`, `cargo deny`, `govulncheck`, `zizmor`) without commits |
 | Scheduled link validation | `links.yml` | Validates internal and external links weekly via lychee and reports broken URLs |
-| Failure issues for scheduled runs | `report-failure.yml`, called by `platforms.yml`, `property.yml`, `mutation.yml`, `copier-update.yml`, `advisories.yml` and the daily `preview-retire.yml` sweep | Opens an issue when a scheduled run fails, or comments on the one already open, so a failure reaches the maintainer |
+| Failure issues for scheduled runs and main | `report-failure.yml`, called by `platforms.yml`, `property.yml`, `mutation.yml`, `copier-update.yml`, `advisories.yml`, the daily `preview-retire.yml` sweep, and on a push to `main` by the workflows that deploy (`ts.yml` for a web app, `site.yml`, `docs.yml`) | Opens an issue when a scheduled run or a deploying push run fails, or comments on the one already open, so a failure reaches the maintainer |
 | Multi-version Python testing | `python.yml` (`library` kind) | Tests packages across all supported minor versions from `python_min` to `python_version` |
 | Public API break detection | `python.yml` (griffe, with `publish_to_pypi`), `ts.yml` (API Extractor, with `publish_to_npm`), `rust.yml` (cargo-semver-checks, Rust libraries) | Compares the public API with the last release and fails on a break ([API-break check](usage.md#api-break-check)) |
 | Container security scans | `docker.yml` (`docker` stack with `docker_image`) | Trivy scans images for HIGH/CRITICAL vulnerabilities; weekly scheduled rebuilds check base updates |
 | Compose and shell lint | `compose.yml` (Compose-only repo) | Validates the Compose files against `.env.example`, then runs shellcheck and shfmt on the tracked shell scripts |
+
+## Cache writes
+
+GitHub isolates a pull request's cache entries under its merge ref. Other pull requests
+cannot reuse those entries, but they count against the same repository quota. A manual
+run on a feature branch can also save a cache other branches cannot use.
+
+- Use `actions/cache/restore` in check jobs and guard `actions/cache/save` with
+  `github.ref == format('refs/heads/{0}', github.event.repository.default_branch)`.
+  This works for pushes, regular pull requests, schedules, and manual runs. Keep
+  `pull_request_target` and merged pull-request cleanup restore-only: their ref can
+  be the base branch. If you rename the default branch, review existing
+  `push.branches` filters too. The save condition follows the rename, but a workflow
+  still needs a run on the new default branch to fill the cache.
+- Check setup and composite actions for implicit saves. Turn those saves off when
+  you manage the same cache with an explicit restore/save pair. Leave clean registry
+  checks and release builds uncached where they already run cold. For example, Python
+  publishing disables uv caching, and the Docker push job reads no shared layer cache.
+- In repositories using `pnpm/setup`, keep lockfile verification on. The action
+  stores its small verification record separately from packages and executables.
+  With `pnpm/setup` 3.2, `save-cache: false` alone does not stop the pinned pnpm
+  executable from being cached when the action's cache is enabled.
+
+Use **Actions → Caches** or [`gh cache list`](https://cli.github.com/manual/gh_cache_list)
+to compare cache keys and sizes. Pass `--ref refs/heads/main` for the default branch
+(substitute its name if it is not `main`) or `--ref refs/pull/42/merge` for PR 42.
+On a miss, check that the writer ran and compare its cache key, path, runner, and
+container with the restore job. After a change, check a PR run for unwanted saves
+and the next default-branch run of the writer for a populated key.
 
 ## Public repositories and citation
 
@@ -110,7 +139,7 @@ CI skips hooks that require the local runtime environment (`ruff`, `ty`, `biome`
 
 ## Path filters
 
-A path filter skips work a pull request cannot affect. It never applies to pushes to `main` or to scheduled runs, which refill the caches and give CodSpeed its base results. The one exception is `docker.yml` with a nested `python_dir`, which filters its push trigger too: a push that changes no build context has no image to build.
+A path filter skips work a pull request cannot affect. It never applies to pushes to `main` or to scheduled runs, which give CodSpeed its base results and let a configured cache writer fill a missing key. The one exception is `docker.yml` with a nested `python_dir`, which filters its push trigger too: a push that changes no build context has no image to build.
 
 - **Required checks:** a workflow that a ruleset requires takes no workflow-level `paths:`. A pull request it skips never reports the check, so the merge waits for it ([Protecting main](setup.md#protecting-main), "Requires pull requests").
 - **Optional single-purpose workflows** filter their `pull_request` trigger by path: `benchmarks.yml`, `cold-install.yml`, and `docker.yml` when the image builds from a subdirectory.

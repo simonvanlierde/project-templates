@@ -220,8 +220,10 @@ chmod +x "$fake/gh"
   test "$(grep -cxF -- 'api -X POST repos/{owner}/{repo}/environments/production/deployment-branch-policies -f name=main -f type=branch' "$FAKE_LOG")" = 1
   (lacks -q 'environments/production.*reviewers' "$FAKE_LOG")
   grep -q "Configured environment 'production'" "$fake/out-d"
-  # d uses Renovate, which needs no copier-update environment.
-  (lacks -q 'environments/copier-update' "$FAKE_LOG")
+  # d uses Renovate and gets the same copier-update environment. Its main policy is already in
+  # the fake's state from a's run above, so only the PUT shows here.
+  grep -qxF -- 'api -X PUT repos/{owner}/{repo}/environments/copier-update -F deployment_branch_policy[protected_branches]=false -F deployment_branch_policy[custom_branch_policies]=true' "$FAKE_LOG"
+  grep -q "Configured environment 'copier-update'" "$fake/out-d"
 )
 # The site (x) gets the preview environment and Pages from Actions: created on the first
 # run, switched over on the second, when GitHub answers 409.
