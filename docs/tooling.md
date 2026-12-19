@@ -142,7 +142,8 @@ Both `just check` and CI run dependency audits:
   - The Python check inspects Linux, macOS, and Windows selections via throwaway uv
     environments (needs network or a warm uv cache). Packages lacking SPDX metadata fall
     back to license classifiers; if both are missing, add `name==version` under `KNOWN` in
-    `scripts/check_licenses.py`.
+    `scripts/check_licenses.py`. `KNOWN` also decides for a refused expression that holds a
+    `LicenseRef-` id, and never passes any other expression the metadata refuses.
 - Knip for unused TypeScript files, exports, and packages.
 
 ## Release workflows

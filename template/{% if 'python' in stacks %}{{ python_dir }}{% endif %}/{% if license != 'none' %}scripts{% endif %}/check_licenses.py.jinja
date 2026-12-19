@@ -19,7 +19,7 @@ from importlib import metadata
 from pathlib import Path
 
 # SPDX ids, matched without regard to case. Widen it only for a license that {{ license }}
-# can take; for one package, use KNOWN.
+# can take; for one package without a readable expression, use KNOWN.
 ALLOWED = frozenset(
     spdx.lower()
     for spdx in (
@@ -29,13 +29,10 @@ ALLOWED = frozenset(
     )
 )
 
-# Packages whose metadata has no License-Expression, by normalized `name==version`, so a new
-# release is checked again. Read the package's license file, then record its SPDX expression
-# here. An entry only fills that gap: where the metadata has an expression, it wins, and an
-# entry that differs from it is refused, with no per-package override. That includes an
-# expression this check cannot read, such as a `LicenseRef-` id, and an equivalent one written
-# differently (`MIT OR Apache-2.0` against `Apache-2.0 OR MIT`): the comparison is a plain
-# string match.
+# SPDX expressions by normalized `name==version`, so a new release is checked again, for
+# packages whose metadata has no License-Expression or one that holds a `LicenseRef-` id. Read
+# the package's license file, then record its expression here. An entry never passes a package
+# whose metadata gives any other refused expression: that is refused with both named.
 KNOWN: dict[str, str] = {}
 
 # What a package without a License-Expression field says instead, in its classifiers or
@@ -132,15 +129,18 @@ def allowed(expression: str) -> bool:  # noqa: C901 one recursive-descent parser
 def license_of(dist: metadata.Distribution) -> str:
     """The SPDX expression a distribution's metadata gives, or what it says instead.
 
-    The package's own License-Expression wins; KNOWN fills in only where there is none. When
-    both are there and differ, the result names both and is no SPDX expression, so it is refused.
+    An allowed License-Expression stands whatever KNOWN says. KNOWN replaces a refused one only
+    when it holds a `LicenseRef-` id, which no allow-list can name. Against any other refused
+    one, the result names both and is no SPDX expression, so it is refused too.
     """
     meta = dist.metadata
     known = KNOWN.get(f"{canonical(dist.name)}=={dist.version}")
     if expression := meta.get("License-Expression"):
-        if known and known != expression:
-            return f"metadata says {expression} but KNOWN says {known}"
-        return expression
+        if not known or allowed(expression):
+            return expression
+        if re.search("LicenseRef-", expression):
+            return known
+        return f"metadata says {expression} but KNOWN says {known}"
     if known:
         return known
     classifiers = [
@@ -219,8 +219,9 @@ def main() -> int:
     if refused:
         print(
             "A dependency's license is not allowed. Add it to ALLOWED in scripts/check_licenses.py only if"
-            " {{ license }} can take it; for a package whose metadata has no License-Expression, record it under"
-            " KNOWN as name==version. KNOWN cannot override an expression the metadata gives.",
+            " {{ license }} can take it; for a package whose metadata has no License-Expression or a"
+            " LicenseRef- one, record it under KNOWN as name==version. KNOWN cannot override any other"
+            " expression the metadata gives.",
             file=sys.stderr,
         )
     return int(refused > 0)
