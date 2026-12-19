@@ -47,6 +47,7 @@ Upgrade steps:
 
 - On a phone, a Zensical docs site stacks two-column tables, so their text no longer wraps one word per line.
 - The generated `.github/CONTRIBUTING.md` says `just check` runs the local checks and CI runs more. It used to say they were the same.
+- The npm release workflow refuses to publish a tarball or SBOM that changed between its build and publish jobs, as the PyPI workflow does. When it creates a public repository's GitHub release, it also verifies the tarball's attestation against the release tag before publishing to npm. See [release workflows](docs/tooling.md#release-workflows).
 - A `web-service` project's tests no longer stop at collection: FastAPI imports `opentelemetry._logs`, which OpenTelemetry 1.46 deprecated, and pytest turns warnings into errors. That one warning is ignored by its text.
 - A project that deleted any rendered file no longer gets `.rej` conflicts on update in its own root-level `compose.yaml`, `.env.example`, Python samples, `tests/test_benchmarks.py` or TypeScript API report.
 - A TypeScript or Rust project that turns on `docs_site` with `copier update --data extras=...` gets Starlight, as a new project does, instead of Zensical.
@@ -60,6 +61,8 @@ Upgrade steps:
 - The `data-pipeline` image runs the pipeline: it copies `sources.toml` in and runs fetch, build and validate, with `data/` in a named volume.
 - `docker.yml` publishes only on a version tag (`v1.2.3`), as the release workflows do. A signed tag such as `v1-test` used to push an image too.
 - The Python image adds its user without `--system`, which warned that uid 1001 is above the system range.
+- Generated workflows save shared dependency, hook, build and instrument caches only on the default branch. Manually running checks on a feature branch no longer seeds branch-only copies. Go and TypeScript property checks and Go, Rust, and TypeScript mutation checks can restore a compatible cache. See [Cache writes](docs/ci-baseline.md#cache-writes).
+- The Docker push job builds the published image without the shared layer cache, as a tag build already did. Any job on `main` can write that cache, so a dev dependency there could have planted a layer in the image pushed to GHCR. Pushes to `main` take longer as a result.
 
 ## [0.19.0] - 2026-12-02
 

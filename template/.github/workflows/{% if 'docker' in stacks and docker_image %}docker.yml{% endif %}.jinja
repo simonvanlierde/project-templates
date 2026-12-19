@@ -85,6 +85,8 @@ jobs:
           persist-credentials: false
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          cache-binary: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}{% endraw %}
 
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -96,10 +98,8 @@ jobs:
           # saved from a pull request is dropped on merge. The push job below fills the
           # shared scope.
 {%- else %}
-          # Export only on push. A cache saved from a pull request is readable by that PR
-          # alone and dropped on merge. mode=max there would upload hundreds of MB that
-          # nothing reads, evicting main's cache.
-          cache-to: {% raw %}${{ github.event_name == 'push' && 'type=gha,mode=max,scope=python' || '' }}{% endraw %}
+          # A default-branch push seeds the layers shared with pull requests and weekly builds.
+          cache-to: {% raw %}${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && 'type=gha,mode=max,scope=python' || '' }}{% endraw %}
 {%- endif %}
           push: false
           load: true # so the smoke test below can run it
@@ -134,7 +134,7 @@ jobs:
             image --cache-dir /github/workspace/.cache/trivy --ignore-unfixed --severity HIGH,CRITICAL
             --exit-code {% raw %}${{ github.event_name == 'schedule' && '1' || '0' }}{% endraw %} {{ slug }}:ci
       # A weekly run that found something still saves the database it fetched.
-      - if: {% raw %}${{ !cancelled() && github.event_name != 'pull_request' && steps.trivy-db.outputs.cache-hit != 'true' }}{% endraw %}
+      - if: {% raw %}${{ !cancelled() && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.trivy-db.outputs.cache-hit != 'true' }}{% endraw %}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: {% raw %}${{ github.workspace }}{% endraw %}/.cache/trivy/db
@@ -174,23 +174,25 @@ jobs:
         run: bash "$GITHUB_WORKSPACE/.github/scripts/verify-tag.sh" --fetch "$TAG" "origin/$DEFAULT_BRANCH"
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          cache-binary: false
 
       # Build to the local store and prove the image starts before the registry login puts
-      # a credential on this runner. This job runs on push only, so it fills the
-      # cache. A tag build reads no cache: a poisoned entry would ship in the release image.
+      # a credential on this runner. No cache-from: any job on the default branch can write
+      # the shared scope, so a dev dependency there could plant a layer this job publishes.
+      # Only the default branch exports shared layers, for pull requests to read.
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: {{ python_dir }}
           build-args: BUILD_REVISION={% raw %}${{ github.sha }}{% endraw %}
-          cache-from: {% raw %}${{ !startsWith(github.ref, 'refs/tags/') && 'type=gha,scope=python' || '' }}{% endraw %}
-          cache-to: {% raw %}type=gha,mode=max,scope=python{% endraw %}
+          cache-to: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && 'type=gha,mode=max,scope=python' || '' }}{% endraw %}
           push: false
           load: true # so the smoke test below can run it
           tags: {{ slug }}:ci
 {{ smoke_test() }}
 
       # No image scan here: the scan restores Trivy's database from the Actions cache,
-      # which this job must not read on a tag. The build job and the weekly run scan.
+      # which this job does not read. The build job and the weekly run scan.
 
       - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
@@ -217,7 +219,6 @@ jobs:
         with:
           context: {{ python_dir }}
           build-args: BUILD_REVISION={% raw %}${{ github.sha }}{% endraw %}
-          cache-from: {% raw %}${{ !startsWith(github.ref, 'refs/tags/') && 'type=gha,scope=python' || '' }}{% endraw %}
           push: true
           tags: {% raw %}${{ steps.meta.outputs.tags }}{% endraw %}
           labels: {% raw %}${{ steps.meta.outputs.labels }}{% endraw %}

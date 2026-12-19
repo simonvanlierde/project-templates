@@ -24,7 +24,8 @@ name: ts release
 {%- if attach_assets %}
 #
 # The publish job also attests the tarball and a CycloneDX SBOM of its production
-# dependencies. The release job verifies both and attaches them with their bundles as
+# dependencies. It verifies the tarball before publishing to npm. The release job
+# verifies both files and attaches them with their bundles as
 # `<asset>.intoto.jsonl` (the name Scorecard's Signed-Releases check scores highest) to a
 # draft, then publishes the draft. Immutable releases accept no assets after publication.
 {%- endif %}
@@ -48,8 +49,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-{%- if npm_release %}
     outputs:
+      digest: {% raw %}${{ steps.digest.outputs.value }}{% endraw %}
+{%- if npm_release %}
       notes: {% raw %}${{ steps.notes.outputs.sha256 }}{% endraw %}
 {%- endif %}
 {%- if ts_dir != '.' %}
@@ -138,6 +140,15 @@ jobs:
           path: {{ ts_dir }}/sbom/
 {%- endif %}
 
+      # What publish signs and uploads must be what was built here. File contents only:
+      # download-artifact puts the tarball at the top of publish's workspace.
+      - id: digest
+        run: |
+          set -euo pipefail
+          shopt -s nullglob # sbom/ is missing in a private repo
+          value=$(sha256sum dist-pack/*.tgz sbom/* | cut -d' ' -f1 | sha256sum | cut -d' ' -f1)
+          echo "value=$value" >>"$GITHUB_OUTPUT"
+
   publish:
     needs: build
     runs-on: ubuntu-latest
@@ -164,6 +175,16 @@ jobs:
         with:
           name: sbom
           path: sbom/
+{%- endif %}
+      - name: refuse a package that changed after the build
+        env:
+          EXPECTED: {% raw %}${{ needs.build.outputs.digest }}{% endraw %}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          actual=$(sha256sum ./*.tgz sbom/* | cut -d' ' -f1 | sha256sum | cut -d' ' -f1)
+          test "$actual" = "$EXPECTED" || { echo "::error::the package or SBOM changed after the build"; exit 1; }
+{%- if attach_assets %}
       # A signed build-provenance attestation per file, so anyone can check where the tarball
       # was built: `gh attestation verify <file> --repo <owner>/<repo>`.
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -173,6 +194,16 @@ jobs:
           subject-path: |
             ./*.tgz
             sbom/*
+      - name: verify the npm tarball before publishing
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
+        env:
+          GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
+          GH_REPO: {% raw %}${{ github.repository }}{% endraw %}
+          BUNDLE: {% raw %}${{ steps.attest.outputs.bundle-path }}{% endraw %}
+        run: |
+          set -euo pipefail
+          gh attestation verify ./*.tgz --repo "$GH_REPO" --bundle "$BUNDLE" \
+            --signer-workflow "$GH_REPO/.github/workflows/ts-release.yml" --source-ref "$GITHUB_REF"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
