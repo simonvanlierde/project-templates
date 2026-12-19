@@ -81,10 +81,15 @@ jobs:
               mine, theirs = m[1].splitlines(), m[2].splitlines()
               pins = mine and len(mine) == len(theirs) and all(sha.search(a) and sha.search(b) and mask(a) == mask(b) for a, b in zip(mine, theirs))
               return m[1] if pins else m[0]
-          # -z: names end in NUL, unquoted, whatever characters they hold. -a: a text file the project's
-          # .gitattributes marks `-diff` or `binary` gets searched too, as the marker check below diffs it.
-          grep = ["git", "grep", "-l", "-a", "-z", "-e", "^<<<<<<< before updating", "--", ".", ":!*.rej"]
-          for name in filter(None, subprocess.run(grep, capture_output=True, text=True).stdout.split("\0")):
+          # -z: names end in NUL, unquoted, whatever characters they hold. Copier writes markers only into
+          # files it changed, so only those are searched; a project file that holds a marker line of its
+          # own stays as it is. -a: a text file the project's .gitattributes marks `-diff` or `binary`
+          # gets searched too, as the marker check below diffs it.
+          diff = ["git", "diff", "--no-renames", "--name-only", "-z", before, "--", ".", ":!*.rej"]
+          changed = [f":(literal){n}" for n in subprocess.run(diff, capture_output=True, text=True, check=True).stdout.split("\0") if n]
+          grep = ["git", "grep", "-l", "-a", "-z", "-e", "^<<<<<<< before updating", "--", *changed]
+          names = subprocess.run(grep, capture_output=True, text=True).stdout.split("\0") if changed else []
+          for name in filter(None, names):
               with open(name, encoding="utf-8", errors="surrogateescape", newline="") as f:
                   merged = block.sub(pick, f.read())
               if re.search(r"^<<<<<<< before updating\r?$", merged, re.M):

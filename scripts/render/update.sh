@@ -187,6 +187,8 @@ chmod +x "$cuh/gh" "$cuh/uvx" "$cuh/git-fails/git"
     if [ "$name" = issue ]; then echo 'project issue notes' >"$p/issue.md"; fi
     # A module at the project root that shadows one the resolver imports.
     if [ "$name" = pyroot ]; then echo 'raise SystemExit("imported the project re.py")' >"$p/re.py"; fi
+    # A binary the update leaves alone, holding Copier's opening marker line.
+    if [ "$name" = unchanged-marker ]; then printf 'x\0\n<<<<<<< before updating\n' >"$p/fixture.bin"; fi
     # A text file the project's .gitattributes diffs as binary.
     case $name in nodiff-foreign) echo 'notes.md -diff' >"$p/.gitattributes" ;; nodiff-copier) echo 'notes.md binary' >"$p/.gitattributes" ;; esac
     git -C "$p" add -A
@@ -323,6 +325,7 @@ repo-swap true - - README.md
 mixed-hunks true - - README.md
 pyroot true - - README.md
 café true - - café.md
+unchanged-marker true - - README.md
 edit-conflict true 7 - README.md
 human true 7 -
 declined true - -
@@ -370,6 +373,11 @@ CASES
   (lacks -q -- '--draft\|^pr ready' push.log edit.log)
   # An open PR the update adds conflicts to goes back to draft.
   grep -qx 'pr ready 7 --undo' edit-conflict.log
+  # Only files the update changed are resolved: an unchanged one keeps its marker line and gets no .rej.
+  git -C unchanged-marker.git show chore/copier-update:fixture.bin >unchanged-marker.bin
+  grep -aqx '<<<<<<< before updating' unchanged-marker.bin
+  (! git -C unchanged-marker.git cat-file -e chore/copier-update:fixture.bin.rej 2>/dev/null)
+  (lacks -q -- '--draft' unchanged-marker.log)
   # A non-ASCII name reaches the resolver unquoted.
   git -C café.git show 'chore/copier-update:café.md' | has -qx 'project line'
   git -C café.git show 'chore/copier-update:café.md.rej' | has -qx 'template edit'
