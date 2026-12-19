@@ -86,7 +86,10 @@ case "$1 $2" in
         if [ "${FAKE_LIST_FAILS:-}" = true ]; then exit 1; fi
         rows=${FAKE_OPEN_ISSUES:-[]}
         ;;
-      *) rows=${FAKE_ISSUES:-[]} ;;
+      *)
+        if [ "${FAKE_ASKED_FAILS:-}" = true ]; then exit 1; fi
+        rows=${FAKE_ISSUES:-[]}
+        ;;
     esac
     ;;
   "pr list")
@@ -257,6 +260,7 @@ chmod +x "$cuh/gh" "$cuh/uvx" "$cuh/git-fails/git"
       rerun) export GITHUB_RUN_ATTEMPT=2 ;;
       list-fails) export FAKE_LIST_FAILS=true ;;
       repo-fails) export FAKE_REPO_FAILS=true ;;
+      asked-fails) export FAKE_ASKED_FAILS=true ;;
       esac
       : >"$p.gho"
       : >"$p.log"
@@ -283,7 +287,7 @@ chmod +x "$cuh/gh" "$cuh/uvx" "$cuh/git-fails/git"
           exit 1
         }
         bash --noprofile --norc -eo pipefail "$sd/push.sh" >>"$p.out" 2>&1 || {
-          case $name in list-fails | repo-fails | issue-no-issues) : >"$p.failed" && exit 0 ;; esac
+          case $name in list-fails | repo-fails | issue-no-issues | asked-fails) : >"$p.failed" && exit 0 ;; esac
           cat "$p.out" >&2
           exit 1
         }
@@ -302,6 +306,7 @@ diff-fails true - - README.md
 nodiff-foreign true - - notes.md
 nodiff-copier true - - notes.md
 issue-no-issues false - -
+asked-fails false - -
 issue-large false - -
 asked false - 3
 push true - -
@@ -462,6 +467,9 @@ CASES
   grep -qxF "::error::$msg" issue-no-issues.out
   grep -qxF -- "- $msg" issue-no-issues.summary
   (lacks -q '^issue \|^pr create\|^pr edit\|^auth setup-git' issue-no-issues.log)
+  # A failed listing of the issues already asked fails the job, and opens none.
+  test -e asked-fails.failed
+  (lacks -q '^issue create' asked-fails.log)
   # An issue that exists, open or closed, is not asked again.
   (lacks -q '^issue create' asked.log)
   # A token pushes the branch with the workflow change, over the open PR's, then opens or
