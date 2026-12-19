@@ -81,6 +81,12 @@ If a hunk differs only in a pinned 40-character action SHA and its version comme
 weekly update keeps your pin and lets your dependency bot update it. Check the hunk only if
 CI fails after a major version or input change.
 
+If the update adds any other conflict marker to a text file, one with labels Copier does not
+normally write, the weekly run fails and opens no PR. Its log names the files. Run the update
+locally.
+This also stops a template change that adds a line starting with `<<<<<<<` or `>>>>>>>` on
+purpose, as in a doc or test fixture. There is no override: update those files by hand.
+
 Older `copier-update.yml` workflows, and Renovate's Copier manager before 0.20.0, commit
 conflict markers directly into project files. If that happens, close the PR, run
 `copier update --conflict rej` locally, resolve the rejects, and merge to pick up the new
@@ -103,10 +109,15 @@ and diff. Closing the PR unmerged skips that tag until a newer release arrives.
 Renovate's own Copier manager is off in the rendered `renovate.json5`: it commits conflict
 markers into project files, and it has no setting to stop that.
 
+When `copier-update.yml` opens or updates the PR, with or without the App, it closes the
+open update issues it opened before. It skips this when the repo has Issues turned off, and
+on a re-run. Issues left open then close on the next run that opens or updates the PR.
+
 Without [the update App](#the-update-app), `copier-update.yml` uses `GITHUB_TOKEN`:
 
 - If an update changes `.github/workflows/`, it opens an issue asking you to update locally
-  (leaving any older update PR open).
+  and closes the issue it opened for an older tag. It leaves any older update PR open. With
+  Issues turned off, the run fails every week and says to turn on Issues or set up the App.
 - For other updates, enable Settings > Actions > General > **Allow GitHub Actions to create
   and approve pull requests**, then select **Approve workflows to run** on the PR to start
   checks.
