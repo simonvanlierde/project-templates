@@ -599,8 +599,9 @@ def check(name, text):
                 uses, args = str(step.get("uses", "")).lower(), step.get("with") or {}
                 if uses.startswith("taiki-e/install-action@"):
                     install += 1
-                    tools = str(args.get("tool", "")).split(",")
-                    codspeed = all(t.strip().startswith("cargo-codspeed@") for t in tools)
+                    # install-action reads `tool` as a whitespace- or comma-separated list.
+                    tools = str(args.get("tool") or "").replace(",", " ").split()
+                    codspeed = bool(tools) and all(t.startswith("cargo-codspeed@") for t in tools)
                     if args.get("fallback") != "none" and not codspeed:
                         problems.append(f"{name}: install-action without fallback: none")
                 if uses.startswith("astral-sh/setup-uv@"):
@@ -628,6 +629,9 @@ fixtures = {
     ),
     "install-action, codspeed beside another tool": (
         "steps:\n- uses: taiki-e/install-action@v2\n  with:\n    tool: just@1.40.0,cargo-codspeed@6.0.0"
+    ),
+    "install-action, codspeed then another tool, space-separated": (
+        "steps:\n- uses: taiki-e/install-action@v2\n  with:\n    tool: cargo-codspeed@6.0.0 just"
     ),
     "not YAML": "steps: [",
     "step is a string": "steps:\n- astral-sh/setup-uv@v7",
