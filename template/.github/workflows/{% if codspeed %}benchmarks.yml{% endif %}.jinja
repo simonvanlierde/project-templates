@@ -71,14 +71,16 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
-          # A cache saved on a pull request is readable by that pull request alone.
-          save-cache: {% raw %}${{ github.event_name != 'pull_request' }}{% endraw %}
+          cache-dependency-glob: {{ python_prefix }}uv.lock
+          python-version: "{{ python_version }}"
+          save-cache: false
           version: "{{ uv_version }}"
 
       - run: uv sync --locked
 
       - uses: CodSpeedHQ/action@61efe07e57e55bedeab750c434504de272a56e8c # v5.6.1
         with:
+          cache-instruments: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}{% endraw %}
           mode: simulation
 {%- if python_dir != '.' %}
           working-directory: {{ python_dir }}
@@ -113,7 +115,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: {% raw %}${{ github.event_name != 'pull_request' }}{% endraw %}
+          save-if: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}{% endraw %}
 {%- if rust_dir != '.' %}
           workspaces: {{ rust_dir }}
 {%- endif %}
@@ -126,6 +128,7 @@ jobs:
 
       - uses: CodSpeedHQ/action@61efe07e57e55bedeab750c434504de272a56e8c # v5.6.1
         with:
+          cache-instruments: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}{% endraw %}
           mode: simulation
 {%- if rust_dir != '.' %}
           working-directory: {{ rust_dir }}

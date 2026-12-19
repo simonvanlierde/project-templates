@@ -50,12 +50,14 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "{{ node_version }}"
+          package-manager-cache: false
 {%- elif site_on_workers and worker %}
 
       # For the Worker's tests, which `just site` runs.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "{{ node_version }}"
+          package-manager-cache: false
 
       # Set up here whatever else your own `just site` needs (uv, Rust) before it runs.
 {%- else %}
@@ -93,6 +95,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "{{ node_version }}"
+          package-manager-cache: false
 
       - run: pnpm audit --audit-level=moderate
         working-directory: site
@@ -139,6 +142,7 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "{{ node_version }}"
+          package-manager-cache: false
 
       - if: steps.gate.outputs.run == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -262,6 +266,7 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "{{ node_version }}"
+          package-manager-cache: false
 
       - if: steps.gate.outputs.run == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
