@@ -32,7 +32,8 @@ test -x a/.github/scripts/tag-release.sh
 test -x a/.github/scripts/review-stamp.sh
 # Every workflow that runs on a tag, this repo's own included, checks the tag signature,
 # and each signature check is directly followed by the review stamp check under
-# the same conditions, so a tag pushed without tag-release.sh publishes nothing.
+# the same if, neither allowed to continue on error, so a tag pushed without
+# tag-release.sh publishes nothing.
 uv run --no-project --with pyyaml python - ./*/.github/workflows/*.yml "$repo"/.github/workflows/*.yml <<'PYTEST'
 import sys
 
@@ -56,12 +57,13 @@ for path in sys.argv[1:]:
                 continue
             signed += 1
             assert "continue-on-error" not in job, (path, name, "job continue-on-error")
+            assert "continue-on-error" not in step, (path, name, "verify-tag.sh continue-on-error")
             stamp = [
                 later
                 for later in steps[i + 1 : i + 2]
                 if 'scripts/review-stamp.sh" --check "$GITHUB_SHA"' in later.get("run", "")
                 and later.get("if") == step.get("if")
-                and later.get("continue-on-error") == step.get("continue-on-error")
+                and "continue-on-error" not in later
             ]
             assert stamp, (path, name, "verify-tag.sh not directly followed by review-stamp.sh --check under the same if")
     assert signed or not on_tag, (path, "runs on a tag but never runs verify-tag.sh")
