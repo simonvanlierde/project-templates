@@ -1,4 +1,4 @@
-{%- from 'includes/go-cache.jinja' import go_cache -%}
+{%- from 'includes/go-cache.jinja' import go_cache with context -%}
 name: advisories
 
 # The stack workflows{% if site == 'astro' %} and site.yml{% endif %}{% if docs_starlight %} and docs.yml{% endif %} audit dependencies on push and pull request, and zizmor
@@ -122,7 +122,7 @@ jobs:
           go-version-file: {{ go_prefix }}go.mod
           cache: false
 
-{{ go_cache(go_prefix, 'govulncheck-' ~ govulncheck_version if go_kind == 'library' else '') | indent(6, true) }}
+{{ go_cache(go_prefix) | indent(6, true) }}
 
       - run: {{ 'go run golang.org/x/vuln/cmd/govulncheck@' ~ govulncheck_version if go_kind == 'library' else 'go tool govulncheck' }} ./...
 {%- endif %}

@@ -1,5 +1,5 @@
 {%- from 'includes/pnpm-cache.jinja' import pnpm_keys with context -%}
-{%- from 'includes/go-cache.jinja' import go_cache -%}
+{%- from 'includes/go-cache.jinja' import go_cache with context -%}
 {%- set py = 'python' in stacks and python_kind == 'library' -%}
 {%- set ts = 'ts' in stacks and ts_kind == 'library' -%}
 {%- set rs = 'rust' in stacks and rust_kind == 'library' -%}

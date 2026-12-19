@@ -1,4 +1,5 @@
-{% macro go_cache(prefix, salt='') -%}
+{#- A library has no go.sum to name the govulncheck it runs, so its key does. -#}
+{% macro go_cache(prefix) -%}
 - id: go-env
   working-directory: {{ prefix or '.' }}
   run: |
@@ -16,6 +17,6 @@
     path: |
       {% raw %}${{ steps.go-env.outputs.modcache }}{% endraw %}
       {% raw %}${{ steps.go-env.outputs.buildcache }}{% endraw %}
-    key: go-{% raw %}${{ runner.os }}-{% endraw %}{{ salt ~ '-' if salt }}{% raw %}${{ hashFiles('{% endraw %}{{ prefix }}go.mod{% raw %}', '{% endraw %}{{ prefix }}go.sum{% raw %}') }}{% endraw %}
+    key: go-{% raw %}${{ runner.os }}-{% endraw %}{{ 'govulncheck-' ~ govulncheck_version ~ '-' if go_kind == 'library' }}{% raw %}${{ hashFiles('{% endraw %}{{ prefix }}go.mod{% raw %}', '{% endraw %}{{ prefix }}go.sum{% raw %}') }}{% endraw %}
     restore-keys: go-{% raw %}${{ runner.os }}-{% endraw %}
 {%- endmacro %}

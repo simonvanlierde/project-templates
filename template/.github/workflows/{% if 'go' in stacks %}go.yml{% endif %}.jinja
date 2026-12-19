@@ -1,4 +1,4 @@
-{%- from 'includes/go-cache.jinja' import go_cache -%}
+{%- from 'includes/go-cache.jinja' import go_cache with context -%}
 {% from 'includes/dependency-licenses.jinja' import dependency_licenses with context -%}
 {% from 'includes/triggers.jinja' import push_and_pr -%}
 {%- set d = go_prefix -%}
@@ -40,7 +40,7 @@ jobs:
           cache: false
 
       # Every branch can restore these directories. Only the default branch saves them.
-{{ go_cache(d, 'govulncheck-' ~ govulncheck_version if go_kind == 'library' else '') | indent(6, true) }}
+{{ go_cache(d) | indent(6, true) }}
 
       # `run` also reports files the formatters in .golangci.yml would change,
       # so this covers `golangci-lint fmt --diff` too.
