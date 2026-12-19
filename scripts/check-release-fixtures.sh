@@ -5,6 +5,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 while IFS= read -r git_var; do unset "$git_var"; done < <(git rev-parse --local-env-vars)
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/template-release.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 
 git -c core.hooksPath=/dev/null init -q "$scratch/ignore"
 cp "$root/.gitignore" "$scratch/ignore/.gitignore"
@@ -56,7 +57,6 @@ grep -qxF '[installation]: https://example.com/install' <<<"$notes"
 # tag-release.sh refuses a heading with no entries before it tags: the release workflow
 # builds its notes from that section only after the tag is pushed.
 (
-  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
   git init -q --bare -b main "$scratch/empty-origin.git"
   git init -q -b main "$scratch/empty"
   cd "$scratch/empty"
@@ -67,5 +67,20 @@ grep -qxF '[installation]: https://example.com/install' <<<"$notes"
   git push -q origin main
   log=$(bash "$root/template/.github/scripts/tag-release.sh" 1.0.0 2>&1) && exit 1
   test "$log" = 'CHANGELOG.md on origin/main has no 1.0.0 section with entries'
+  test -z "$(git tag --list)"
+)
+
+# With no CHANGELOG.md on origin/main the refusal says the file is missing, not that its section is empty.
+(
+  git init -q --bare -b main "$scratch/nolog-origin.git"
+  git init -q -b main "$scratch/nolog"
+  cd "$scratch/nolog"
+  printf 'hello\n' >README.md
+  git remote add origin "$scratch/nolog-origin.git"
+  git add README.md
+  git -c user.name='Marie Curie' -c user.email=curie@example.org commit -q -m 'docs: add readme'
+  git push -q origin main
+  log=$(bash "$root/template/.github/scripts/tag-release.sh" 1.0.0 2>&1) && exit 1
+  grep -qxF "can't read CHANGELOG.md on origin/main" <<<"$log"
   test -z "$(git tag --list)"
 )
