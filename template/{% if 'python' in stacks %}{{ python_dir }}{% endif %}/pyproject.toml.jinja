@@ -109,9 +109,9 @@ build-backend = "uv_build"
 [tool.uv]
 required-version = ">={{ uv_version }}"
 exclude-newer = "1 week"
-{%- if python_kind == 'data-pipeline' %}
-# The template requires a sourceledger release that may be under a week old, so sourceledger
-# skips the wait here: a template release can need its newest version on the day it ships.
+{%- if python_kind == 'data-pipeline' and github_user | lower == 'simonvanlierde' %}
+# The author's own sourceledger skips the wait here, as it does in the dependency bot:
+# whoever can publish it can push to this repo directly.
 exclude-newer-package = { sourceledger = false }
 {%- endif %}
 
@@ -187,7 +187,13 @@ minversion = "9.0"
 addopts = ["-ra", "--import-mode=importlib"]
 testpaths = ["tests"]
 strict = true
+{% if python_kind == 'web-service' -%}
+# FastAPI imports opentelemetry._logs, which OpenTelemetry 1.46 deprecated. The warning is
+# FastAPI's to fix, so it is ignored by its exact text: any other deprecation still fails.
+filterwarnings = ["error", "ignore:The opentelemetry._logs module is deprecated:DeprecationWarning"]
+{% else -%}
 filterwarnings = ["error"]
+{% endif -%}
 log_level = "INFO"
 
 # Coverage is opt-in via `pytest --cov` (`just py-cov`), not addopts, because it

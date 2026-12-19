@@ -24,6 +24,28 @@ GitHub Pages sites, docs sites, and web apps under a path ship `robots.txt` only
 into the origin's `/robots.txt`, scoped to your path, without dropping rules for other
 projects.
 
+## Search inside a site
+
+Use the [docs site's search](usage.md#documentation-site) to find documentation.
+It is separate from looking up products, datasets, or other app records.
+The template does not add a search service to a web app or a static demo.
+
+- For a small list, match exact names and identifiers first, then rank
+  keywords over the records the visitor can already see.
+- For a separate static content site, [Pagefind](https://pagefind.app/docs/)
+  can index the built HTML without a search server. Check that the index and
+  result links load from the deployed base path.
+- For dynamic or restricted records, query the application's data source.
+  Apply the same permissions and facets as the rest of the app.
+- If a site adds remote semantic search, keep keyword search available
+  when it fails. Document where queries go and measure cold latency and
+  download or request cost before enabling it by default.
+
+Before changing the ranker, write a few expected matches for exact names,
+topic queries, and plausible queries that should return nothing. Test the
+results the visitor actually sees, including retries, keyboard use and
+clearing the query without clearing filters.
+
 ## Static site
 
 Set `site` (under `customise`) to add a static page beside your code, such as a playground,

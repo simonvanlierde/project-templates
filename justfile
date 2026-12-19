@@ -14,8 +14,8 @@ check: hooks docs docs-page-weight chooser render
 hooks:
     prek run -a
 
-# The render includes uncommitted edits. Its tag is named after the worktree, so runs in
-# separate worktrees can overlap, but not two in one worktree.
+# The render includes uncommitted edits. It tags HEAD only in a private clone, so runs can
+# overlap in one worktree or many.
 
 # Render the answer sets in scripts/render/cases.sh and check the output.
 render:
@@ -25,6 +25,14 @@ render:
     # Keep the renders of a failed run to look at, and to rerun one area against.
     trap 'rc=$?; if [ "$rc" -eq 0 ]; then rm -rf "$out"; else echo "renders kept in $out; rerun an area with: scripts/check-render.sh $out <area>; delete it when done" >&2; fi' EXIT
     scripts/check-render.sh "$out"
+
+# Diff every case render at a ref against the working tree: no output means byte-identical.
+render-diff ref="main":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out=$(mktemp -d)
+    trap 'rc=$?; if [ "$rc" -eq 0 ]; then rm -rf "$out"; else echo "renders kept in $out" >&2; fi' EXIT
+    scripts/render-diff.sh {{ quote(ref) }} "$out"
 
 # Record that the release review covered every file in HEAD; tag-release.sh refuses a main that changed since.
 review-stamp:

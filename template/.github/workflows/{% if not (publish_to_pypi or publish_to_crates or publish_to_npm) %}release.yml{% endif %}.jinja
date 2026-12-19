@@ -122,10 +122,8 @@ jobs:
 {%- endif %}
 {%- if 'rust' in stacks %}
 
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+      - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
         if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
-        with:
-          toolchain: stable
       - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
         if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
