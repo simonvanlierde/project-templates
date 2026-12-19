@@ -131,7 +131,10 @@ def allowed(expression: str, *, refs: bool = False) -> bool:  # noqa: C901 one r
 
     try:
         return any_of() and not rest
-    except (ValueError, RecursionError):
+    except ValueError:
+        return False
+    # A separate clause: ruff formats a joined one as 3.14's bare `except A, B:`, which older Pythons cannot parse.
+    except RecursionError:
         return False
 
 
