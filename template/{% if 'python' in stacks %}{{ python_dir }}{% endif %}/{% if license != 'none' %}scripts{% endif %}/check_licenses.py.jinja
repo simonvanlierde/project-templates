@@ -33,7 +33,11 @@ ALLOWED = frozenset(
 # packages whose metadata has no License-Expression or one refused only for its `LicenseRef-`
 # ids. Read the package's license file, then record its expression here. An entry never passes
 # a package whose metadata gives any other refused expression: that is refused with both named.
+# An entry that decides nothing, as its package is not installed or its metadata passes, gets a
+# warning: drop it.
 KNOWN: dict[str, str] = {}
+# The KNOWN keys that license_of() consulted; shipped() warns about the rest.
+consulted: set[str] = set()
 
 # What a package without a License-Expression field says instead, in its classifiers or
 # its License field. Names that fit several licenses map to the strictest that is common.
@@ -141,14 +145,17 @@ def license_of(dist: metadata.Distribution) -> tuple[str, str]:
     KNOWN replaced, for display only, or "".
     """
     meta = dist.metadata
-    known = KNOWN.get(f"{canonical(dist.name)}=={dist.version}")
+    key = f"{canonical(dist.name)}=={dist.version}"
+    known = KNOWN.get(key)
     if expression := meta.get("License-Expression"):
         if not known or allowed(expression):
             return expression, ""
+        consulted.add(key)
         if allowed(expression, refs=True):
             return known, expression
         return f"metadata says {expression} but KNOWN says {known}", ""
     if known:
+        consulted.add(key)
         return known, ""
     classifiers = [
         c.rsplit(" :: ", 1)[-1]
@@ -188,7 +195,8 @@ def shipped() -> set[tuple[str, str, str]]:
     This environment gives the platform it runs on. uv installs the same locked selection for
     each other platform into a throwaway environment, with this interpreter so that
     python_version markers match. A failed install (no uv, offline, an sdist that does not
-    build) raises: a platform it could not install is never passed unchecked.
+    build) raises: a platform it could not install is never passed unchecked. A KNOWN entry
+    that decided nothing on any platform gets a warning on stderr.
     """
     # shortcut: resolves only this interpreter's Python version, run the check per version when
     # a dependency that only another supported Python installs matters.
@@ -212,6 +220,12 @@ def shipped() -> set[tuple[str, str, str]]:
                 for d in metadata.distributions(path=path)
                 if canonical(d.name) not in skip
             }
+    for key in sorted(KNOWN.keys() - consulted):
+        print(
+            f"warning: KNOWN entry {key} decides nothing: the package is not installed,"
+            " or its metadata passes without it",
+            file=sys.stderr,
+        )
     return licenses
 
 

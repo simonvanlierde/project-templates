@@ -185,9 +185,13 @@ for native in GPL-3.0-only MIT; do
   grep -qxF 'ok  mixed-wheel==1.0: MIT' "$meta/out"
   grep -qxF 'NOT ALLOWED  mixed-wheel==1.0: GPL-3.0-only' "$meta/out"
 done
-# A KNOWN entry that agrees with each wheel's metadata needs only one diagnostic.
-(cd "$meta" && UV="$meta/uv" MIXED_WINDOWS=MIT PYTHONPATH=site python3 -S known.py) >"$meta/out" 2>&1
+# A KNOWN entry that agrees with each wheel's metadata needs only one diagnostic. Entries that
+# decide nothing, for a package not installed or one whose metadata passes, get a warning.
+(cd "$meta" && UV="$meta/uv" MIXED_WINDOWS=MIT PYTHONPATH=site python3 -S known.py) >"$meta/out" 2>"$meta/err"
 test "$(cat "$meta/out")" = 'ok  mixed-wheel==1.0: MIT'
+unused='warning: KNOWN entry %s decides nothing: the package is not installed, or its metadata passes without it\n'
+# shellcheck disable=SC2059 # the format string is the expected warning
+printf "$unused" custom==1.0 hidden==0.9 mixed-wheel==1.0 | diff - "$meta/err"
 # The package's own License-Expression wins over KNOWN: a wheel that declares another license
 # is refused with both named, so a recorded entry cannot hide a change of license.
 rc=0
@@ -245,6 +249,8 @@ printf '%s\n' 'ok  allowed-gpl-known==1.0: MIT' \
   'ok  reordered==1.0: MIT OR Apache-2.0' 'ok  spaced==1.0: MIT ' \
   'ok  texted-gpl==1.0: MIT' >"$meta/want"
 grep -E '^(ok|NOT ALLOWED) ' "$meta/out" | diff "$meta/want" -
+# shellcheck disable=SC2059
+printf "$unused" allowed-gpl-known==1.0 lower==1.0 reordered==1.0 spaced==1.0 | diff - <(grep '^warning: ' "$meta/out")
 rm -rf "$meta"
 test -f c/api/scripts/check_licenses.py
 recipe_has a/just/ts.just ts-check '    pnpm run licenses'

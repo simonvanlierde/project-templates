@@ -144,7 +144,8 @@ Both `just check` and CI run dependency audits:
     back to license classifiers; if both are missing, add `name==version` under `KNOWN` in
     `scripts/check_licenses.py`. `KNOWN` also decides for an expression refused only for its
     `LicenseRef-` ids, and its row then shows that expression after `KNOWN over:`. It never
-    passes any other expression the metadata refuses.
+    passes any other expression the metadata refuses. An entry that decides nothing gets a
+    warning.
 - Knip for unused TypeScript files, exports, and packages.
 
 ## Release workflows
