@@ -73,7 +73,8 @@ prek_hooks() {
   }
 }
 prek_hooks a
-for r in b d h; do bg prek_hooks "$r"; done
+# m is the one render with the mutation patterns script.
+for r in b d h m; do bg prek_hooks "$r"; done
 bg_wait
 # A fresh render passes every hook its checks.yml runs, or the project's first push fails the
 # required git hooks check. SKIP comes from that checks.yml, so the two cannot drift.
