@@ -33,8 +33,8 @@ ALLOWED = frozenset(
 # packages whose metadata has no License-Expression or one refused only for its `LicenseRef-`
 # ids. Read the package's license file, then record its expression here. An entry never passes
 # a package whose metadata gives any other refused expression: that is refused with both named.
-# An entry that decides nothing, as its package is not installed or its metadata passes, gets a
-# warning: drop it.
+# An entry that decides nothing, as its package is not installed, its metadata passes, or its key
+# is not the normalized name==version each row shows, gets a warning: drop or correct it.
 KNOWN: dict[str, str] = {}
 # The KNOWN keys that license_of() consulted; shipped() warns about the rest.
 consulted: set[str] = set()
@@ -75,8 +75,8 @@ LEGACY = {
 OPERATORS = frozenset({"AND", "OR", "WITH", "(", ")"})
 
 # A user-defined SPDX id: `LicenseRef-x`, or `DocumentRef-d:LicenseRef-x` for one defined in
-# another SPDX document. Idstrings hold letters, digits, `.` and `-`; case does not matter.
-REF = re.compile(r"(?i)(DocumentRef-[A-Za-z0-9.-]+:)?LicenseRef-[A-Za-z0-9.-]+")
+# another SPDX document. Idstrings hold ASCII letters, digits, `.` and `-`; case does not matter.
+REF = re.compile(r"(?ai)(DocumentRef-[A-Za-z0-9.-]+:)?LicenseRef-[A-Za-z0-9.-]+")
 
 # sys.platform to uv's --python-platform, for the platforms the check covers.
 PLATFORMS = {"linux": "linux", "darwin": "macos", "win32": "windows"}
@@ -180,6 +180,11 @@ def canonical(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
+def printable(text: str) -> str:
+    """Text from package metadata with control characters escaped, so it prints as one line."""
+    return "".join(c if c.isprintable() else ascii(c)[1:-1] for c in text)
+
+
 def own() -> set[str]:
     """This project and its uv workspace members, which are not dependencies.
 
@@ -219,14 +224,14 @@ def shipped() -> set[tuple[str, str, str]]:
         for path in paths:
             # Wheels for the same version can declare different licenses.
             licenses |= {
-                (f"{d.name}=={d.version}", *license_of(d))
+                (f"{canonical(d.name)}=={d.version}", *license_of(d))
                 for d in metadata.distributions(path=path)
                 if canonical(d.name) not in skip
             }
     for key in sorted(KNOWN.keys() - consulted):
         print(
             f"warning: KNOWN entry {key} decides nothing: the package is not installed,"
-            " or its metadata passes without it",
+            " its metadata passes without it, or its key is not the normalized name==version",
             file=sys.stderr,
         )
     return licenses
@@ -240,13 +245,13 @@ def main() -> int:
         ok = allowed(expression)
         refused += not ok
         over = f" (KNOWN over: {replaced})" if replaced else ""
-        print(f"{'ok' if ok else 'NOT ALLOWED'}  {name}: {expression}{over}", flush=True)
+        print(f"{'ok' if ok else 'NOT ALLOWED'}  {printable(f'{name}: {expression}{over}')}", flush=True)
     if refused:
         print(
             "A dependency's license is not allowed. Add it to ALLOWED in scripts/check_licenses.py only if"
             " {{ license }} can take it; for a package whose metadata has no License-Expression or one"
-            " refused only for its LicenseRef- ids, record it under KNOWN as name==version. KNOWN cannot"
-            " override any other expression the metadata gives.",
+            " refused only for its LicenseRef- ids, record it under KNOWN by the name==version its row shows."
+            " KNOWN cannot override any other expression the metadata gives.",
             file=sys.stderr,
         )
     return int(refused > 0)

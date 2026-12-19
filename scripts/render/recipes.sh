@@ -189,7 +189,7 @@ done
 # decide nothing, for a package not installed or one whose metadata passes, get a warning.
 (cd "$meta" && UV="$meta/uv" MIXED_WINDOWS=MIT PYTHONPATH=site python3 -S known.py) >"$meta/out" 2>"$meta/err"
 test "$(cat "$meta/out")" = 'ok  mixed-wheel==1.0: MIT'
-unused='warning: KNOWN entry %s decides nothing: the package is not installed, or its metadata passes without it\n'
+unused='warning: KNOWN entry %s decides nothing: the package is not installed, its metadata passes without it, or its key is not the normalized name==version\n'
 # shellcheck disable=SC2059 # the format string is the expected warning
 printf "$unused" custom==1.0 hidden==0.9 mixed-wheel==1.0 | diff - "$meta/err"
 # The package's own License-Expression wins over KNOWN: a wheel that declares another license
@@ -215,6 +215,11 @@ fake ref-upper 'License-Expression: LICENSEREF-X\n'
 fake ref-doc 'License-Expression: DocumentRef-a:LicenseRef-b\n'
 # A ref needs an idstring after the dash.
 fake ref-empty 'License-Expression: LicenseRef-\n'
+# An idstring is ASCII letters, digits, `.` and `-`: no `_`, no Kelvin sign (U+212A).
+fake ref-bad 'License-Expression: LicenseRef-a_b\n'
+fake ref-kelvin 'License-Expression: LicenseRef-\0342\0204\0252\n'
+# A row names the package as a KNOWN key must: the normalized name==version.
+fake Foo_Bar 'License: Custom\n'
 fake reordered 'License-Expression: MIT OR Apache-2.0\n'
 fake allowed-gpl-known 'License-Expression: MIT\n'
 fake lower 'License-Expression: mit\n'
@@ -227,20 +232,23 @@ known+=', "lower==1.0": "MIT", "spaced==1.0": "MIT", "classified-gpl==1.0": "MIT
 known+=', "empty==1.0": "MIT", "mixed-wheel==1.0": "MIT", "ref-and-gpl==1.0": "MIT", "ref-and-mit==1.0": "MIT"'
 known+=', "ref-or-gpl==1.0": "MIT", "ref-with==1.0": "MIT", "ref-lower==1.0": "MIT", "ref-upper==1.0": "MIT"'
 known+=', "ref-doc==1.0": "MIT", "ref-empty==1.0": "MIT", "allowed-gpl-known==1.0": "GPL-3.0-only"'
+known+=', "ref-bad==1.0": "MIT", "ref-kelvin==1.0": "MIT", "foo-bar==1.0": "MIT"'
 sed "s/^KNOWN: dict\[str, str\] = {}\$/KNOWN = {$known}/" "$out/a/scripts/check_licenses.py" >"$meta/known.py"
 rc=0
 (cd "$meta" && UV="$meta/uv" MIXED_WINDOWS=GPL-3.0-only PYTHONPATH=site python3 -S known.py) >"$meta/out" 2>&1 || rc=$?
 test "$rc" = 1
 # Where KNOWN decides over a metadata expression, the row shows both.
 printf '%s\n' 'ok  allowed-gpl-known==1.0: MIT' \
-  'ok  classified-gpl==1.0: MIT' 'ok  empty==1.0: MIT' 'ok  lower==1.0: mit' \
+  'ok  classified-gpl==1.0: MIT' 'ok  empty==1.0: MIT' 'ok  foo-bar==1.0: MIT' 'ok  lower==1.0: mit' \
   'NOT ALLOWED  mixed-wheel==1.0: metadata says GPL-3.0-only but KNOWN says MIT' \
   'NOT ALLOWED  ref-alone==1.0: LicenseRef-Proprietary' \
   'NOT ALLOWED  ref-and-gpl==1.0: metadata says GPL-3.0-only AND LicenseRef-X but KNOWN says MIT' \
   'ok  ref-and-mit==1.0: MIT (KNOWN over: MIT AND LicenseRef-X)' \
+  'NOT ALLOWED  ref-bad==1.0: metadata says LicenseRef-a_b but KNOWN says MIT' \
   'ok  ref-doc==1.0: MIT (KNOWN over: DocumentRef-a:LicenseRef-b)' \
   'NOT ALLOWED  ref-empty==1.0: metadata says LicenseRef- but KNOWN says MIT' \
   'NOT ALLOWED  ref-gpl==1.0: GPL-3.0-only (KNOWN over: LicenseRef-Proprietary)' \
+  "$(printf 'NOT ALLOWED  ref-kelvin==1.0: metadata says LicenseRef-\342\204\252 but KNOWN says MIT')" \
   'ok  ref-known==1.0: MIT (KNOWN over: LicenseRef-Proprietary)' \
   'ok  ref-lower==1.0: MIT (KNOWN over: licenseref-x)' \
   'ok  ref-or-gpl==1.0: MIT (KNOWN over: GPL-3.0-only OR LicenseRef-X)' \
@@ -251,6 +259,17 @@ printf '%s\n' 'ok  allowed-gpl-known==1.0: MIT' \
 grep -E '^(ok|NOT ALLOWED) ' "$meta/out" | diff "$meta/want" -
 # shellcheck disable=SC2059
 printf "$unused" allowed-gpl-known==1.0 lower==1.0 reordered==1.0 spaced==1.0 | diff - <(grep '^warning: ' "$meta/out")
+# Metadata prints with control characters escaped: a folded header cannot start a line that
+# CI reads as a workflow command, and no terminal escape gets through.
+rm -r "$meta/site"
+fake folded 'License-Expression: MIT WITH\n ::warning::x\n'
+fake esc 'License-Expression: MIT WITH \033[2Kx\n'
+(cd "$meta" && UV="$meta/uv" MIXED_WINDOWS=MIT PYTHONPATH=site python3 -S "$out/a/scripts/check_licenses.py") >"$meta/out"
+test "$(grep -c '' "$meta/out")" = 3
+grep -qxF 'ok  esc==1.0: MIT WITH \x1b[2Kx' "$meta/out"
+grep -F 'ok  folded==1.0: ' "$meta/out" | has -qF 'WITH\n'
+(lacks -q '^ *::' "$meta/out")
+(lacks -qF "$(printf '\033')" "$meta/out")
 rm -rf "$meta"
 test -f c/api/scripts/check_licenses.py
 recipe_has a/just/ts.just ts-check '    pnpm run licenses'
