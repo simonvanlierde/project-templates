@@ -38,13 +38,14 @@ updates:
     multi-ecosystem-group: actions-and-hooks
     patterns: ["*"]
     cooldown: {{ '{default-days: 7, exclude: ["*simonvanlierde/*"]}' if github_user | lower == 'simonvanlierde' else '{default-days: 7}' }}
-{#- An Astro site in site/ is an npm package of its own. #}
+{#- An Astro site in site/ is an npm package of its own, and so is a root package.json the project added. #}
 {%- for eco, on, dir in [
       ('uv', 'python' in stacks, python_dir),
       ('uv', docs_zensical, 'docs-site'),
       ('npm', 'ts' in stacks, ts_dir),
       ('npm', site == 'astro', 'site'),
       ('npm', docs_starlight, 'docs-site'),
+      ('npm', root_pnpm, '.'),
       ('cargo', 'rust' in stacks, rust_dir),
       ('gomod', 'go' in stacks, go_dir),
     ] if on %}

@@ -142,6 +142,12 @@ bg "${copier[@]}" --vcs-ref=HEAD --data project_name=minimal-extras --data level
 # ds: a command-line-only Python library with the docs site: no API reference.
 bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=docs-me --data 'stacks=[python]' \
   --data python_api=false . "$out/ds"
+# rp: a Python repo with Zensical docs that keeps its own root package.json for browser
+# tests, rendered into the existing repo. ci.sh and site.sh check it.
+mkdir -p "$out/rp"
+printf '%s\n' '{"private": true, "devDependencies": {"playwright": "1.64.1"}}' >"$out/rp/package.json"
+bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site]' --data project_name=root-pkg --data 'stacks=[python]' \
+  . "$out/rp"
 # Build-only docs can feed a repo's own publisher or coexist with a template site on Pages.
 bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site]' --data project_name=docs-check --data 'stacks=[python]' \
   --data docs_deploy=false . "$out/docs-check"

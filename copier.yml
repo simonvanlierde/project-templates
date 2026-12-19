@@ -111,6 +111,11 @@ _exclude:
   - "{% if _copier_operation == 'update' %}/site/worker/index.mjs{% endif %}"
   - "{% if _copier_operation == 'update' %}/site/worker/index.test.mjs{% endif %}"
 
+# A package.json the project keeps at its root, read from the destination on `copier copy`
+# into an existing repo and on `copier update`. A missing file reads as {}, with a warning.
+_external_data:
+  root_package: package.json
+
 # Shown on `copier copy` only; `--quiet` hides both.
 _message_before_copy: |
   Each question says what it changes, and most have a default. Your GitHub user, name
@@ -929,8 +934,9 @@ card_address:
   when: false
   default: "{{ (site_url | regex_replace('/$', '') ~ '/') if web_app else site_address if site != 'none' else ('https://' ~ github_user | lower ~ '.github.io/' ~ slug ~ '/' if docs_site and docs_deploy else '') }}"
 
-# Computed, never asked: the Playwright a static site runs with `pnpm dlx` to render its
-# social card. A web app uses the one in its own devDependencies.
+# Computed, never asked: the Playwright the Starlight docs lock, and the one a static site
+# runs with `pnpm dlx` to render its social card when no package of the project locks one.
+# A web app uses the one in its own devDependencies.
 # renovate: datasource=npm depName=playwright
 playwright_version:
   type: str
@@ -1302,11 +1308,19 @@ compose_only:
   when: false
   default: "{{ 'docker' in stacks and not docker_image }}"
 
-# Computed, not asked: a ts stack, the Astro site or the Starlight docs install Node packages with pnpm.
+# Computed, not asked: a root package.json the project added itself, such as browser tests
+# for its docs. A ts package at the root is the template's own and already counted.
+root_pnpm:
+  type: bool
+  when: false
+  default: "{{ not ('ts' in stacks and ts_dir == '.') and _external_data.root_package | length > 0 }}"
+
+# Computed, not asked: a ts stack, the Astro site, the Starlight docs or a root package.json
+# of the project's own install Node packages with pnpm.
 has_pnpm:
   type: bool
   when: false
-  default: "{{ 'ts' in stacks or site == 'astro' or docs_starlight }}"
+  default: "{{ 'ts' in stacks or site == 'astro' or docs_starlight or root_pnpm }}"
 
 app_port:
   type: int
