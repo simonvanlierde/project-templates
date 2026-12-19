@@ -189,11 +189,15 @@ test "$rc" = 1
 grep -qxF 'ok  mixed-wheel==1.0: MIT' "$meta/out"
 grep -qxF 'NOT ALLOWED  mixed-wheel==1.0: metadata says GPL-3.0-only but KNOWN says MIT' "$meta/out"
 # An allowed License-Expression passes whatever KNOWN says, however it is written. KNOWN decides
-# for a refused one only when it holds a LicenseRef- id; it fills in where there is none.
+# for a refused one only when its LicenseRef- ids alone refuse it; it fills in where there is none.
 rm -r "$meta/site"
 fake ref-known 'License-Expression: LicenseRef-Proprietary\n'
 fake ref-alone 'License-Expression: LicenseRef-Proprietary\n'
 fake ref-gpl 'License-Expression: LicenseRef-Proprietary\n'
+fake ref-and-gpl 'License-Expression: GPL-3.0-only AND LicenseRef-X\n'
+fake ref-and-mit 'License-Expression: MIT AND LicenseRef-X\n'
+fake ref-or-gpl 'License-Expression: GPL-3.0-only OR LicenseRef-X\n'
+fake ref-with 'License-Expression: LicenseRef-X WITH Classpath-exception-2.0\n'
 fake reordered 'License-Expression: MIT OR Apache-2.0\n'
 fake lower 'License-Expression: mit\n'
 fake spaced 'License-Expression: MIT \n'
@@ -202,15 +206,19 @@ fake texted-gpl 'License: GPL-3.0-only\n'
 fake empty 'License-Expression: \n'
 known='"ref-known==1.0": "MIT", "ref-gpl==1.0": "GPL-3.0-only", "reordered==1.0": "Apache-2.0 OR MIT"'
 known+=', "lower==1.0": "MIT", "spaced==1.0": "MIT", "classified-gpl==1.0": "MIT", "texted-gpl==1.0": "MIT"'
-known+=', "empty==1.0": "MIT", "mixed-wheel==1.0": "MIT"'
+known+=', "empty==1.0": "MIT", "mixed-wheel==1.0": "MIT", "ref-and-gpl==1.0": "MIT", "ref-and-mit==1.0": "MIT"'
+known+=', "ref-or-gpl==1.0": "MIT", "ref-with==1.0": "MIT"'
 sed "s/^KNOWN: dict\[str, str\] = {}\$/KNOWN = {$known}/" "$out/a/scripts/check_licenses.py" >"$meta/known.py"
 rc=0
 (cd "$meta" && UV="$meta/uv" MIXED_WINDOWS=GPL-3.0-only PYTHONPATH=site python3 -S known.py) >"$meta/out" 2>&1 || rc=$?
 test "$rc" = 1
 printf '%s\n' 'ok  classified-gpl==1.0: MIT' 'ok  empty==1.0: MIT' 'ok  lower==1.0: mit' \
   'NOT ALLOWED  mixed-wheel==1.0: metadata says GPL-3.0-only but KNOWN says MIT' \
-  'NOT ALLOWED  ref-alone==1.0: LicenseRef-Proprietary' 'NOT ALLOWED  ref-gpl==1.0: GPL-3.0-only' \
-  'ok  ref-known==1.0: MIT' 'ok  reordered==1.0: MIT OR Apache-2.0' 'ok  spaced==1.0: MIT ' \
+  'NOT ALLOWED  ref-alone==1.0: LicenseRef-Proprietary' \
+  'NOT ALLOWED  ref-and-gpl==1.0: metadata says GPL-3.0-only AND LicenseRef-X but KNOWN says MIT' \
+  'ok  ref-and-mit==1.0: MIT' 'NOT ALLOWED  ref-gpl==1.0: GPL-3.0-only' 'ok  ref-known==1.0: MIT' \
+  'ok  ref-or-gpl==1.0: MIT' 'ok  ref-with==1.0: MIT' \
+  'ok  reordered==1.0: MIT OR Apache-2.0' 'ok  spaced==1.0: MIT ' \
   'ok  texted-gpl==1.0: MIT' >"$meta/want"
 grep -E '^(ok|NOT ALLOWED) ' "$meta/out" | diff "$meta/want" -
 rm -rf "$meta"
