@@ -187,7 +187,13 @@ minversion = "9.0"
 addopts = ["-ra", "--import-mode=importlib"]
 testpaths = ["tests"]
 strict = true
+{% if python_kind == 'web-service' -%}
+# FastAPI imports opentelemetry._logs, which OpenTelemetry 1.46 deprecated. The warning is
+# FastAPI's to fix, so it is ignored by its exact text: any other deprecation still fails.
+filterwarnings = ["error", "ignore:The opentelemetry._logs module is deprecated:DeprecationWarning"]
+{% else -%}
 filterwarnings = ["error"]
+{% endif -%}
 log_level = "INFO"
 
 # Coverage is opt-in via `pytest --cov` (`just py-cov`), not addopts, because it

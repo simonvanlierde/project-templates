@@ -43,8 +43,6 @@ jobs:
         python: [{% for m in range(python_min.split('.')[1] | int, python_version.split('.')[1] | int + 1) %}"3.{{ m }}"{% if not loop.last %}, {% endif %}{% endfor %}]
 {%- endif %}
 {%- if python_dir != '.' %}
-    # Only `run:` steps take this. setup-uv needs no path: its cache glob is **/uv.lock,
-    # which finds a nested lockfile.
     defaults:
       run:
         working-directory: {{ python_dir }}
@@ -54,15 +52,17 @@ jobs:
         with:
           persist-credentials: false
 
-      # Saved off pull requests only: a cache a pull request saves is readable by that
-      # pull request alone, and it pushes main's entries out of the 10 GB per-repo limit.
+      # The default branch seeds a cache that every pull request can restore.
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
-          save-cache: {% raw %}${{ github.event_name != 'pull_request' }}{% endraw %}
+          cache-dependency-glob: {{ python_prefix }}uv.lock
+          save-cache: {% raw %}${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}{% endraw %}
           version: "{{ uv_version }}"
 {%- if python_kind == 'library' %}
           python-version: {% raw %}${{ matrix.python }}{% endraw %}
+{%- else %}
+          python-version: "{{ python_version }}"
 {%- endif %}
 
       - run: uv sync --locked
@@ -203,7 +203,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          save-cache: {% raw %}${{ github.event_name != 'pull_request' }}{% endraw %}
+          enable-cache: false
           version: "{{ uv_version }}"
 
       # Reads the source without importing it, so the package needs no install. Runs

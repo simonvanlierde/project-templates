@@ -47,8 +47,7 @@ jobs:
 {%- if publish_to_pypi %}
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          # The weekly run saves the cache; a pull request only reads it.
-          save-cache: {% raw %}${{ github.event_name != 'pull_request' }}{% endraw %}
+          enable-cache: false
           version: "{{ uv_version }}"
 {%- endif %}
 {%- if publish_to_npm %}
