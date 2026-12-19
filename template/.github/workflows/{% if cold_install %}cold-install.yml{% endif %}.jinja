@@ -119,3 +119,16 @@ jobs:
             cat "$RUNNER_TEMP/usage.sh"
           } >"$RUNNER_TEMP/run.sh"
           bash -ex "$RUNNER_TEMP/run.sh"
+
+  notify:
+    # Scheduled runs only. Opens one issue, or comments on the open one, when the install fails.
+    # The only job that may write issues.
+    name: "cold install: report failure"
+    needs: [readme]
+    # A job that runs past timeout-minutes ends cancelled, not failed.
+    if: always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    permissions:
+      issues: write # opens or comments on the failure issue
+    uses: $/.github/workflows/report-failure.yml
+    with:
+      title: Weekly cold install failed

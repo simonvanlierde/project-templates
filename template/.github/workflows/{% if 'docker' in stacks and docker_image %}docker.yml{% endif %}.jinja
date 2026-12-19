@@ -231,3 +231,16 @@ jobs:
           subject-digest: {% raw %}${{ steps.build.outputs.digest }}{% endraw %}
           push-to-registry: true
 {%- endif %}
+
+  notify:
+    # Scheduled runs only. Opens one issue, or comments on the open one, when the rebuild or its scan fails.
+    # The only job that may write issues.
+    name: "docker: report failure"
+    needs: [build]
+    # A job that runs past timeout-minutes ends cancelled, not failed.
+    if: always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    permissions:
+      issues: write # opens or comments on the failure issue
+    uses: $/.github/workflows/report-failure.yml
+    with:
+      title: Weekly image build failed

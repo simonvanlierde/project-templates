@@ -348,7 +348,7 @@ for path, publisher in [("c/.github/workflows/python-release.yml", "publish"),
                         ("c/.github/workflows/ts-release.yml", "publish"),
                         ("c/.github/workflows/docker.yml", "push"), ("a/.github/workflows/release.yml", "release")]:
     jobs = yaml.safe_load((out / path).read_text())["jobs"]
-    gates = [(job, i) for job, body in jobs.items() for i, step in enumerate(body["steps"])
+    gates = [(job, i) for job, body in jobs.items() for i, step in enumerate(body.get("steps", []))
              if "verify-tag.sh" in step.get("run", "")]
     assert len(gates) == 1, (path, gates)
     (gate_job, at), = gates
@@ -432,6 +432,26 @@ for render in renders:
         assert n["if"] == "always() && github.event_name == 'push' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))", f"{wf}: {n['if']}"
         assert set(n["needs"]) == {k for k in jobs if k not in ("notify", "audit") and not pr_only(k)}, f"{wf}: notify needs {n['needs']}"
 assert deploys >= 3, deploys
+# A scheduled run has no one watching it, so every workflow with a schedule reports a failed
+# scheduled run. Its notify job waits on every job a scheduled run can start.
+scheduled = 0
+for render in renders:
+    for wf in (render / ".github/workflows").glob("*.yml"):
+        doc = yaml.safe_load(wf.read_text())
+        if "schedule" not in doc[True]:
+            continue
+        scheduled += 1
+        jobs = doc["jobs"]
+        n = jobs.get("notify")
+        assert n, f"{wf}: runs on a schedule but reports no failure"
+        assert n["uses"] == "$/.github/workflows/report-failure.yml" and n["permissions"] == {"issues": "write"}, f"{wf}: {n}"
+        assert n["if"] == "always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))", f"{wf}: {n['if']}"
+        def skips_schedule(job):
+            cond = str(job.get("if", ""))
+            return "github.event_name != 'schedule'" in cond or cond.startswith("github.event_name == 'pull_request'")
+        runs = {k for k, j in jobs.items() if k != "notify" and not skips_schedule(j)}
+        assert set(n["needs"]) == runs, f"{wf}: notify needs {n['needs']}, not {sorted(runs)}"
+assert scheduled >= 10, scheduled
 # Include manual/scheduled workflows, not only workflows with a pull_request trigger.
 checked = collections.Counter()
 for render in [*renders, pathlib.Path(".")]:

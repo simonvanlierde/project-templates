@@ -20,6 +20,7 @@ Upgrade steps:
 - Set `--data docs_deploy=false` when copying or updating to keep the docs build and checks when your own workflow publishes the site. See [Documentation site](docs/usage.md#documentation-site).
 - A failed push run on `main` in a workflow that deploys (`ts.yml` for a web app, `site.yml`, and `docs.yml` when it deploys) opens an issue through `report-failure.yml`, or comments on the open one. A red `main` used to skip the deploy with no notice.
 - A project that keeps its own `package.json` at the root, such as browser tests for its docs, gets the `npm` ecosystem in `dependabot.yml` and a weekly `root: pnpm audit` job in `advisories.yml`. Copier reads that file on `copier update` and on a `copier copy` into the repo. A project without one sees Copier warn that `package.json` was not found; that warning is harmless.
+- `links.yml`, `fair.yml`, `cold-install.yml`, `docker.yml`, `scorecard.yml` and a data pipeline's `python.yml` open an issue through `report-failure.yml` when a scheduled run fails, or comment on the open one, as the other scheduled workflows already did. A failed weekly run used to go unseen.
 
 ### Changed
 
