@@ -102,8 +102,8 @@ gh api -X PUT repos/OWNER/REPO/actions/permissions -F enabled=true -f allowed_ac
    It refuses a `main` with no stamp or changes after the stamp, and names the diff to
    review. Otherwise it signs the annotated tag `vX.Y.Z` on `origin/main`, verifies it
    against `.github/allowed_signers`, and pushes it. See
-   [Signed release tags](#signed-release-tags) for the key setup. The release workflow runs
-   the same stamp check, so it also refuses a tag pushed by hand.
+   [Signed release tags](#signed-release-tags) for the key setup. Every workflow that
+   publishes on a tag runs the same stamp check, so a tag pushed by hand publishes nothing.
 
 ### Which workflow publishes
 

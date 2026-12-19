@@ -30,23 +30,27 @@ grep -qF '](LICENSE)' d/README.md
 test -x a/.github/scripts/release-notes.sh
 test -x a/.github/scripts/tag-release.sh
 test -x a/.github/scripts/review-stamp.sh
-# Every release workflow, this repo's own included, checks the review stamp after each tag
-# signature check, in the same job and under the same conditions, so a tag pushed without
-# tag-release.sh is refused too.
-uv run --no-project --with pyyaml python - ./*/.github/workflows/*release.yml "$repo/.github/workflows/release.yml" <<'PYTEST'
+# Every workflow that runs on a tag, this repo's own included, checks the tag signature,
+# and each signature check is followed by the review stamp check in the same job and under
+# the same conditions, so a tag pushed without tag-release.sh publishes nothing.
+uv run --no-project --with pyyaml python - ./*/.github/workflows/*.yml "$repo"/.github/workflows/*.yml <<'PYTEST'
 import sys
 
 import yaml
 
+checked = 0
 for path in sys.argv[1:]:
-    jobs = yaml.safe_load(open(path))["jobs"]
-    checked = 0
-    for name, job in jobs.items():
+    workflow = yaml.safe_load(open(path))
+    on = workflow.get(True, workflow.get("on"))  # YAML 1.1 reads a bare on: as true
+    push = on.get("push") if isinstance(on, dict) else None
+    on_tag = isinstance(push, dict) and "tags" in push
+    signed = 0
+    for name, job in workflow["jobs"].items():
         steps = job.get("steps", [])
         for i, step in enumerate(steps):
             if 'scripts/verify-tag.sh"' not in step.get("run", ""):
                 continue
-            checked += 1
+            signed += 1
             assert "continue-on-error" not in job, (path, name, "job continue-on-error")
             stamp = [
                 later
@@ -55,8 +59,10 @@ for path in sys.argv[1:]:
                 and later.get("if") == step.get("if")
                 and later.get("continue-on-error") == step.get("continue-on-error")
             ]
-            assert stamp, (path, name, "no unconditional review-stamp.sh --check after verify-tag.sh")
-    assert checked, (path, "no job runs verify-tag.sh")
+            assert stamp, (path, name, "no review-stamp.sh --check after verify-tag.sh under the same if")
+    assert signed or not on_tag, (path, "runs on a tag but never runs verify-tag.sh")
+    checked += signed
+assert checked, "no workflow runs verify-tag.sh"
 PYTEST
 bash "$repo/scripts/test-review-stamp.sh" a/.github/scripts/review-stamp.sh >/dev/null
 grep -q 'scripts/tag-release.sh' a/justfile
