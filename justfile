@@ -34,7 +34,7 @@ render-diff ref="main":
     trap 'rc=$?; if [ "$rc" -eq 0 ]; then rm -rf "$out"; else echo "renders kept in $out" >&2; fi' EXIT
     scripts/render-diff.sh {{ quote(ref) }} "$out"
 
-# Record that the release review covered every file in HEAD; tag-release.sh refuses a main that changed since.
+# Stamp a hash of every file in HEAD after the release review; tag-release.sh and the release workflow refuse a tree that changed since.
 review-stamp:
     template/.github/scripts/review-stamp.sh >.github/release-review
     git add .github/release-review

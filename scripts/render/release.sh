@@ -30,6 +30,47 @@ grep -qF '](LICENSE)' d/README.md
 test -x a/.github/scripts/release-notes.sh
 test -x a/.github/scripts/tag-release.sh
 test -x a/.github/scripts/review-stamp.sh
+# Every workflow that runs on a tag, this repo's own included, checks the tag signature,
+# and each signature check is directly followed by the review stamp check under
+# the same if, neither allowed to continue on error, so a tag pushed without
+# tag-release.sh publishes nothing.
+uv run --no-project --with pyyaml python - ./*/.github/workflows/*.yml "$repo"/.github/workflows/*.yml <<'PYTEST'
+import sys
+
+import yaml
+
+checked = 0
+for path in sys.argv[1:]:
+    workflow = yaml.safe_load(open(path))
+    on = workflow.get(True, workflow.get("on"))  # YAML 1.1 reads a bare on: as true
+    on = {on: None} if isinstance(on, str) else dict.fromkeys(on) if isinstance(on, list) else on
+    # GitHub skips tags only for a push filtered by branch with no tag filter.
+    push = on.get("push", False)
+    filters = push.keys() if isinstance(push, dict) else set()
+    branch_only = {"branches", "branches-ignore"} & filters and not {"tags", "tags-ignore"} & filters
+    on_tag = "release" in on or "workflow_run" in on or (push is not False and not branch_only)
+    signed = 0
+    for name, job in workflow["jobs"].items():
+        steps = job.get("steps", [])
+        for i, step in enumerate(steps):
+            if 'scripts/verify-tag.sh"' not in step.get("run", ""):
+                continue
+            signed += 1
+            assert "continue-on-error" not in job, (path, name, "job continue-on-error")
+            assert "continue-on-error" not in step, (path, name, "verify-tag.sh continue-on-error")
+            stamp = [
+                later
+                for later in steps[i + 1 : i + 2]
+                if 'scripts/review-stamp.sh" --check "$GITHUB_SHA"' in later.get("run", "")
+                and later.get("if") == step.get("if")
+                and "continue-on-error" not in later
+            ]
+            assert stamp, (path, name, "verify-tag.sh not directly followed by review-stamp.sh --check under the same if")
+    assert signed or not on_tag, (path, "runs on a tag but never runs verify-tag.sh")
+    checked += signed
+assert checked, "no workflow runs verify-tag.sh"
+PYTEST
+bash "$repo/scripts/test-review-stamp.sh" a/.github/scripts/review-stamp.sh >/dev/null
 grep -q 'scripts/tag-release.sh' a/justfile
 cat >"$out/sample-changelog.md" <<'MD'
 # Changelog
@@ -140,7 +181,13 @@ cp -R k "$rel/w"
   git commit -q -s -am 'docs: change after the review'
   git push -q origin main
   (! just release 0.1.0 >release.log 2>&1)
-  grep -qxF "main changed after the release review: review git diff $stamped $(git rev-parse HEAD), then run just review-stamp and merge it" release.log
+  grep -qxF "the tree changed after the release review: review git diff $stamped $(git rev-parse HEAD), then run just review-stamp and merge it" release.log
+  # The release workflow runs the same check on its shallow checkout of a tag pushed by
+  # hand, where no history names the stamp commit.
+  rm -rf "$rel/shallow"
+  git clone -q --depth 1 "file://$rel/origin.git" "$rel/shallow"
+  (cd "$rel/shallow" && ! .github/scripts/review-stamp.sh --check HEAD) >release.log 2>&1
+  grep -qxF 'the tree changed after the release review stamp: review the change, then run just review-stamp and merge it' release.log
   # A stamp squash-merged onto a main that moved carries the other change in its own commit.
   .github/scripts/review-stamp.sh >.github/release-review
   echo '# merged beside the stamp' >>README.md
@@ -150,6 +197,10 @@ cp -R k "$rel/w"
   grep -qxF "the stamp commit $(git rev-parse --short HEAD) also holds changes the review did not see: review the whole release again, then run just review-stamp and merge it" release.log
   just review-stamp >/dev/null
   git push -q origin main
+  rm -rf "$rel/shallow"
+  git clone -q --depth 1 "file://$rel/origin.git" "$rel/shallow"
+  (cd "$rel/shallow" && .github/scripts/review-stamp.sh --check HEAD)
+  rm -rf "$rel/shallow"
   # A commit that changes only the stamp's own file, or nothing, keeps the stamp valid.
   test "$(.github/scripts/review-stamp.sh)" = "$(.github/scripts/review-stamp.sh HEAD~1)"
   # A path outside ASCII hashes the same whatever core.quotePath says.

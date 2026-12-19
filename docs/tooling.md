@@ -61,6 +61,10 @@ Two git hooks validate prose:
 
   Use `[default.extend-identifiers]` for a whole identifier such as `PNGs`, which typos splits into separate words.
 
+  The hook also reads `.github/typos-template.toml`, which holds the words the template's own files use. `copier update` replaces that file, so keep your words in `_typos.toml`.
+
+  A word listed in both files takes the template file's value, so `_typos.toml` cannot flag a word the template allows. The hook runs from the repository root and needs `.github/typos-template.toml` there: if you delete or move it, every typos run fails with "could not read config".
+
   typos knows English only. The hook skips gettext `.po` files and anything in a `locales/` directory; list other files with text in other languages under `[files] extend-exclude` in `_typos.toml`.
 
 - `lychee`: validates links. The local git hook runs offline and checks relative paths. The weekly workflow `.github/workflows/links.yml` checks both internal and external web links. In a web app, both read `lychee.toml`, which resolves root-relative links such as `/favicon.svg` in the Vite `public/` directory.
@@ -141,8 +145,11 @@ Both `just check` and CI run dependency audits:
   - Refuses `LGPL-2.1-only` in every project (incompatible with GPL-3.0).
   - The Python check inspects Linux, macOS, and Windows selections via throwaway uv
     environments (needs network or a warm uv cache). Packages lacking SPDX metadata fall
-    back to license classifiers; if both are missing, add `name==version` under `KNOWN` in
-    `scripts/check_licenses.py`.
+    back to license classifiers; if both are missing, add the normalized `name==version` its
+    row shows under `KNOWN` in `scripts/check_licenses.py`. `KNOWN` also decides for an
+    expression refused only for its `LicenseRef-` ids, and its row then shows that expression
+    after `KNOWN over:`. It never passes any other expression the metadata refuses. An entry
+    that decides nothing gets a warning.
 - Knip for unused TypeScript files, exports, and packages.
 
 ## Release workflows

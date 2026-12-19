@@ -19,7 +19,7 @@ from importlib import metadata
 from pathlib import Path
 
 # SPDX ids, matched without regard to case. Widen it only for a license that {{ license }}
-# can take; for one package, use KNOWN.
+# can take; for one package without a readable expression, use KNOWN.
 ALLOWED = frozenset(
     spdx.lower()
     for spdx in (
@@ -29,10 +29,15 @@ ALLOWED = frozenset(
     )
 )
 
-# Packages whose metadata names no license this check can read, by normalized
-# `name==version`, so a new release is checked again. Read the package's license file, then
-# record its SPDX expression here.
+# SPDX expressions by normalized `name==version`, so a new release is checked again, for
+# packages whose metadata has no License-Expression or one refused only for its `LicenseRef-`
+# ids. Read the package's license file, then record its expression here. An entry never passes
+# a package whose metadata gives any other refused expression: that is refused with both named.
+# An entry that decides nothing, as its package is not installed, its metadata passes, or its key
+# is not the normalized name==version each row shows, gets a warning: drop or correct it.
 KNOWN: dict[str, str] = {}
+# The KNOWN keys that license_of() consulted; shipped() warns about the rest.
+consulted: set[str] = set()
 
 # What a package without a License-Expression field says instead, in its classifiers or
 # its License field. Names that fit several licenses map to the strictest that is common.
@@ -69,17 +74,21 @@ LEGACY = {
 
 OPERATORS = frozenset({"AND", "OR", "WITH", "(", ")"})
 
+# A user-defined SPDX id: `LicenseRef-x`, or `DocumentRef-d:LicenseRef-x` for one defined in
+# another SPDX document. Idstrings hold ASCII letters, digits, `.` and `-`; case does not matter.
+REF = re.compile(r"(?ai)(DocumentRef-[A-Za-z0-9.-]+:)?LicenseRef-[A-Za-z0-9.-]+")
+
 # sys.platform to uv's --python-platform, for the platforms the check covers.
 PLATFORMS = {"linux": "linux", "darwin": "macos", "win32": "windows"}
 
 
-def allowed(expression: str) -> bool:  # noqa: C901 one recursive-descent parser, kept whole
-    """Whether an SPDX expression is allowed.
+def allowed(expression: str, *, refs: bool = False) -> bool:  # noqa: C901 one recursive-descent parser, kept whole
+    """Whether an SPDX expression is allowed, with each `LicenseRef-` id counted as allowed if `refs`.
 
     An OR needs one side allowed, an AND both. AND binds tighter than OR, and parentheses
     group. Operators are upper case, as SPDX spells them: `MIT with restrictions` is prose.
     An exception (`WITH`) only adds permissions, so the license it qualifies
-    decides. A malformed expression is refused.
+    decides. A malformed expression, or one nested too deep to parse, is refused.
     """
     rest = re.findall(r"[()]|[^\s()]+", expression)[::-1]
 
@@ -101,7 +110,8 @@ def allowed(expression: str) -> bool:  # noqa: C901 one recursive-descent parser
             if not take(")"):
                 raise ValueError(expression)
             return ok
-        ok = name().lower() in ALLOWED
+        token = name()
+        ok = token.lower() in ALLOWED or (refs and REF.fullmatch(token) is not None)
         if take("WITH"):
             name()
         return ok
@@ -123,14 +133,33 @@ def allowed(expression: str) -> bool:  # noqa: C901 one recursive-descent parser
         return any_of() and not rest
     except ValueError:
         return False
+    # A separate clause: ruff formats a joined one as 3.14's bare `except A, B:`, which older Pythons cannot parse.
+    except RecursionError:
+        return False
 
 
-def license_of(dist: metadata.Distribution) -> str:
-    """The SPDX expression a distribution's metadata gives, or what it says instead."""
+def license_of(dist: metadata.Distribution) -> tuple[str, str]:
+    """The SPDX expression a distribution's metadata gives, or what it says instead.
+
+    An allowed License-Expression stands whatever KNOWN says. KNOWN replaces a refused one only
+    when its `LicenseRef-` ids, which no allow-list can name, are all that refuse it: counted as
+    allowed, they leave it allowed. Against any other refused one, the result names both and is
+    no SPDX expression, so it is refused too. The second item is the License-Expression that
+    KNOWN replaced, for display only, or "".
+    """
     meta = dist.metadata
-    known = KNOWN.get(f"{canonical(dist.name)}=={dist.version}")
-    if expression := known or meta.get("License-Expression"):
-        return expression
+    key = f"{canonical(dist.name)}=={dist.version}"
+    known = KNOWN.get(key)
+    if expression := meta.get("License-Expression"):
+        if not known or allowed(expression):
+            return expression, ""
+        consulted.add(key)
+        if allowed(expression, refs=True):
+            return known, expression
+        return f"metadata says {expression} but KNOWN says {known}", ""
+    if known:
+        consulted.add(key)
+        return known, ""
     classifiers = [
         c.rsplit(" :: ", 1)[-1]
         for c in meta.get_all("Classifier", [])
@@ -138,17 +167,22 @@ def license_of(dist: metadata.Distribution) -> str:
     ]
     if classifiers:
         # A package may list every license it holds parts under, so all must be allowed.
-        return " AND ".join(LEGACY.get(c, c) for c in classifiers)
+        return " AND ".join(LEGACY.get(c, c) for c in classifiers), ""
     # Some packages put the whole license text here. Its first line counts only as a known title,
     # so text further down cannot hide another license; other text is shown cut, and refused.
     first, _, more = (meta.get("License") or "UNKNOWN").strip().partition("\n")
     first = first.strip()
-    return LEGACY.get(first) or (f"{first} ..." if more.strip() else first)
+    return LEGACY.get(first) or (f"{first} ..." if more.strip() else first), ""
 
 
 def canonical(name: str) -> str:
     """A package name normalized as PyPI compares names."""
     return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def printable(text: str) -> str:
+    """Text from package metadata with control characters escaped, so it prints as one line."""
+    return "".join(c if c.isprintable() else ascii(c)[1:-1] for c in text)
 
 
 def own() -> set[str]:
@@ -163,18 +197,19 @@ def own() -> set[str]:
     return {canonical(name) for name in names}
 
 
-def shipped() -> set[tuple[str, str]]:
-    """The distinct license expressions for each `name==version` across platforms.
+def shipped() -> set[tuple[str, str, str]]:
+    """The distinct license_of() results for each `name==version` across platforms.
 
     This environment gives the platform it runs on. uv installs the same locked selection for
     each other platform into a throwaway environment, with this interpreter so that
     python_version markers match. A failed install (no uv, offline, an sdist that does not
-    build) raises: a platform it could not install is never passed unchecked.
+    build) raises: a platform it could not install is never passed unchecked. A KNOWN entry
+    that decided nothing on any platform gets a warning on stderr.
     """
     # shortcut: resolves only this interpreter's Python version, run the check per version when
     # a dependency that only another supported Python installs matters.
     skip = own()
-    licenses: set[tuple[str, str]] = set()
+    licenses: set[tuple[str, str, str]] = set()
     with tempfile.TemporaryDirectory() as tmp:
         paths = [sys.path]
         for platform in sorted(set(PLATFORMS.values()) - {PLATFORMS.get(sys.platform)}):
@@ -189,26 +224,34 @@ def shipped() -> set[tuple[str, str]]:
         for path in paths:
             # Wheels for the same version can declare different licenses.
             licenses |= {
-                (f"{d.name}=={d.version}", license_of(d))
+                (f"{canonical(d.name)}=={d.version}", *license_of(d))
                 for d in metadata.distributions(path=path)
                 if canonical(d.name) not in skip
             }
+    for key in sorted(KNOWN.keys() - consulted):
+        print(
+            f"warning: KNOWN entry {key} decides nothing: the package is not installed,"
+            " its metadata passes without it, or its key is not the normalized name==version",
+            file=sys.stderr,
+        )
     return licenses
 
 
 def main() -> int:
     """Print one line per distinct license and return 1 when one is not allowed."""
-    licenses = {(expression, expression) for expression in sys.argv[1:]} or shipped()
+    licenses = {(expression, expression, "") for expression in sys.argv[1:]} or shipped()
     refused = 0
-    for name, expression in sorted(licenses):
+    for name, expression, replaced in sorted(licenses):
         ok = allowed(expression)
         refused += not ok
-        print(f"{'ok' if ok else 'NOT ALLOWED'}  {name}: {expression}", flush=True)
+        over = f" (KNOWN over: {replaced})" if replaced else ""
+        print(f"{'ok' if ok else 'NOT ALLOWED'}  {printable(f'{name}: {expression}{over}')}", flush=True)
     if refused:
         print(
             "A dependency's license is not allowed. Add it to ALLOWED in scripts/check_licenses.py only if"
-            " {{ license }} can take it; for a package whose metadata names no license, record it under KNOWN"
-            " as name==version.",
+            " {{ license }} can take it; for a package whose metadata has no License-Expression or one"
+            " refused only for its LicenseRef- ids, record it under KNOWN by the name==version its row shows."
+            " KNOWN cannot override any other expression the metadata gives.",
             file=sys.stderr,
         )
     return int(refused > 0)
