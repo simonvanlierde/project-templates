@@ -26,6 +26,7 @@ jobs:
     env:
       COPIER_SETTINGS_PATH: ${{ github.workspace }}/.github/ci-copier-settings.yml
       UV_NO_CACHE: "1"
+      # uv checks for malware only when it syncs a project: `uv sync` here, not the uvx copier.
       UV_MALWARE_CHECK: "1"
       UV_PREVIEW_FEATURES: malware-check
     steps:
