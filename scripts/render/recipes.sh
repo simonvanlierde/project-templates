@@ -212,6 +212,7 @@ fake ref-doc 'License-Expression: DocumentRef-a:LicenseRef-b\n'
 # A ref needs an idstring after the dash.
 fake ref-empty 'License-Expression: LicenseRef-\n'
 fake reordered 'License-Expression: MIT OR Apache-2.0\n'
+fake allowed-gpl-known 'License-Expression: MIT\n'
 fake lower 'License-Expression: mit\n'
 fake spaced 'License-Expression: MIT \n'
 fake classified-gpl 'Classifier: License :: OSI Approved :: GNU General Public License v3 (GPLv3)\n'
@@ -221,13 +222,14 @@ known='"ref-known==1.0": "MIT", "ref-gpl==1.0": "GPL-3.0-only", "reordered==1.0"
 known+=', "lower==1.0": "MIT", "spaced==1.0": "MIT", "classified-gpl==1.0": "MIT", "texted-gpl==1.0": "MIT"'
 known+=', "empty==1.0": "MIT", "mixed-wheel==1.0": "MIT", "ref-and-gpl==1.0": "MIT", "ref-and-mit==1.0": "MIT"'
 known+=', "ref-or-gpl==1.0": "MIT", "ref-with==1.0": "MIT", "ref-lower==1.0": "MIT", "ref-upper==1.0": "MIT"'
-known+=', "ref-doc==1.0": "MIT", "ref-empty==1.0": "MIT"'
+known+=', "ref-doc==1.0": "MIT", "ref-empty==1.0": "MIT", "allowed-gpl-known==1.0": "GPL-3.0-only"'
 sed "s/^KNOWN: dict\[str, str\] = {}\$/KNOWN = {$known}/" "$out/a/scripts/check_licenses.py" >"$meta/known.py"
 rc=0
 (cd "$meta" && UV="$meta/uv" MIXED_WINDOWS=GPL-3.0-only PYTHONPATH=site python3 -S known.py) >"$meta/out" 2>&1 || rc=$?
 test "$rc" = 1
 # Where KNOWN decides over a metadata expression, the row shows both.
-printf '%s\n' 'ok  classified-gpl==1.0: MIT' 'ok  empty==1.0: MIT' 'ok  lower==1.0: mit' \
+printf '%s\n' 'ok  allowed-gpl-known==1.0: MIT' \
+  'ok  classified-gpl==1.0: MIT' 'ok  empty==1.0: MIT' 'ok  lower==1.0: mit' \
   'NOT ALLOWED  mixed-wheel==1.0: metadata says GPL-3.0-only but KNOWN says MIT' \
   'NOT ALLOWED  ref-alone==1.0: LicenseRef-Proprietary' \
   'NOT ALLOWED  ref-and-gpl==1.0: metadata says GPL-3.0-only AND LicenseRef-X but KNOWN says MIT' \
