@@ -69,6 +69,12 @@ jobs:
           GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
         run: bash "$GITHUB_WORKSPACE/.github/scripts/verify-tag.sh" --fetch "$TAG" "origin/$DEFAULT_BRANCH"
 
+      # Publish only a tree that matches its release review stamp, also for a tag pushed
+      # without tag-release.sh. Like verify-tag.sh, this runs the tagged commit's copy of the
+      # script: it catches a mistake, not someone who can push a tag.
+      - name: refuse a tree that changed since the release review stamp
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/review-stamp.sh" --check "$GITHUB_SHA"
+
       # No cache: an entry written from any branch is restorable here, which
       # would put attacker-controlled bytes into the wheel this workflow signs.
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
