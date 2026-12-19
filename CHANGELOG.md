@@ -22,6 +22,7 @@ Upgrade steps:
 
 ### Changed
 
+- A new web app's `DESIGN.md` and `PRODUCT.md` stubs ask for principles and their reasons, not the sizes, breakpoints and wording the code already holds. Existing projects keep their own copies.
 - `pnpm audit` runs in a job of its own in `ts.yml`, `site.yml` and `docs.yml`. No ruleset requires it and no deploy waits on it, so an advisory published upstream no longer blocks a merge or a production deploy. It still runs on every pull request and push, and `advisories.yml` still repeats it weekly.
 - **Breaking:** Renovate projects get template updates from `copier-update.yml`, as Dependabot projects do, and Renovate's Copier manager is off: it committed conflict markers into project files. See [decision 0014](docs/decisions/0014-one-template-updater-for-both-bots.md).
 - The Rust workflows install the toolchain with `rustup` instead of `dtolnay/rust-toolchain`. That action's moving `v1` tag failed zizmor's `ref-version-mismatch` audit in the `git hooks` check each time the tag moved.
