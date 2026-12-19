@@ -108,9 +108,10 @@ try {
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
       assert.deepEqual(violations.map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) })), [], `${width}px: accessibility violations`);
       const codeCopy = page.locator('.chooser .md-code__button[data-md-type="copy"]');
-      await expect(codeCopy).toHaveCount(2);
-      await expect(codeCopy.last()).toBeVisible();
-      await expect(codeCopy.last()).toHaveAttribute("data-clipboard-target", /#__code_1 > code/);
+      // The mkdir block, the Copier command and the commit-and-push block, in page order.
+      await expect(codeCopy).toHaveCount(3);
+      await expect(codeCopy.nth(1)).toBeVisible();
+      await expect(codeCopy.nth(1)).toHaveAttribute("data-clipboard-target", /#__code_1 > code/);
       assert.deepEqual((await page.locator(".md-sidebar--primary > .md-sidebar__scrollwrap > .md-sidebar__inner > nav > ul > li > :is(a, label)").allTextContents()).slice(0, 3).map(text => text.trim()),
         ["Get started", "Guides", "Reference"]);
       await expect(page.locator(".md-footer__link--prev")).toContainText("Overview");

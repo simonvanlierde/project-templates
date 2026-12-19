@@ -1,7 +1,7 @@
 name: copier update
 
-# Dependabot can't update a Copier template, so this opens the update PR. It runs
-# weekly, finds each template's newest tag, and does nothing when `_commit` in every
+# Neither dependency bot can update a Copier template safely, so this opens the update
+# PR. It runs weekly, finds each template's newest tag, and does nothing when `_commit` in every
 # .copier-answers*.yml already is that tag. The PR lives on one fixed branch.
 # GITHUB_TOKEN can't push changes to .github/workflows/, and its PR checks need
 # approval. A token from your own GitHub App can push workflows and start checks.
@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Dependabot cannot read this pin; template updates refresh it.
+  # Neither bot reads this pin; template updates refresh it.
   COPIER_VERSION: {{ copier_version }}
 
 jobs:
@@ -110,15 +110,17 @@ jobs:
             # The newest stable tag that is a week old. A younger tag waits, as `--exclude-newer` makes
             # Copier's own dependencies wait: a template tag pushed with stolen credentials gets a week
             # to be noticed before this workflow's token pushes it. The tagger date is the tagger's own
-            # claim, so this stops a careless tag, not a forged one. Templates under simonvanlierde/ are
-            # exempt, as his packages are from the release cooldown.
+            # claim, so this stops a careless tag, not a forged one.{% endraw %}{% if github_user | lower == 'simonvanlierde' %} The author's own templates under
+            # simonvanlierde/ are exempt in his projects, as his packages are from the release cooldown.{% endif %}{% raw %}
             latest='' waiting=''
             for tag in $tags; do
               [ "$tag" = "$current" ] && break
+{%- endraw %}{% if github_user | lower == 'simonvanlierde' %}{% raw %}
               if [[ $src == gh:simonvanlierde/* || $src == https://github.com/simonvanlierde/* ]]; then
                 latest=$tag
                 break
               fi
+{%- endraw %}{% endif %}{% raw %}
               tag_repo="$RUNNER_TEMP/tag-age"
               rm -rf "$tag_repo"
               git init -q "$tag_repo"
@@ -149,7 +151,15 @@ jobs:
             git -c core.hooksPath=/dev/null -c user.name=copier-update -c user.email=copier-update@localhost \
               commit -q --allow-empty -m "$answers $latest"
             titles+=("${layer:+$layer }$latest")
-            lines+=("- ${layer:-This template}: \`$current\` to \`$latest\`")
+            line="- ${layer:-This template}: \`$current\` to \`$latest\`"
+            # Links for a github.com source: the upgrade notes, and the diff when _commit is a tag.
+            web=${url%.git}
+            if [[ $web == https://github.com/* ]]; then
+              line+=" ([changelog]($web/blob/$latest/CHANGELOG.md)"
+              if grep -qxF -- "$current" <<<"$tags"; then line+=", [diff]($web/compare/$current...$latest)"; fi
+              line+=")"
+            fi
+            lines+=("$line")
           done
           if [ ${#titles[@]} -eq 0 ]; then
             exit 0

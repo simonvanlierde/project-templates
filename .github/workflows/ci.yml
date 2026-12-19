@@ -95,7 +95,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       - &save-prek-cache
-        if: github.event_name != 'pull_request' && steps.prek-cache.outputs.cache-hit != 'true'
+        if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.prek-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/prek
@@ -114,9 +114,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+          package-manager-cache: false
 
       # Without this cache, the cold npx install is the longest step in this job. Saved
-      # only outside pull requests, as the prek cache is.
+      # only on the default branch, as the prek cache is.
       - id: npm-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -149,7 +150,7 @@ jobs:
               || { echo "not extracted from copier.yml: $dep"; exit 1; }
           done
 
-      - if: github.event_name != 'pull_request' && steps.npm-cache.outputs.cache-hit != 'true'
+      - if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.npm-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.npm
@@ -228,7 +229,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: template/**/pyproject.toml.jinja
           cache-suffix: ${{ github.job }}-${{ matrix.answers.python_kind }}
-          save-cache: ${{ github.event_name != 'pull_request' }}
+          save-cache: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
 
       - &scaffold
         # The typescript, rust and go jobs reuse this step. The answers go through env and
@@ -336,7 +337,7 @@ jobs:
           uv run pytest tests/test_published.py
           ls data/raw/*.fetch.json
 
-      # The runner's default builder loads the image so the web-service row can run it.
+      # The runner's default builder loads the image so the pipeline and web-service rows can run it.
       - if: contains(matrix.answers.stacks, 'docker')
         name: docker build
         env:
@@ -359,6 +360,13 @@ jobs:
           docker inspect -f '{{.State.Health.Status}}' svc | grep -qx healthy
           curl -fsS http://127.0.0.1:8000/health | grep -q '"status":"ok"'
 
+      # The image runs the whole pipeline against the live sources and exits 0.
+      - if: matrix.answers.python_kind == 'data-pipeline'
+        name: container pipeline
+        env:
+          IMAGE: ${{ matrix.answers.project_name }}:ci
+        run: docker run --rm "$IMAGE"
+
   render:
     # Renders the answer sets the jobs above skip, with the checks that must see a render
     # as cases.sh makes it. render checks runs the other areas on a copy of the result.
@@ -379,7 +387,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: .github/workflows/ci.yml
           cache-suffix: ${{ github.job }}
-          save-cache: ${{ github.event_name != 'pull_request' }}
+          save-cache: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
 
       # The Compose render runs its own `just check`.
       - *just
@@ -561,6 +569,7 @@ jobs:
         if: matrix.group == 'checks'
         with:
           node-version: 24
+          package-manager-cache: false
 
       - name: validate the rendered Renovate config
         if: matrix.group == 'checks'
@@ -631,7 +640,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: .github/workflows/ci.yml
           cache-suffix: copier
-          save-cache: ${{ github.event_name != 'pull_request' }}
+          save-cache: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
 
       - *just
 
@@ -642,6 +651,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ steps.chooser-node.outputs.node }}
+          package-manager-cache: false
 
       # Here, not in render: it makes its own renders, and render is the longest job.
       - name: chooser recommendations
@@ -831,9 +841,11 @@ jobs:
 
       # Not a cache-dependency-path: this scaffold has no lockfile yet.
       - id: pnpm-store
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+        run: |
+          store=$(pnpm store path --silent)
+          echo "path=$store" >> "$GITHUB_OUTPUT"
 
-      # Saved only outside pull requests, after the install below fills it.
+      # Saved only on the default branch, after the install below fills it.
       - id: pnpm-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -859,7 +871,7 @@ jobs:
         working-directory: ${{ runner.temp }}/proj
         run: just ts-sync check
 
-      - if: github.event_name != 'pull_request' && steps.pnpm-cache.outputs.cache-hit != 'true'
+      - if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.pnpm-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
@@ -952,13 +964,13 @@ jobs:
           enable-cache: true
           cache-dependency-glob: template/**/pyproject.toml.jinja
           cache-suffix: ${{ github.job }}
-          save-cache: ${{ github.event_name != 'pull_request' }}
+          save-cache: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
 
       - name: scaffold
         run: |
           uvx "copier@$COPIER_VERSION" copy --vcs-ref=HEAD --defaults --overwrite \
             --data project_name=ci-fullstack --data 'stacks=[python,ts,docker]' \
-            --data python_dir=api --data ts_dir=web \
+            --data python_kind=web-service --data python_dir=api --data ts_dir=web \
             --data app_port=9000 . "$RUNNER_TEMP/proj"
 
       - *ts-versions
@@ -1012,11 +1024,8 @@ jobs:
 
       - *scaffold
 
-      # The toolchain the generated rust.yml installs, at the same pins.
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
-        with:
-          toolchain: stable
-          components: clippy, rustfmt
+      # The toolchain the generated rust.yml installs, with the same command.
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update && rustup default stable
 
       - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
         with:
@@ -1137,7 +1146,7 @@ jobs:
             echo "version=$(go env GOVERSION)"
           } >> "$GITHUB_OUTPUT"
 
-      # Saved only outside pull requests, as the prek cache is.
+      # Saved only on the default branch, as the prek cache is.
       - id: go-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -1182,7 +1191,7 @@ jobs:
           grep -q "NOT COVERED .* at cigoextras.go:$line:" "$log" || { cat "$log"; exit 1; }
           if grep -E '(KILLED|LIVED|NOT COVERED) .* at cigoextras.go:' "$log" | grep -qv "cigoextras.go:$line:"; then cat "$log"; exit 1; fi
 
-      - if: github.event_name != 'pull_request' && steps.go-cache.outputs.cache-hit != 'true'
+      - if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.go-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |

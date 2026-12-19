@@ -10,8 +10,7 @@
 {%- endif %}
 // Renovate does the merge. In a public repo the `main` ruleset asks for an approval,
 // which Renovate's app may skip, and `main-checks` holds the required checks, which it
-// may not. Majors, copier template releases, and the actions and hooks group stay for
-// you to merge: the release and scheduled workflows run their actions only after the
+// may not. Majors and the actions and hooks group stay for you to merge: the release and scheduled workflows run their actions only after the
 // merge, so CI cannot test them first.
 //
 // `minimumReleaseAge` holds a version update back until the release has been public for
@@ -34,8 +33,15 @@
   schedule: ['before 9am on monday'],
   minimumReleaseAge: '7 days',
   // A group PR can carry a release younger than the week above, and would then sit open
-  // with renovate/stability-days pending. Open it only once that and CI have passed.
+  // with renovate/stability-days pending. Open it only once that check has passed; CI then
+  // runs on the PR.
   prCreation: 'not-pending',
+  // No workflow runs on a push to a Renovate branch, so stability-days is its only check,
+  // and Renovate reads a branch with only its own checks as pending. Open the PR an hour
+  // after the branch's last commit, not the default 25, which falls after the schedule's
+  // window. Not internalChecksAsSuccess: auto-merge would then read the new PR as green
+  // before CI starts.
+  prNotPendingHours: 1,
   // Renovate merges the PR itself. GitHub's own auto-merge may not use the bypass, and
   // would then wait for an approval.
   platformAutomerge: false,
@@ -73,17 +79,10 @@
       matchUpdateTypes: ['minor', 'patch'],
       groupName: 'dev tooling',
     },
-    // Template releases, from .copier-answers.yml. Their tags carry no release date,
-    // so the week's wait above would hold them back for good.
-    { matchManagers: ['copier'], minimumReleaseAge: null },
-    // The answers file's `_src_path` is the Copier shorthand `gh:...`, which Renovate hands to
-    // `git ls-remote` as it is: "Failed to look up git-tags package gh:... no-result". The
-    // override only changes the lookup. `copier update` still reads `_src_path` itself.
-    {
-      matchManagers: ['copier'],
-      matchPackageNames: ['gh:simonvanlierde/project-templates'],
-      overridePackageName: 'https://github.com/simonvanlierde/project-templates',
-    },
+    // Template releases come from .github/workflows/copier-update.yml, which keeps your side
+    // of a conflict and puts the template's in a .rej file. Renovate's copier manager
+    // commits conflict markers instead.
+    { matchManagers: ['copier'], enabled: false },
 {%- if github_user | lower == 'simonvanlierde' %}
     { matchPackageNames: ['simonvanlierde/**'{{ ", 'sourceledger'" if pipeline else '' }}], minimumReleaseAge: null },
 {%- endif %}

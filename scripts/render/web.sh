@@ -108,7 +108,7 @@ grep -q 'project edit' "$out/d/web/PRODUCT.md"
 test ! -e d/web/src/index.ts
 test ! -e d/web/tsconfig.build.json
 test ! -e d/web/Dockerfile
-grep -q 'stub for a data pipeline' d/pipe/Dockerfile
+grep -qF 'and validate, as' d/pipe/Dockerfile
 test ! -e a/index.html
 grep -q '"react": \["./node_modules/preact/compat/"\]' d/web/tsconfig.json
 grep -q 'react: "preact/compat"' d/web/vite.config.ts

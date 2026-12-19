@@ -16,7 +16,7 @@ criterion, and link it from the status sentence.
 This page covers {{ project_name }} at [{{ site_url | regex_replace('^https://', '') }}]({{ site_url }}).
 {{ author_name }} builds {{ project_name }} and is responsible for this page.
 
-## Using {{ project_name }}
+## Using {{ project_name | regex_replace('[.,;:!?]+$', '') }}
 
 You can:
 
