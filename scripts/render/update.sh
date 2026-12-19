@@ -592,22 +592,23 @@ pin = sys.argv[1]
 
 def check(name, text):
     """Return the problems in one workflow and its counts of install-action and setup-uv steps."""
-    try:
-        jobs = yaml.safe_load(text)["jobs"]
-    except (yaml.YAMLError, TypeError, KeyError) as e:
-        return [f"{name}: not a workflow: {e}"], 0, 0
     problems, install, uv = [], 0, 0
-    for job in jobs.values():
-        for step in job.get("steps") or []:
-            uses, args = str(step.get("uses", "")).lower(), step.get("with") or {}
-            if uses.startswith("taiki-e/install-action@"):
-                install += 1
-                if args.get("fallback") != "none" and "cargo-codspeed@" not in str(args.get("tool")):
-                    problems.append(f"{name}: install-action without fallback: none")
-            if uses.startswith("astral-sh/setup-uv@"):
-                uv += 1
-                if str(args.get("version")) != pin:
-                    problems.append(f'{name}: setup-uv installs uv "{args.get("version")}", not {pin}')
+    try:
+        for job in yaml.safe_load(text)["jobs"].values():
+            for step in job.get("steps") or []:
+                uses, args = str(step.get("uses", "")).lower(), step.get("with") or {}
+                if uses.startswith("taiki-e/install-action@"):
+                    install += 1
+                    tools = str(args.get("tool", "")).split(",")
+                    codspeed = all(t.strip().startswith("cargo-codspeed@") for t in tools)
+                    if args.get("fallback") != "none" and not codspeed:
+                        problems.append(f"{name}: install-action without fallback: none")
+                if uses.startswith("astral-sh/setup-uv@"):
+                    uv += 1
+                    if str(args.get("version")) != pin:
+                        problems.append(f'{name}: setup-uv installs uv "{args.get("version")}", not {pin}')
+    except (yaml.YAMLError, AttributeError, TypeError, KeyError) as e:
+        return [f"{name}: not a workflow: {e}"], 0, 0
     return problems, install, uv
 
 
@@ -625,14 +626,22 @@ fixtures = {
     "install-action, fallback under env": (
         "steps:\n- uses: taiki-e/install-action@v2\n  with:\n    tool: just\n  env:\n    fallback: none"
     ),
+    "install-action, codspeed beside another tool": (
+        "steps:\n- uses: taiki-e/install-action@v2\n  with:\n    tool: just@1.40.0,cargo-codspeed@6.0.0"
+    ),
     "not YAML": "steps: [",
+    "step is a string": "steps:\n- astral-sh/setup-uv@v7",
 }
 for label, job in fixtures.items():
     found = check(label, "jobs:\n  a:\n" + textwrap.indent(job.replace("PIN", pin), "    "))[0]
-    assert found and ("not a workflow" in found[0]) == (label == "not YAML"), (label, found)
+    assert found and ("not a workflow" in found[0]) == (label in ("not YAML", "step is a string")), (label, found)
 
 problems, install, uv = [], 0, 0
-for path in sorted(p for ext in ("yml", "yaml") for p in Path().glob(f"**/.github/workflows/*.{ext}")):
+# Two trees under the renders hold files that are not workflows: coverage.sh's probe renders
+# (coverage/out/, each file holds its line number) and the copier-update test projects
+# (copier-update/, a one-line stub). Every other parse failure fails the sweep.
+paths = (p for ext in ("yml", "yaml") for p in Path().glob(f"**/.github/workflows/*.{ext}"))
+for path in sorted(p for p in paths if p.parts[0] not in ("coverage", "copier-update")):
     found, i, u = check(path, path.read_text())
     problems, install, uv = problems + found, install + i, uv + u
 if not install:
