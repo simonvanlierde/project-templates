@@ -572,58 +572,88 @@ uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --defaults --vcs-ref=HEAD
 grep -qx 'fn main() {}' "$sample_up-bin/src/main.rs"
 grep -qxF 'If src/main.rs is your own, remove serde_json and jsonschema from Cargo.toml unless it uses them.' "$out/sample-up-bin.log"
 
-# install-action falls back to cargo-binstall for a tool past its manifest, which
-# installs an unchecked binary: every step says fallback: none, but cargo-codspeed,
-# which the manifest does not list.
-# The sweep counts the steps it saw, so a changed `uses:` spelling cannot pass it by
-# matching nothing.
-unpinned=$(find . -path '*/.github/workflows/*.yml' -exec awk '
-  function finish() {
-    if (step != "" && step !~ /fallback: none/ && step !~ /tool: cargo-codspeed@/) print file
-    step = ""
-  }
-  FNR == 1 { finish() }
-  /^      - / {
-    finish()
-    if ($0 ~ /uses: taiki-e\/install-action@/) { step = $0 "\n"; file = FILENAME; seen++ }
-    next
-  }
-  step != "" { step = step $0 "\n" }
-  END { finish(); if (!seen) print "no install-action step found" }
-' {} +)
-test -z "$unpinned" || {
-  echo "install-action without fallback: none: $unpinned" >&2
-  exit 1
-}
+# One walk over the steps of every rendered workflow, with two checks:
+# - install-action falls back to cargo-binstall for a tool past its manifest, which installs an
+#   unchecked binary: every step says fallback: none, but cargo-codspeed, which the manifest does
+#   not list.
+# - every setup-uv step installs the uv that copier.yml pins: CI runs `uv audit`, a preview
+#   command that can change in any release, and a step without a version takes the newest.
+# The walk counts the steps of each kind it saw, so a changed `uses:` spelling cannot pass it by
+# matching nothing, and each fixture below must fail it.
+uv run --no-project --with pyyaml python - "$(pin uv_version)" <<'PYTEST'
+import sys
+import textwrap
+from pathlib import Path
 
-# Every setup-uv step installs the uv that copier.yml pins: CI runs `uv audit`, a preview command
-# that can change in any release, and a step without a version takes the newest. Counted like the
-# sweep above.
-uv_pins=$(find . -path '*/.github/workflows/*.yml' -exec awk -v pin="$(pin uv_version)" '
-  function finish() {
-    if (uv && version != pin) print file ": setup-uv installs uv \"" version "\", not " pin
-    uv = 0
-    version = ""
-  }
-  function indent() { match($0, /^ */); return RLENGTH }
-  FNR == 1 { finish(); steps = 0 }
-  /^ *(#|$)/ { next }
-  # A step starts at the indentation of the first item under `steps:`, whatever that is, and
-  # a line indented less ends the list.
-  steps && indent() < at { finish(); steps = 0 }
-  /^ *steps: *(#.*)?$/ { finish(); steps = 1; at = -1; next }
-  steps && /^ *- / {
-    if (at < 0) at = indent()
-    if (indent() == at) finish()
-  }
-  steps && /^ *(- )?uses: *["\047]?astral-sh\/setup-uv@/ { uv = 1; file = FILENAME; seen++ }
-  steps && /^ *version: / { version = $2; gsub(/["\047]/, "", version) }
-  END { finish(); if (!seen) print "no setup-uv step found" }
-' {} +)
-test -z "$uv_pins" || {
-  echo "$uv_pins" >&2
-  exit 1
+import yaml
+
+pin = sys.argv[1]
+
+
+def check(name, text):
+    """Return the problems in one workflow and its counts of install-action and setup-uv steps."""
+    problems, install, uv = [], 0, 0
+    try:
+        for job in yaml.safe_load(text)["jobs"].values():
+            for step in job.get("steps") or []:
+                uses, args = str(step.get("uses", "")).lower(), step.get("with") or {}
+                if uses.startswith("taiki-e/install-action@"):
+                    install += 1
+                    # install-action reads `tool` as a whitespace- or comma-separated list.
+                    tools = str(args.get("tool") or "").replace(",", " ").split()
+                    codspeed = bool(tools) and all(t.startswith("cargo-codspeed@") for t in tools)
+                    if args.get("fallback") != "none" and not codspeed:
+                        problems.append(f"{name}: install-action without fallback: none")
+                if uses.startswith("astral-sh/setup-uv@"):
+                    uv += 1
+                    if str(args.get("version")) != pin:
+                        problems.append(f'{name}: setup-uv installs uv "{args.get("version")}", not {pin}')
+    except (yaml.YAMLError, AttributeError, TypeError, KeyError) as e:
+        return [f"{name}: not a workflow: {e}"], 0, 0
+    return problems, install, uv
+
+
+# Each job body must fail: a line-based reader skipped or misread these shapes.
+fixtures = {
+    "no version": "steps:\n- uses: astral-sh/setup-uv@v7",
+    "version under env": "steps:\n- uses: astral-sh/setup-uv@v7\n  env:\n    version: PIN",
+    "version in a sibling key": "steps:\n- uses: astral-sh/setup-uv@v7\noutputs:\n  version: PIN",
+    "flow-style step": "steps:\n- {uses: astral-sh/setup-uv@v7, with: {version: 0.0.1}}",
+    "flow steps list": "steps: [{uses: astral-sh/setup-uv@v7}]",
+    "anchored steps": "steps: &s\n- uses: astral-sh/setup-uv@v7",
+    "quoted key": 'steps:\n- "uses": astral-sh/setup-uv@v7\n  with:\n    version: 0.0.1',
+    "mixed-case owner": "steps:\n- uses: Astral-sh/setup-uv@v7\n  with:\n    version: 0.0.1",
+    "install-action, 4 spaces": "steps:\n- uses: taiki-e/install-action@v2\n  with:\n    tool: just",
+    "install-action, fallback under env": (
+        "steps:\n- uses: taiki-e/install-action@v2\n  with:\n    tool: just\n  env:\n    fallback: none"
+    ),
+    "install-action, codspeed beside another tool": (
+        "steps:\n- uses: taiki-e/install-action@v2\n  with:\n    tool: just@1.40.0,cargo-codspeed@6.0.0"
+    ),
+    "install-action, codspeed then another tool, space-separated": (
+        "steps:\n- uses: taiki-e/install-action@v2\n  with:\n    tool: cargo-codspeed@6.0.0 just"
+    ),
+    "not YAML": "steps: [",
+    "step is a string": "steps:\n- astral-sh/setup-uv@v7",
 }
+for label, job in fixtures.items():
+    found = check(label, "jobs:\n  a:\n" + textwrap.indent(job.replace("PIN", pin), "    "))[0]
+    assert found and ("not a workflow" in found[0]) == (label in ("not YAML", "step is a string")), (label, found)
+
+problems, install, uv = [], 0, 0
+# Two trees under the renders hold files that are not workflows: coverage.sh's probe renders
+# (coverage/out/, each file holds its line number) and the copier-update test projects
+# (copier-update/, a one-line stub). Every other parse failure fails the sweep.
+paths = (p for ext in ("yml", "yaml") for p in Path().glob(f"**/.github/workflows/*.{ext}"))
+for path in sorted(p for p in paths if p.parts[0] not in ("coverage", "copier-update")):
+    found, i, u = check(path, path.read_text())
+    problems, install, uv = problems + found, install + i, uv + u
+if not install:
+    problems.append("no install-action step found")
+if not uv:
+    problems.append("no setup-uv step found")
+sys.exit("\n".join(problems) or None)
+PYTEST
 
 # v0.14.0 optional answers survive the move to extras, including explicit false
 # values at standard, the old `kind` answer survives its rename to python_kind, and
