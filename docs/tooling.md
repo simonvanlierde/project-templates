@@ -63,7 +63,7 @@ Two git hooks validate prose:
 
   typos knows English only. The hook skips gettext `.po` files and anything in a `locales/` directory; list other files with text in other languages under `[files] extend-exclude` in `_typos.toml`.
 
-- `lychee`: validates links. The local git hook runs offline and checks relative paths. The weekly workflow `.github/workflows/links.yml` checks both internal and external web links. In a web app, both read `lychee.toml`, which resolves root-relative links such as `/favicon.svg` in the Vite `public/` directory.
+- `lychee`: validates links. The local git hook runs offline and checks relative paths. The weekly workflow `.github/workflows/links.yml` checks both internal and external web links. Both read `lychee.toml`, which skips Jinja `{{ }}` and `{% %}` in HTML templates and, in a web app, resolves root-relative links such as `/favicon.svg` in the Vite `public/` directory.
 
 ## Documentation rules
 

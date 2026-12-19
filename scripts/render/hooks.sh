@@ -297,6 +297,20 @@ git -C d-hooks add web/index.html web/public/favicon.svg
 git -C d-hooks rm -qf web/public/favicon.svg
 (cd d-hooks && ! "${prek[@]}" lychee >lychee.log 2>&1)
 grep -q 'web/public/favicon.svg.*File not found' d-hooks/lychee.log
+# Jinja in an HTML template is no link: the hook and links.yml, private-repo exclude
+# included, both skip it through lychee.toml. A dead relative link next to it still fails.
+mkdir -p b-hooks/app/templates
+printf '<a href="{{ url_for(%s) }}">a</a> <a href="{%% url %s %%}">b</a>\n' "'home'" "'home'" >b-hooks/app/templates/page.html
+git -C b-hooks add app/templates/page.html
+(cd b-hooks && quiet "${prek[@]}" lychee)
+lychee_bin=$(sed -n 's/.*\[lychee-bin==\(.*\)\]/\1/p' b/.pre-commit-config.yaml)
+links_exclude=$(sed -n "s/^ *--no-progress --exclude '\([^']*\)'\$/\1/p" b/.github/workflows/links.yml)
+test -n "$links_exclude"
+(cd b-hooks && quiet uvx -q --from "lychee-bin==$lychee_bin" lychee --offline --no-progress --exclude "$links_exclude" './**/*.md' './**/*.html')
+echo '<a href="missing.html">c</a>' >>b-hooks/app/templates/page.html
+git -C b-hooks add app/templates/page.html
+(cd b-hooks && ! "${prek[@]}" lychee >lychee.log 2>&1)
+grep -q 'app/templates/missing.html.*File not found' b-hooks/lychee.log
 # yamlfmt ignores a nested pnpm-lock.yaml passed by prek
 mkdir -p a-hooks/ui
 cat >a-hooks/ui/pnpm-lock.yaml <<'LOCK'

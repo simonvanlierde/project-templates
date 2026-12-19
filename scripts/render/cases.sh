@@ -547,9 +547,9 @@ done
 (lacks -q '## Tests and code style' "$out/i/.github/CONTRIBUTING.md")
 grep -qF '"name": "app",' "$out/s/wrangler.jsonc"
 grep -qx 'site_url: https://app.example-org.workers.dev' "$out/s/.copier-answers.yml"
-# lychee resolves a web app's root-relative links in public/; other kinds have no lychee.toml.
+# lychee resolves a web app's root-relative links in public/; other kinds have no root_dir.
 grep -qx 'root_dir = "public"' "$out/s/lychee.toml"
-test ! -e "$out/a/lychee.toml"
+(lacks -q 'root_dir' "$out/a/lychee.toml")
 # The privacy spec's ALLOWED is for what a browser-storage app keeps; ci.yml runs it.
 grep -q 'What a first visit may keep in the browser, by name, each with a line' "$out/s/tests/e2e/privacy.spec.ts"
 grep -qxF 'copyright = "Ada &lt;b&gt; &amp; Co"' "$out/zn/zensical.toml"
