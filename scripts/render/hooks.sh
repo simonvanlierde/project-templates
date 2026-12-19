@@ -73,7 +73,7 @@ prek_hooks() {
   }
 }
 prek_hooks a
-# m is the one render with the mutation patterns script.
+# m adds a render with the mutation patterns script; a, b, d and h have none.
 for r in b d h m; do bg prek_hooks "$r"; done
 bg_wait
 # A fresh render passes every hook its checks.yml runs, or the project's first push fails the
