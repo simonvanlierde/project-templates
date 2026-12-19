@@ -340,8 +340,9 @@ grep -q 'package = "codspeed-divan-compat"' a/Cargo.toml
 grep -qx 'name = "codspeed"' c/crates/cli/Cargo.toml
 grep -q 'working-directory: crates/cli' c/.github/workflows/benchmarks.yml
 grep -q 'working-directory: api' c/.github/workflows/benchmarks.yml
-# Every workflow that installs Python packages with uv (uv sync, uvx, or `just docs`) checks
-# them for malware first, as python.yml does. The sweep must see these runs to count. The
+# Every workflow that installs Python packages with uv (uv sync, uvx, or `just docs`) sets
+# uv's malware check, as python.yml does. uv checks only on a project sync, not uvx, but the
+# setting is cheap and covers a sync added later. The sweep must see these runs to count. The
 # Starlight renders' docs.yml runs `just docs` with pnpm, so it has no uv to check.
 starlight=(st sp nw zs cr site-and-docs)
 for r in "${starlight[@]}"; do (lacks -qE 'uv|zensical' "$r/.github/workflows/docs.yml"); done

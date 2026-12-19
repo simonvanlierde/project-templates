@@ -29,6 +29,7 @@ Upgrade steps:
 
 ### Fixed
 
+- The workflow comments on `UV_MALWARE_CHECK` no longer say uv checks every package before its code runs. uv checks the locked packages when it syncs the project (`uv sync`, `uv run`, `uv add`). Installs through `uvx`, `uv tool`, `uv pip` and `uv run --with` are not checked, so `pr-title.yml`, `fair.yml`, `copier-update.yml`, `cold-install.yml`, the API-break job in `python.yml` and the wheel test in `python-release.yml` get no malware check. The setting stays in each.
 - The npm release workflow refuses to publish a tarball or SBOM that changed between its build and publish jobs, as the PyPI workflow does. When it creates a public repository's GitHub release, it also verifies the tarball's attestation against the release tag before publishing to npm. See [release workflows](docs/tooling.md#release-workflows).
 - A `web-service` project's tests no longer stop at collection: FastAPI imports `opentelemetry._logs`, which OpenTelemetry 1.46 deprecated, and pytest turns warnings into errors. That one warning is ignored by its text.
 - A project that deleted any rendered file no longer gets `.rej` conflicts on update in its own root-level `compose.yaml`, `.env.example`, Python samples, `tests/test_benchmarks.py` or TypeScript API report.

@@ -23,6 +23,7 @@ jobs:
       # Without a token howfairis shares the runner IP's 60 requests an hour, and a refused
       # request scores its check as missing without an error. The job's token raises the limit.
       APIKEY_GITHUB: x-access-token:${{ github.token }}
+      # uv checks for malware only when it syncs a project, so the uvx install here is not checked.
       UV_MALWARE_CHECK: "1"
       UV_PREVIEW_FEATURES: malware-check
     steps:
