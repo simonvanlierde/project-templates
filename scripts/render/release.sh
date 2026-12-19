@@ -167,7 +167,7 @@ cp -R k "$rel/w"
   (! .github/scripts/tag-release.sh 1.2 >release.log 2>&1)
   grep -qxF 'not a version: 1.2' release.log
   (! .github/scripts/tag-release.sh 9.9.9 >release.log 2>&1)
-  grep -qxF 'CHANGELOG.md on origin/main has no 9.9.9 section' release.log
+  grep -qxF 'CHANGELOG.md on origin/main has no 9.9.9 section with entries' release.log
   # The manifest checks read the working tree, so an uncommitted edit refuses too.
   echo '# local edit' >>README.md
   (! .github/scripts/tag-release.sh 0.1.0 >release.log 2>&1)
