@@ -1,8 +1,6 @@
 [default.extend-identifiers]
 # Preserve the format plural before typos splits its acronym.
 PNGs = "PNGs"
-# This is the spelling of the mutmut function.
-walk_mutatable_files = "walk_mutatable_files"
 
 # Words typos must leave alone. Add your own below.
 [default.extend-words]
@@ -10,8 +8,4 @@ walk_mutatable_files = "walk_mutatable_files"
 # NumPy's API spells it this way (`array.flags.writeable`).
 writeable = "writeable"
 WRITEABLE = "WRITEABLE"
-{%- endif %}
-{%- if stacks | select('in', ['python', 'ts', 'rust', 'go']) | list %}
-# The in-toto provenance bundle suffix, `<asset>.intoto.jsonl`, in the release workflow.
-intoto = "intoto"
 {%- endif %}

@@ -13,6 +13,8 @@ changes are marked **Breaking**.
 Upgrade steps:
 
 - **Breaking:** In a Renovate project, close the open Renovate template PR. Run `copier update --conflict rej` once locally, rerun `just repo-settings`, and set up the [update App](docs/updates.md#the-update-app).
+- The release workflows and the Docker image push now refuse a tag whose tree does not match `.github/release-review`. A project with no stamp yet, such as one rendered before v0.18.0 that has not released since, must run `just review-stamp` after its release review and merge that commit before the next tag.
+- If the workflows refused a tag you already pushed, nothing was published. Delete the tag (`git tag -d vX.Y.Z && git push origin :refs/tags/vX.Y.Z`, which needs a tags-ruleset bypass), review the release, run `just review-stamp`, merge it, then run `just release X.Y.Z` again.
 
 ### Added
 
@@ -43,6 +45,8 @@ Upgrade steps:
 - The `data-pipeline` image runs the pipeline: it copies `sources.toml` in and runs fetch, build and validate, with `data/` in a named volume.
 - Generated workflows save shared dependency, hook, build and instrument caches only on the default branch. Manually running checks on a feature branch no longer seeds branch-only copies. Go and TypeScript property checks and Go, Rust, and TypeScript mutation checks can restore a compatible cache. See [Cache writes](docs/ci-baseline.md#cache-writes).
 - The Docker push job builds the published image without the shared layer cache, as a tag build already did. Any job on `main` can write that cache, so a dev dependency there could have planted a layer in the image pushed to GHCR. Pushes to `main` take longer as a result.
+- An update no longer fails the `typos` hook on a word the template's own files use, such as `intoto` in the release workflows. Those words now live in `.github/typos-template.toml`, which updates replace; `_typos.toml` stays yours.
+- The release workflows and the Docker image push refuse a tree that changed since its release review stamp, so a tag pushed without `just release` no longer skips the check. `review-stamp.sh --check` holds the check for both. The docs now say what the stamp proves: the tree has not changed since it was made, not that anyone reviewed it.
 - **Breaking:** `scripts/check_licenses.py` reads a package's own `License-Expression` before `KNOWN`. An allowed expression passes whatever `KNOWN` says. For a refused one, `KNOWN` decides only when its `LicenseRef-` ids, in any case and with or without a `DocumentRef-` prefix, alone refuse it (`MIT AND LicenseRef-X`, not `GPL-3.0-only AND LicenseRef-X`), and its row then shows the expression it replaced: `ok  pkg==1.0: MIT (KNOWN over: MIT AND LicenseRef-X)`. Any other refused expression stays refused, with the metadata and the `KNOWN` entry both named. Before, a `KNOWN` entry replaced the metadata, so a wrong entry, or another wheel of the same version, could pass a license the check refuses. If `just py-check` now refuses a package this way, read its license and correct or drop the entry. An entry that decides nothing, because its package is not installed, its metadata passes without it, or its key is not the normalized `name==version`, now gets a warning; the check still passes. Each row names its package by that normalized `name==version`, so a row can be copied as a key, and escapes control characters from package metadata, which could otherwise start a new line in a CI log.
 
 ## [0.19.0] - 2026-12-02
