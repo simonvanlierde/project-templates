@@ -10,7 +10,7 @@ How to set up the project, run its checks and look after it. [The README](README
 
 {# uv runs Python and installs prek; a TS-only project gets prek through pnpm. -#}
 {% set tools = [
-  ('[uv](https://docs.astral.sh/uv/)' ~ (' ' ~ uv_version ~ ' or later' if 'python' in stacks or docs_zensical else ''), 'python' in stacks or 'ts' not in stacks or docs_zensical),
+  ('[uv](https://docs.astral.sh/uv/)' ~ (' ' ~ uv_min ~ ' or later' if 'python' in stacks or docs_zensical else ''), 'python' in stacks or 'ts' not in stacks or docs_zensical),
   ('[just](https://just.systems)', true),
   ('[Node.js](https://nodejs.org) ' ~ node_version, has_pnpm or site != 'none' or docs_site),
   ('[pnpm](https://pnpm.io)', has_pnpm),
