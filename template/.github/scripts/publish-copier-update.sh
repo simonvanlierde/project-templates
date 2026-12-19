@@ -5,18 +5,19 @@ set -eo pipefail
 branch=chore/copier-update
 # `--head` matches a fork's branch of the same name too: only this repo's PRs count.
 own='map(select(.isCrossRepository == false))'
+# gh refuses every issue call in a repo with Issues turned off. An assignment, not a test, so a
+# failed call fails the job.
+has_issues=$(GH_TOKEN=$ISSUES_TOKEN gh api "repos/$REPO" --jq .has_issues)
 # Closes the open manual-update issues this workflow opened, except the one titled $1: a newer
 # issue or the update PR replaces them. Issues need GITHUB_TOKEN, which the update App's token
 # can't write them with.
 close_older_issues() {
-  local has_issues numbers number
+  local numbers number
   # A re-run of an older run would close a newer run's issue with an older tag. The next
   # scheduled run closes what this one leaves.
   [ "${GITHUB_RUN_ATTEMPT:-1}" = 1 ] || return 0
-  # gh refuses to list the issues of a repo with Issues turned off, and there are none to close.
-  # Assignments, not a test or the loop's word list, so a failed call fails the job.
-  has_issues=$(GH_TOKEN=$ISSUES_TOKEN gh api "repos/$REPO" --jq .has_issues)
   [ "$has_issues" = true ] || return 0
+  # An assignment, not the loop's word list, so a failed call fails the job.
   numbers=$(GH_TOKEN=$ISSUES_TOKEN KEEP=$1 gh issue list --state open --app github-actions \
     --search '"Update from template" in:title' --json number,title \
     --jq '.[] | select(.title | startswith("Update from template ") and endswith(" by hand")) | select(.title != env.KEEP) | .number')
@@ -34,6 +35,10 @@ if [ "$declined" = true ]; then
 fi
 if [ "$HAS_TOKEN" != true ] && [ "$WORKFLOWS" = true ]; then
   title="Update from template $LATEST by hand"
+  if [ "$has_issues" != true ]; then
+    echo "::warning::$title: GITHUB_TOKEN can't push workflow changes, and Issues are turned off"
+    exit 0
+  fi
   issue_body="$RUNNER_TEMP/copier-update-issue.md"
   {
     echo "Template \`$LATEST\` changes files in \`.github/workflows/\`, and \`GITHUB_TOKEN\` can't push those."
@@ -41,7 +46,8 @@ if [ "$HAS_TOKEN" != true ] && [ "$WORKFLOWS" = true ]; then
   } >"$issue_body"
   # A closed issue counts too, so closing it stops the weekly reminder for this tag.
   # Only the issue this step opened with GITHUB_TOKEN counts, not one anyone titled so.
-  if [ -z "$(gh issue list --state all --author app/github-actions --search "\"$title\" in:title" --json number --jq '.[0].number')" ]; then
+  existing=$(gh issue list --state all --author app/github-actions --search "\"$title\" in:title" --json number --jq '.[0].number')
+  if [ -z "$existing" ]; then
     gh issue create --title "$title" --body-file "$issue_body"
   fi
   close_older_issues "$title"

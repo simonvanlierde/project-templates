@@ -81,8 +81,9 @@ jobs:
               mine, theirs = m[1].splitlines(), m[2].splitlines()
               pins = mine and len(mine) == len(theirs) and all(sha.search(a) and sha.search(b) and mask(a) == mask(b) for a, b in zip(mine, theirs))
               return m[1] if pins else m[0]
-          # -z: names end in NUL, unquoted, whatever characters they hold.
-          grep = ["git", "grep", "-l", "-I", "-z", "-e", "^<<<<<<< before updating", "--", ".", ":!*.rej"]
+          # -z: names end in NUL, unquoted, whatever characters they hold. -a: a text file the project's
+          # .gitattributes marks `-diff` or `binary` gets searched too, as the marker check below diffs it.
+          grep = ["git", "grep", "-l", "-a", "-z", "-e", "^<<<<<<< before updating", "--", ".", ":!*.rej"]
           for name in filter(None, subprocess.run(grep, capture_output=True, text=True).stdout.split("\0")):
               with open(name, encoding="utf-8", errors="surrogateescape", newline="") as f:
                   merged = block.sub(pick, f.read())
@@ -154,18 +155,21 @@ jobs:
             # One diff of the whole update, then file by file to name them, so no line of content
             # can pass for a diff header. Each diff goes to a file first: in an `if` pipeline a
             # failed diff would read as no markers. `:(literal)` keeps a name with `*` or a leading
-            # `:` from reading as a pattern.
+            # `:` from reading as a pattern. `--text` shows the lines of a file the project's
+            # .gitattributes marks `-diff` or `binary`, not "Binary files differ".
             marker=$'^\\+(<<<<<<<|>>>>>>>)([ \r]|$)'
             changed=$(mktemp)
             diff=$(mktemp)
-            git diff --cached --no-renames -U0 "$before" -- . ':!*.rej' >"$diff"
+            git diff --cached --no-renames --text -U0 "$before" -- . ':!*.rej' >"$diff"
             marked=()
             if grep -E "$marker" "$diff" >/dev/null; then
               git diff --cached --no-renames --name-only -z "$before" -- . ':!*.rej' >"$changed"
               while IFS= read -r -d '' name; do
-                git diff --cached --no-renames -U0 "$before" -- ":(literal)$name" >"$diff"
+                git diff --cached --no-renames --text -U0 "$before" -- ":(literal)$name" >"$diff"
                 if grep -E "$marker" "$diff" >/dev/null; then marked+=("$name"); fi
               done <"$changed"
+              # The whole update's diff has a marker that no file's diff shows: fail closed.
+              [ ${#marked[@]} -gt 0 ] || { echo "::error::$answers: the update adds conflict markers" && exit 1; }
             fi
             if [ ${#marked[@]} -gt 0 ]; then
               printf -v list '%s, ' "${marked[@]}"
@@ -307,7 +311,6 @@ jobs:
 
   notify:
     # Scheduled runs only: without it, a project stops getting template releases unseen.
-    # The only job that may write issues.
     name: "copier update: report failure"
     needs: [update, push]
     # A job that runs past timeout-minutes ends cancelled, not failed.

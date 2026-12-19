@@ -75,6 +75,8 @@ cat >"$cuh/gh" <<'FAKE'
 echo "$*" >>"$FAKE_LOG"
 # The token that closes older issues, and lists them: the update App's cannot write issues.
 case "$1 $2 $*" in "issue close "* | "issue list "*" --state open "*) echo "token $GH_TOKEN" >>"$FAKE_LOG" ;; esac
+# As gh does for a repo with Issues turned off.
+case "$1 $2" in "issue "*) if [ "${FAKE_HAS_ISSUES:-true}" != true ]; then echo "the repository has disabled issues" >&2 && exit 1; fi ;; esac
 case "$1 $2" in
   "issue list")
     case " $* " in
@@ -86,8 +88,6 @@ case "$1 $2" in
         ;;
       *) rows=${FAKE_ISSUES:-[]} ;;
     esac
-    # As gh does for a repo with Issues turned off.
-    if [ "${FAKE_HAS_ISSUES:-true}" != true ]; then echo "the repository has disabled issues" >&2 && exit 1; fi
     ;;
   "pr list")
     case " $* " in
@@ -121,7 +121,7 @@ fi
 FAKE
 # A git whose -U0 diffs fail, for the marker guard.
 mkdir -p "$cuh/git-fails"
-printf '#!/usr/bin/env bash\ncase " $* " in *" -U0 "*) exit 1 ;; esac\nexec %q "$@"\n' "$(command -v git)" >"$cuh/git-fails/git"
+printf '#!/usr/bin/env bash\ncase " $* " in *" -U0 "*) echo "fake git: -U0 diff failed" >&2 && exit 1 ;; esac\nexec %q "$@"\n' "$(command -v git)" >"$cuh/git-fails/git"
 chmod +x "$cuh/gh" "$cuh/uvx" "$cuh/git-fails/git"
 (
   # A subshell drops the ERR trap; set -E would fire it in every (! ...) below.
@@ -184,6 +184,8 @@ chmod +x "$cuh/gh" "$cuh/uvx" "$cuh/git-fails/git"
     if [ "$name" = issue ]; then echo 'project issue notes' >"$p/issue.md"; fi
     # A module at the project root that shadows one the resolver imports.
     if [ "$name" = pyroot ]; then echo 'raise SystemExit("imported the project re.py")' >"$p/re.py"; fi
+    # A text file the project's .gitattributes diffs as binary.
+    case $name in nodiff-foreign) echo 'notes.md -diff' >"$p/.gitattributes" ;; nodiff-copier) echo 'notes.md binary' >"$p/.gitattributes" ;; esac
     git -C "$p" add -A
     git -C "$p" commit -q -m init
     # The privileged job starts from a clean checkout, not the generator's worktree.
@@ -212,7 +214,7 @@ chmod +x "$cuh/gh" "$cuh/uvx" "$cuh/git-fails/git"
       # Hunks that differ only in pinned SHAs and their comments keep the project's pins, whichever
       # side is newer. A changed repo, a change outside the pin, or unequal hunks stay conflicts.
       case $name in
-      both | edit-conflict | café) FAKE_TEXT=$(conflict 'project edit' 'template edit') ;;
+      both | edit-conflict | café | nodiff-copier) FAKE_TEXT=$(conflict 'project edit' 'template edit') ;;
       pin-project | pyroot) FAKE_TEXT=$(conflict "$pin_a" "$pin_b") ;;
       pin-template) FAKE_TEXT=$(conflict "$pin_b" "$pin_a") ;;
       crlf) FAKE_TEXT=$(conflict "$pin_a" "$pin_b" | sed 's/$/\r/') ;;
@@ -221,7 +223,7 @@ chmod +x "$cuh/gh" "$cuh/uvx" "$cuh/git-fails/git"
       mixed-hunks) FAKE_TEXT="$(conflict "$pin_a" "$pin_b")"$'\nshared line\n'"$(conflict 'project edit' $'template edit\nsecond template line')" ;;
       # Markers with labels the resolver does not know.
       # The line above them reads as a diff header (`+++ x`) in the diff.
-      foreign-markers) FAKE_TEXT=$'++ x\n<<<<<<< before\nproject edit\n=======\ntemplate edit\n>>>>>>> after' ;;
+      foreign-markers | nodiff-foreign) FAKE_TEXT=$'++ x\n<<<<<<< before\nproject edit\n=======\ntemplate edit\n>>>>>>> after' ;;
       esac
       # The branch's commits so far: the workflow's own, plus someone's in human.
       FAKE_AUTHORS='41898282+github-actions[bot]@users.noreply.github.com'
@@ -232,7 +234,7 @@ chmod +x "$cuh/gh" "$cuh/uvx" "$cuh/git-fails/git"
       # Open issues: this workflow's for v0.9.0 and for this run's v0.10.0, and one that only looks like them.
       # shellcheck disable=SC2089 # JSON data, never evaluated as shell code.
       case $name in
-      issue-older | push-older | no-issues | rerun | list-fails | repo-fails)
+      issue-older | push-older | no-issues | issue-no-issues | rerun | list-fails | repo-fails)
         FAKE_OPEN_ISSUES='[{"number":4,"title":"Update from template v0.9.0 by hand"},{"number":5,"title":"Update from template v0.10.0 by hand"},{"number":6,"title":"Update from template notes"}]'
         ;;
       esac
@@ -251,7 +253,7 @@ chmod +x "$cuh/gh" "$cuh/uvx" "$cuh/git-fails/git"
       # shellcheck disable=SC2090 # The fake gh prints this JSON verbatim.
       export FAKE_OPEN_PRS FAKE_ISSUES FAKE_CLOSED_PRS FAKE_OPEN_ISSUES
       case $name in
-      no-issues) export FAKE_HAS_ISSUES=false ;;
+      no-issues | issue-no-issues) export FAKE_HAS_ISSUES=false ;;
       rerun) export GITHUB_RUN_ATTEMPT=2 ;;
       list-fails) export FAKE_LIST_FAILS=true ;;
       repo-fails) export FAKE_REPO_FAILS=true ;;
@@ -266,7 +268,7 @@ chmod +x "$cuh/gh" "$cuh/uvx" "$cuh/git-fails/git"
       if [ "$name" = diff-fails ]; then guard_path=$cuh/git-fails:$PATH; fi
       env -u GH_TOKEN -u ISSUES_TOKEN -u HAS_TOKEN PATH="$guard_path" GITHUB_OUTPUT="$p.gho" bash --noprofile --norc -eo pipefail "$sd/copier.sh" >"$p.out" 2>&1 || {
         # The checks below read why it stopped.
-        if [ "$name" = foreign-markers ] || [ "$name" = diff-fails ]; then : >"$p.failed" && exit 0; fi
+        case $name in foreign-markers | diff-fails | nodiff-foreign) : >"$p.failed" && exit 0 ;; esac
         cat "$p.out" >&2
         exit 1
       }
@@ -297,6 +299,9 @@ rerun true - -
 list-fails true - -
 repo-fails true - -
 diff-fails true - - README.md
+nodiff-foreign true - - notes.md
+nodiff-copier true - - notes.md
+issue-no-issues false - -
 issue-large false - -
 asked false - 3
 push true - -
@@ -428,20 +433,32 @@ CASES
     test ! -e "$r.failed"
   done
   # A failed listing fails the job after the PR, and closes nothing.
-  # So does a failed has_issues read.
-  for r in list-fails repo-fails; do
-    test -e "$r.failed"
-    grep -q '^pr create --head chore/copier-update --base main ' "$r.log"
-    (lacks -q '^issue close' "$r.log")
-  done
+  test -e list-fails.failed
+  grep -q '^pr create --head chore/copier-update --base main ' list-fails.log
+  (lacks -q '^issue close' list-fails.log)
+  # A failed has_issues read fails the job before it pushes anything.
+  test -e repo-fails.failed
+  (lacks -q '^auth setup-git\|^pr create\|^issue ' repo-fails.log)
   # A failed diff in the marker guard stops the update, not reads as no markers.
   test -e diff-fails.failed
+  grep -qx 'fake git: -U0 diff failed' diff-fails.out
   (! git -C diff-fails.git rev-parse --verify refs/heads/chore/copier-update 2>/dev/null)
   # A marker the resolver does not know stops the update before it is committed or pushed.
   test -e foreign-markers.failed
   grep -qxF '::error::.copier-answers.yml: the update adds conflict markers to mark ed.md' foreign-markers.out
   (lacks -q '^pr \|^auth setup-git' foreign-markers.log)
   (! git -C foreign-markers.git rev-parse --verify refs/heads/chore/copier-update 2>/dev/null)
+  # So does one in a file the project diffs as binary.
+  test -e nodiff-foreign.failed
+  grep -qxF '::error::.copier-answers.yml: the update adds conflict markers to notes.md' nodiff-foreign.out
+  (! git -C nodiff-foreign.git rev-parse --verify refs/heads/chore/copier-update 2>/dev/null)
+  # Copier's own markers in such a file go to its .rej file, as in any other.
+  git -C nodiff-copier.git show chore/copier-update:notes.md | has -qx 'project line'
+  git -C nodiff-copier.git show chore/copier-update:notes.md.rej | has -qx '<<<<<<< before updating'
+  # With Issues turned off and no App, a workflow change logs a warning: no issue, no push, no failure.
+  test ! -e issue-no-issues.failed
+  grep -qxF "::warning::Update from template v0.10.0 by hand: GITHUB_TOKEN can't push workflow changes, and Issues are turned off" issue-no-issues.out
+  (lacks -q '^issue \|^pr create\|^pr edit\|^auth setup-git' issue-no-issues.log)
   # An issue that exists, open or closed, is not asked again.
   (lacks -q '^issue create' asked.log)
   # A token pushes the branch with the workflow change, over the open PR's, then opens or
