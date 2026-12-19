@@ -536,7 +536,7 @@ jobs:
           BROWSER_CACHE: ${{ runner.temp }}/browser-cache
         run: scripts/check-browser.sh "$RUNNER_TEMP/renders"
 
-      - if: matrix.group == 'sites' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.browser-cache.outputs.cache-hit != 'true'
+      - if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && matrix.group == 'sites' && steps.browser-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/browser-cache
