@@ -30,7 +30,7 @@ jobs:
     # Debian with git, curl and a C compiler, like a new user's machine. Pinned
     # to a digest, so a moved tag can't swap the image. Renovate bumps it; Dependabot
     # doesn't read workflow images, so with Dependabot it moves on `copier update`.
-    container: buildpack-deps:trixie@sha256:5214476af627916270063c9f99a969381f32cd961c861ea95e740ba71abc125f
+    container: buildpack-deps:trixie@sha256:9ee2912b56201d736f585ef31f2ded84cd003b072c500d771d754d02c7f66dcc
 {%- if publish_to_pypi %}
     env:
       # As in python.yml: uv checks every package against OSV's malware advisories before
