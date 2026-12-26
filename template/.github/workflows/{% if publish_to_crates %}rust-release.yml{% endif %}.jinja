@@ -450,7 +450,7 @@ jobs:
             # The files are the ones the publish job attested.
             sha256sum -c ../checksums/SHA256SUMS
             {{ attach_and_verify('rust-release.yml') | indent(12) }}
-            printf '\nThe SBOM lists the dependency versions this release was tested with, not what an install will resolve.\n' >>../notes/notes.md
+            printf '\nThe SBOM lists the dependency versions this release was tested with, not what an install will resolve. It covers every feature on every target, so it is a superset of any one archive.\n' >>../notes/notes.md
             {{ create_release('../notes/notes.md', ' ./*') | indent(12) }}
             exit 0
           fi

@@ -166,8 +166,8 @@ jobs:
           # The modules linked into the binary built for this runner.
           go run "$CYCLONEDX_GOMOD" app -json -output-version 1.5 -output "$sbom"
 {%- else %}
-          # `mod` lists the whole module graph, which holds the go.mod tools (govulncheck), so
-          # it reads a copy with the tools dropped. Tidy removes their requirements and keeps
+          # `mod` lists the whole module graph, which holds any go.mod tools (an older library's
+          # govulncheck), so it reads a copy with the tools dropped. Tidy removes their requirements and keeps
           # the versions of the rest.
           # The copy is of the whole checkout, so cyclonedx-gomod reads the module's version
           # from the tag in .git.

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Decide whether the GitHub Pages deploy runs, as the step output "run" (true or false).
+# The first push to main can come before `just repo-settings` turns Pages on: Pages off, or
+# not deploying from Actions, skips the deploy with a notice. Another API error fails the job.
+# GH_TOKEN and REPO come from the step.
+set -euo pipefail
+
+err=$(mktemp)
+if build=$(gh api "repos/$REPO/pages" --jq .build_type 2>"$err"); then
+  if [ "$build" = workflow ]; then
+    echo "run=true" >>"$GITHUB_OUTPUT"
+    exit 0
+  fi
+elif ! grep -q 'HTTP 404' "$err"; then
+  cat "$err" >&2
+  exit 1
+fi
+echo "::notice::GitHub Pages is off or does not deploy from Actions: run just repo-settings."
+echo "run=false" >>"$GITHUB_OUTPUT"

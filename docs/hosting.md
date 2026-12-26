@@ -278,6 +278,9 @@ updated page/config:
 | Zensical docs | `docs/assets/og.png` | `og_image` in `zensical.toml`, read by `docs-overrides/main.html` |
 | Starlight docs | `docs-site/public/og.png` | `OG` in `docs-site/astro.config.mjs` |
 
+The two site rows use the Playwright of the Starlight docs, or of a root `package.json` that
+lists it in `devDependencies`, when the project has either.
+
 Sites and docs sites need Node and pnpm installed for `just og-card`, even in a Python-only
 repo. If a repo has multiple targets, `just og-card` renders `docs/og-card.html` into each
 one.

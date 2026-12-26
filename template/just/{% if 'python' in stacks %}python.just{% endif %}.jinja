@@ -6,7 +6,7 @@
 py-sync:
     {{ uv }} sync
 
-# What CI runs: lint, format check, types, tests, dependency audit{% if license != 'none' %} and licenses{% endif %}{% if python_kind == 'data-pipeline' %}. CI also runs the `just pipeline` stages{% endif %}.
+# What CI runs: lint, format check, types, tests, dependency audit{% if license != 'none' %} and licenses{% endif %}{% if pipeline %}. CI also runs the `just pipeline` stages{% endif %}.
 py-check:
     {{ uv }} run --locked ruff check
     {{ uv }} run --locked ruff format --check
@@ -51,8 +51,6 @@ py-mutation *names:
     set -euo pipefail
     {{ cd }}# Byte order, so sort and comm agree on the ǁ in class method mutant names.
     export LC_ALL=C
-    # mutmut reuses results from mutants/ even after the tests change, so start clean.
-    rm -rf mutants
     # The patterns hold *, so keep the shell from expanding them as file names.
     set -f
     # Patterns arrive as "$@", never pasted into the script: py-mutation-diff builds them from file names.
@@ -128,7 +126,7 @@ py-profile *args:
 py-property:
     {{ uv }} run pytest --hypothesis-profile=long
 {%- endif %}
-{%- if python_kind == 'data-pipeline' %}
+{%- if pipeline %}
 
 # Download each implemented source in sources.toml to data/raw/, with a fetch record.
 fetch:
