@@ -1,4 +1,4 @@
-# Legal pages: tips
+# Web legal pages
 
 A rendered web app serves these pages from its `docs/` folder:
 

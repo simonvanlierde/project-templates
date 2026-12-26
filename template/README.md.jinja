@@ -44,7 +44,7 @@ Get it from the [releases](https://github.com/{{ github_user }}/{{ slug }}/relea
 {{ links[0] }}
 {% elif links | length > 1 %}
 {% for item in links %}- {{ item }}
-{% endfor %}{% endif %}{% if 'python' in stacks and python_kind == 'data-pipeline' %}
+{% endfor %}{% endif %}{% if pipeline %}
 The pipeline writes one table per source to `{{ python_prefix }}data/processed/`. [ATTRIBUTION.md]({{ blob }}ATTRIBUTION.md) lists what this repository reuses, and on what terms.
 {% endif %}
 ## Contributing

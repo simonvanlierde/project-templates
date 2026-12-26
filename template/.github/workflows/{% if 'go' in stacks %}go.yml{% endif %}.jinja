@@ -1,4 +1,4 @@
-{%- from 'includes/go-cache.jinja' import go_cache -%}
+{%- from 'includes/go-cache.jinja' import go_cache with context -%}
 {% from 'includes/dependency-licenses.jinja' import dependency_licenses with context -%}
 {% from 'includes/triggers.jinja' import push_and_pr -%}
 {%- set d = go_prefix -%}
@@ -54,7 +54,7 @@ jobs:
 
       # go test also runs every Example and checks its Output comment.
       - run: go test -race ./...
-      - run: go tool govulncheck ./...
+      - run: {{ 'go run golang.org/x/vuln/cmd/govulncheck@' ~ govulncheck_version if go_kind == 'library' else 'go tool govulncheck' }} ./...
 {%- if license != 'none' %}
       # Fails on a go.mod dependency whose license {{ license }} cannot take, and prints the
       # license of each. The scanner looks the licenses up on deps.dev.
