@@ -33,8 +33,9 @@ jobs:
     container: buildpack-deps:trixie@sha256:5214476af627916270063c9f99a969381f32cd961c861ea95e740ba71abc125f
 {%- if publish_to_pypi %}
     env:
-      # As in python.yml: uv checks every package against OSV's malware advisories before
-      # its code runs. The preview flag only silences the "experimental" warning.
+      # uv checks for malware only when it syncs a project, so the README's install here
+      # (uv pip, uvx or uv tool) is not checked. Set as in python.yml. The preview flag only
+      # silences the "experimental" warning.
       UV_MALWARE_CHECK: "1"
       UV_PREVIEW_FEATURES: malware-check
 {%- endif %}

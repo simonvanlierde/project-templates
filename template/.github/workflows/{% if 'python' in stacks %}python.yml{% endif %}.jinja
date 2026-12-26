@@ -22,9 +22,10 @@ concurrency:
   cancel-in-progress: {% raw %}${{ github.event_name == 'pull_request' }}{% endraw %}
 
 env:
-  # uv checks every package against OSV's malware advisories before its code
-  # runs, and fails if OSV is unreachable. The preview flag only silences the
-  # "experimental" warning.
+  # uv checks the locked packages against OSV's malware advisories when it syncs the
+  # project (uv sync, uv run, uv add), and fails if OSV is unreachable. Packages that
+  # uvx, uv tool, uv pip or `uv run --with` install are not checked, the API-break job's
+  # uvx included. The preview flag only silences the "experimental" warning.
   UV_MALWARE_CHECK: "1"
   UV_PREVIEW_FEATURES: malware-check
 

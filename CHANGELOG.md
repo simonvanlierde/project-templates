@@ -13,6 +13,8 @@ changes are marked **Breaking**.
 Upgrade steps:
 
 - **Breaking:** In a Renovate project, close the open Renovate template PR. Run `copier update --conflict rej` once locally, rerun `just repo-settings`, and set up the [update App](docs/updates.md#the-update-app).
+- The release workflows and the Docker image push now refuse a tag whose tree does not match `.github/release-review`. A project with no stamp yet, such as one rendered before v0.18.0 that has not released since, must run `just review-stamp` after its release review and merge that commit before the next tag.
+- If the workflows refused a tag you already pushed, nothing was published. Delete the tag (`git tag -d vX.Y.Z && git push origin :refs/tags/vX.Y.Z`, which needs a tags-ruleset bypass), review the release, run `just review-stamp`, merge it, then run `just release X.Y.Z` again.
 - New Python libraries support Python 3.13 and newer. An existing library keeps its stored `python_min`; to drop 3.12, run `copier update --data python_min=3.13`.
 - In a Go library, run `go mod edit -droptool=golang.org/x/vuln/cmd/govulncheck` and then `go mod tidy`. The checks now run govulncheck with `go run`.
 
@@ -57,6 +59,7 @@ Upgrade steps:
 - The generated `.github/CONTRIBUTING.md` says `just check` runs the local checks and CI runs more. It used to say they were the same.
 - The npm release workflow refuses to publish a tarball or SBOM that changed between its build and publish jobs, as the PyPI workflow does. When it creates a public repository's GitHub release, it also verifies the tarball's attestation against the release tag before publishing to npm. See [release workflows](docs/tooling.md#release-workflows).
 - A `web-service` project's tests no longer stop at collection: FastAPI imports `opentelemetry._logs`, which OpenTelemetry 1.46 deprecated, and pytest turns warnings into errors. That one warning is ignored by its text.
+- The workflow comments on `UV_MALWARE_CHECK` no longer say uv checks every package before its code runs. uv checks the locked packages when it syncs the project (`uv sync`, `uv run`, `uv add`). Installs through `uvx`, `uv tool`, `uv pip` and `uv run --with` are not checked, so `pr-title.yml`, `fair.yml`, `copier-update.yml`, `cold-install.yml`, the API-break job in `python.yml` and the wheel test in `python-release.yml` get no malware check. The setting stays in each.
 - A project that deleted any rendered file no longer gets `.rej` conflicts on update in its own root-level `compose.yaml`, `.env.example`, Python samples, `tests/test_benchmarks.py` or TypeScript API report.
 - A TypeScript or Rust project that turns on `docs_site` with `copier update --data extras=...` gets Starlight, as a new project does, instead of Zensical.
 - The web-app e2e job retries `apt-get` downloads up to three times, so a short package mirror outage no longer fails it.
@@ -73,6 +76,8 @@ Upgrade steps:
 - The Python image adds its user without `--system`, which warned that uid 1001 is above the system range.
 - Generated workflows save shared dependency, hook, build and instrument caches only on the default branch. Manually running checks on a feature branch no longer seeds branch-only copies. Go and TypeScript property checks and Go, Rust, and TypeScript mutation checks can restore a compatible cache. See [Cache writes](docs/ci-baseline.md#cache-writes).
 - The Docker push job builds the published image without the shared layer cache, as a tag build already did. Any job on `main` can write that cache, so a dev dependency there could have planted a layer in the image pushed to GHCR. Pushes to `main` take longer as a result.
+- An update no longer fails the `typos` hook on a word the template's own files use, such as `intoto` in the release workflows. Those words now live in `.github/typos-template.toml`, which updates replace; `_typos.toml` stays yours.
+- The release workflows and the Docker image push refuse a tree that changed since its release review stamp, so a tag pushed without `just release` no longer skips the check. `review-stamp.sh --check` holds the check for both. The docs now say what the stamp proves: the tree has not changed since it was made, not that anyone reviewed it.
 
 ## [0.19.0] - 2026-12-02
 

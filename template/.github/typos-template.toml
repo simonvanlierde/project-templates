@@ -1,0 +1,10 @@
+# Words the template's own files use. The typos hook reads this file as well as
+# _typos.toml, and copier update replaces it, so an update that adds a word to the
+# template's files also allows it. List your project's words in _typos.toml.
+[default.extend-identifiers]
+# The mutmut function that the mutation patterns script imports.
+walk_mutatable_files = "walk_mutatable_files"
+
+[default.extend-words]
+# The in-toto provenance bundle suffix, `<asset>.intoto.jsonl`, in the release workflows.
+intoto = "intoto"
