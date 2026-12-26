@@ -81,9 +81,15 @@ jobs:
               mine, theirs = m[1].splitlines(), m[2].splitlines()
               pins = mine and len(mine) == len(theirs) and all(sha.search(a) and sha.search(b) and mask(a) == mask(b) for a, b in zip(mine, theirs))
               return m[1] if pins else m[0]
-          # -z: names end in NUL, unquoted, whatever characters they hold.
-          grep = ["git", "grep", "-l", "-I", "-z", "-e", "^<<<<<<< before updating", "--", ".", ":!*.rej"]
-          for name in filter(None, subprocess.run(grep, capture_output=True, text=True).stdout.split("\0")):
+          # -z: names end in NUL, unquoted, whatever characters they hold. Copier writes markers only into
+          # files it changed, so only those are searched; a project file that holds a marker line of its
+          # own stays as it is. -a: a text file the project's .gitattributes marks `-diff` or `binary`
+          # gets searched too, as the marker check below diffs it.
+          diff = ["git", "diff", "--no-renames", "--name-only", "-z", before, "--", ".", ":!*.rej"]
+          changed = [f":(literal){n}" for n in subprocess.run(diff, capture_output=True, text=True, check=True).stdout.split("\0") if n]
+          grep = ["git", "grep", "-l", "-a", "-z", "-e", "^<<<<<<< before updating", "--", *changed]
+          names = subprocess.run(grep, capture_output=True, text=True).stdout.split("\0") if changed else []
+          for name in filter(None, names):
               with open(name, encoding="utf-8", errors="surrogateescape", newline="") as f:
                   merged = block.sub(pick, f.read())
               if re.search(r"^<<<<<<< before updating\r?$", merged, re.M):
@@ -148,6 +154,35 @@ jobs:
             uvx --exclude-newer "1 week" "copier@$COPIER_VERSION" update --answers-file "$answers" --defaults --vcs-ref "$latest"
             python3 -I -c "$resolve" "$before" "$layer"
             git add -A
+            # Copier's own markers are in .rej files by now. A marker line the update still adds has a
+            # label the resolver does not know, from another Copier version say. Committed, it would
+            # break its file, so the update stops here.
+            # One diff of the whole update, then file by file to name them, so no line of content
+            # can pass for a diff header. Each diff goes to a file first: in an `if` pipeline a
+            # failed diff would read as no markers. `:(literal)` keeps a name with `*` or a leading
+            # `:` from reading as a pattern. `--text` shows the lines of a file the project's
+            # .gitattributes marks `-diff` or `binary`, not "Binary files differ".
+            marker=$'^\\+(<<<<<<<|>>>>>>>)([ \r]|$)'
+            changed=$(mktemp)
+            diff=$(mktemp)
+            git diff --cached --no-renames --text -U0 "$before" -- . ':!*.rej' >"$diff"
+            marked=()
+            if grep -E "$marker" "$diff" >/dev/null; then
+              git diff --cached --no-renames --name-only -z "$before" -- . ':!*.rej' >"$changed"
+              while IFS= read -r -d '' name; do
+                git diff --cached --no-renames --text -U0 "$before" -- ":(literal)$name" >"$diff"
+                if grep -E "$marker" "$diff" >/dev/null; then marked+=("$name"); fi
+              done <"$changed"
+              # The whole update's diff has a marker that no file's diff shows: fail closed.
+              [ ${#marked[@]} -gt 0 ] || { echo "::error::$answers: the update adds conflict markers" && exit 1; }
+            fi
+            if [ ${#marked[@]} -gt 0 ]; then
+              printf -v list '%s, ' "${marked[@]}"
+              list=${list%, }
+              # A line break in a name would start a new workflow command.
+              echo "::error::$answers: the update adds conflict markers to ${list//[$'\n\r']/?}"
+              exit 1
+            fi
             git -c core.hooksPath=/dev/null -c user.name=copier-update -c user.email=copier-update@localhost \
               commit -q --allow-empty -m "$answers $latest"
             titles+=("${layer:+$layer }$latest")
@@ -221,7 +256,7 @@ jobs:
     permissions:
       contents: write # without the App, GITHUB_TOKEN pushes the update branch
       pull-requests: write # and opens or edits its PR
-      issues: write # to ask for a local update when it can't push one
+      issues: write # to ask for a local update when it can't push one, and close those replaced
     steps:
       # A fresh runner keeps Copier's dependencies away from the push token.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -265,6 +300,7 @@ jobs:
       - name: Push the update and open the PR
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          ISSUES_TOKEN: ${{ github.token }} # closes replaced manual-update issues, which the App can't
           HAS_TOKEN: ${{ steps.app.outputs.token != '' }}
           REPO: ${{ github.repository }}
           BASE: ${{ github.event.repository.default_branch }}
@@ -280,7 +316,6 @@ jobs:
 
   notify:
     # Scheduled runs only: without it, a project stops getting template releases unseen.
-    # The only job that may write issues.
     name: "copier update: report failure"
     needs: [update, push]
     # A job that runs past timeout-minutes ends cancelled, not failed.

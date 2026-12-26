@@ -62,7 +62,7 @@ done
 grep -qF 'GH_TOKEN: ${{ steps.app.outputs.token || github.token }}' "$cu"
 # The token never sits in a command line: git asks gh's credential helper for it.
 (lacks -q 'x-access-token' "$cu" "a/$publisher")
-grep -qx '      issues: write # to ask for a local update when it can.t push one' "$cu"
+grep -qx '      issues: write # to ask for a local update when it can.t push one, and close those replaced' "$cu"
 # The run below stands in true or false for this expression.
 grep -qF "HAS_TOKEN: \${{ steps.app.outputs.token != '' }}" "$cu"
 # Run the step's script against a fake gh, a fake uvx that changes one file, a template
@@ -73,14 +73,33 @@ grep -qF "HAS_TOKEN: \${{ steps.app.outputs.token != '' }}" "$cu"
 cat >"$cuh/gh" <<'FAKE'
 #!/usr/bin/env bash
 echo "$*" >>"$FAKE_LOG"
+# The token that closes older issues, and lists them: the update App's cannot write issues.
+case "$1 $2 $*" in "issue close "* | "issue list "*" --state open "*) echo "token $GH_TOKEN" >>"$FAKE_LOG" ;; esac
+# As gh does for a repo with Issues turned off.
+case "$1 $2" in "issue "*) if [ "${FAKE_HAS_ISSUES:-true}" != true ]; then echo "the repository has disabled issues" >&2 && exit 1; fi ;; esac
 case "$1 $2" in
-  "issue list") rows=${FAKE_ISSUES:-[]} ;;
+  "issue list")
+    case " $* " in
+      *" --state open "*)
+        # Without the filter the closer would reach issues anyone opened.
+        case " $* " in *" --app github-actions "*) ;; *) echo "fake gh: no --app github-actions" >&2 && exit 64 ;; esac
+        if [ "${FAKE_LIST_FAILS:-}" = true ]; then exit 1; fi
+        rows=${FAKE_OPEN_ISSUES:-[]}
+        ;;
+      *)
+        if [ "${FAKE_ASKED_FAILS:-}" = true ]; then exit 1; fi
+        rows=${FAKE_ISSUES:-[]}
+        ;;
+    esac
+    ;;
   "pr list")
     case " $* " in
       *" --state closed "*) rows=${FAKE_CLOSED_PRS:-[]} ;;
       *) rows=${FAKE_OPEN_PRS:-[]} ;;
     esac
     ;;
+  # The repo itself: only has_issues is read.
+  "api repos/"*) [ "${FAKE_REPO_FAILS:-}" != true ] && printf '%s\n' "${FAKE_HAS_ISSUES:-true}" && exit 0 || exit 1 ;;
   # The authors of the branch's commits since the base, one per line.
   "api "*) printf '%s\n' "${FAKE_AUTHORS:-}" && exit 0 ;;
   *) exit 0 ;;
@@ -103,7 +122,10 @@ if [ "${FAKE_LARGE_UPDATE:-}" = true ]; then
   done
 fi
 FAKE
-chmod +x "$cuh/gh" "$cuh/uvx"
+# A git whose -U0 diffs fail, for the marker guard.
+mkdir -p "$cuh/git-fails"
+printf '#!/usr/bin/env bash\ncase " $* " in *" -U0 "*) echo "fake git: -U0 diff failed" >&2 && exit 1 ;; esac\nexec %q "$@"\n' "$(command -v git)" >"$cuh/git-fails/git"
+chmod +x "$cuh/gh" "$cuh/uvx" "$cuh/git-fails/git"
 (
   # A subshell drops the ERR trap; set -E would fire it in every (! ...) below.
   trap 'echo "check-render: failed at ${BASH_SOURCE[0]}:$LINENO" >&2' ERR
@@ -132,6 +154,8 @@ chmod +x "$cuh/gh" "$cuh/uvx"
   # file the update changes.
   while read -r name token pr issue file; do
     p=$cuh/$name
+    # A name with a space, which CASES cannot hold.
+    if [ "$name" = foreign-markers ]; then file='mark ed.md'; fi
     git init -q --bare "$p.git"
     # An open PR has its branch on the remote, on a history the update does not extend.
     if [ "$pr" != - ]; then git -C "$cuh/tpl" push -q "$p.git" HEAD:refs/heads/chore/copier-update; fi
@@ -163,6 +187,10 @@ chmod +x "$cuh/gh" "$cuh/uvx"
     if [ "$name" = issue ]; then echo 'project issue notes' >"$p/issue.md"; fi
     # A module at the project root that shadows one the resolver imports.
     if [ "$name" = pyroot ]; then echo 'raise SystemExit("imported the project re.py")' >"$p/re.py"; fi
+    # A binary the update leaves alone, holding Copier's opening marker line.
+    if [ "$name" = unchanged-marker ]; then printf 'x\0\n<<<<<<< before updating\n' >"$p/fixture.bin"; fi
+    # A text file the project's .gitattributes diffs as binary.
+    case $name in nodiff-foreign) echo 'notes.md -diff' >"$p/.gitattributes" ;; nodiff-copier) echo 'notes.md binary' >"$p/.gitattributes" ;; esac
     git -C "$p" add -A
     git -C "$p" commit -q -m init
     # The privileged job starts from a clean checkout, not the generator's worktree.
@@ -172,8 +200,8 @@ chmod +x "$cuh/gh" "$cuh/uvx"
       # shellcheck disable=SC2030,SC2031 # each fake run sets its own environment
       export PATH="$cuh:$PATH" FAKE_LOG="$p.log" \
         FAKE_FILE="${file:-.github/workflows/ci.yml}" \
-        GH_TOKEN=fake HAS_TOKEN="$token" REPO=example-org/render-me BASE=main COPIER_VERSION="$copier_pin" \
-        RUNNER_TEMP="$p-runner" GITHUB_STEP_SUMMARY="$p.summary"
+        GH_TOKEN=fake ISSUES_TOKEN=fake-issues HAS_TOKEN="$token" REPO=example-org/render-me BASE=main COPIER_VERSION="$copier_pin" \
+        RUNNER_TEMP="$p-runner" GITHUB_STEP_SUMMARY="$p.summary" GITHUB_RUN_ATTEMPT=1
       if [ "$name" = issue-large ]; then export FAKE_LARGE_UPDATE=true; fi
       export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$p.git.insteadOf" \
         GIT_CONFIG_VALUE_0="https://github.com/$REPO.git"
@@ -191,20 +219,30 @@ chmod +x "$cuh/gh" "$cuh/uvx"
       # Hunks that differ only in pinned SHAs and their comments keep the project's pins, whichever
       # side is newer. A changed repo, a change outside the pin, or unequal hunks stay conflicts.
       case $name in
-      both | edit-conflict | café) FAKE_TEXT=$(conflict 'project edit' 'template edit') ;;
+      both | edit-conflict | café | nodiff-copier) FAKE_TEXT=$(conflict 'project edit' 'template edit') ;;
       pin-project | pyroot) FAKE_TEXT=$(conflict "$pin_a" "$pin_b") ;;
       pin-template) FAKE_TEXT=$(conflict "$pin_b" "$pin_a") ;;
       crlf) FAKE_TEXT=$(conflict "$pin_a" "$pin_b" | sed 's/$/\r/') ;;
       frozen) FAKE_TEXT=$(conflict '    rev: 1111111111111111111111111111111111111111 # frozen: v1.1.0' '    rev: 2222222222222222222222222222222222222222 # frozen: v1.2.0') ;;
       repo-swap) FAKE_TEXT=$(conflict '      - uses: a/b@1111111111111111111111111111111111111111 # v1' '      - uses: evil/b@2222222222222222222222222222222222222222 # v2') ;;
       mixed-hunks) FAKE_TEXT="$(conflict "$pin_a" "$pin_b")"$'\nshared line\n'"$(conflict 'project edit' $'template edit\nsecond template line')" ;;
+      # Markers with labels the resolver does not know.
+      # The line above them reads as a diff header (`+++ x`) in the diff.
+      foreign-markers | nodiff-foreign) FAKE_TEXT=$'++ x\n<<<<<<< before\nproject edit\n=======\ntemplate edit\n>>>>>>> after' ;;
       esac
       # The branch's commits so far: the workflow's own, plus someone's in human.
       FAKE_AUTHORS='41898282+github-actions[bot]@users.noreply.github.com'
       if [ "$name" = human ]; then FAKE_AUTHORS+=$'\nada@example.org'; fi
       export FAKE_AUTHORS
       export FAKE_TEXT
-      FAKE_OPEN_PRS='[]' FAKE_ISSUES='[]' FAKE_CLOSED_PRS='[]'
+      FAKE_OPEN_PRS='[]' FAKE_ISSUES='[]' FAKE_CLOSED_PRS='[]' FAKE_OPEN_ISSUES='[]'
+      # Open issues: this workflow's for v0.9.0 and for this run's v0.10.0, and one that only looks like them.
+      # shellcheck disable=SC2089 # JSON data, never evaluated as shell code.
+      case $name in
+      issue-older | push-older | no-issues | issue-no-issues | rerun | list-fails | repo-fails)
+        FAKE_OPEN_ISSUES='[{"number":4,"title":"Update from template v0.9.0 by hand"},{"number":5,"title":"Update from template v0.10.0 by hand"},{"number":6,"title":"Update from template notes"}]'
+        ;;
+      esac
       if [ "$pr" != - ]; then FAKE_OPEN_PRS=$(printf '[{"number":%s,"isCrossRepository":false}]' "$pr"); fi
       if [ "$issue" != - ]; then FAKE_ISSUES=$(printf '[{"number":%s}]' "$issue"); fi
       # shellcheck disable=SC2089 # JSON data, never evaluated as shell code.
@@ -218,14 +256,25 @@ chmod +x "$cuh/gh" "$cuh/uvx"
       fork-open*) FAKE_OPEN_PRS='[{"number":9,"isCrossRepository":true}]' ;;
       esac
       # shellcheck disable=SC2090 # The fake gh prints this JSON verbatim.
-      export FAKE_OPEN_PRS FAKE_ISSUES FAKE_CLOSED_PRS
+      export FAKE_OPEN_PRS FAKE_ISSUES FAKE_CLOSED_PRS FAKE_OPEN_ISSUES
+      case $name in
+      no-issues | issue-no-issues) export FAKE_HAS_ISSUES=false ;;
+      rerun) export GITHUB_RUN_ATTEMPT=2 ;;
+      list-fails) export FAKE_LIST_FAILS=true ;;
+      repo-fails) export FAKE_REPO_FAILS=true ;;
+      asked-fails) export FAKE_ASKED_FAILS=true ;;
+      esac
       : >"$p.gho"
       : >"$p.log"
       # The copier step gets neither token variable.
       # The own-* cases run own-renovate's steps: the author's projects, under Renovate.
       sd=$cuh
       case $name in own-*) sd=$cuh/own-renovate ;; esac
-      env -u GH_TOKEN -u HAS_TOKEN GITHUB_OUTPUT="$p.gho" bash --noprofile --norc -eo pipefail "$sd/copier.sh" >"$p.out" 2>&1 || {
+      guard_path=$PATH
+      if [ "$name" = diff-fails ]; then guard_path=$cuh/git-fails:$PATH; fi
+      env -u GH_TOKEN -u ISSUES_TOKEN -u HAS_TOKEN PATH="$guard_path" GITHUB_OUTPUT="$p.gho" bash --noprofile --norc -eo pipefail "$sd/copier.sh" >"$p.out" 2>&1 || {
+        # The checks below read why it stopped.
+        case $name in foreign-markers | diff-fails | nodiff-foreign) : >"$p.failed" && exit 0 ;; esac
         cat "$p.out" >&2
         exit 1
       }
@@ -240,6 +289,7 @@ chmod +x "$cuh/gh" "$cuh/uvx"
           exit 1
         }
         bash --noprofile --norc -eo pipefail "$sd/push.sh" >>"$p.out" 2>&1 || {
+          case $name in list-fails | repo-fails | issue-no-issues | asked-fails) : >"$p.failed" && exit 0 ;; esac
           cat "$p.out" >&2
           exit 1
         }
@@ -247,6 +297,18 @@ chmod +x "$cuh/gh" "$cuh/uvx"
     )
   done <<'CASES'
 issue false 7 -
+issue-older false - -
+push-older true - -
+foreign-markers true - - README.md
+no-issues true - -
+rerun true - -
+list-fails true - -
+repo-fails true - -
+diff-fails true - - README.md
+nodiff-foreign true - - notes.md
+nodiff-copier true - - notes.md
+issue-no-issues false - -
+asked-fails false - -
 issue-large false - -
 asked false - 3
 push true - -
@@ -263,6 +325,7 @@ repo-swap true - - README.md
 mixed-hunks true - - README.md
 pyroot true - - README.md
 café true - - café.md
+unchanged-marker true - - README.md
 edit-conflict true 7 - README.md
 human true 7 -
 declined true - -
@@ -310,6 +373,11 @@ CASES
   (lacks -q -- '--draft\|^pr ready' push.log edit.log)
   # An open PR the update adds conflicts to goes back to draft.
   grep -qx 'pr ready 7 --undo' edit-conflict.log
+  # Only files the update changed are resolved: an unchanged one keeps its marker line and gets no .rej.
+  git -C unchanged-marker.git show chore/copier-update:fixture.bin >unchanged-marker.bin
+  grep -aqx '<<<<<<< before updating' unchanged-marker.bin
+  (! git -C unchanged-marker.git cat-file -e chore/copier-update:fixture.bin.rej 2>/dev/null)
+  (lacks -q -- '--draft' unchanged-marker.log)
   # A non-ASCII name reaches the resolver unquoted.
   git -C café.git show 'chore/copier-update:café.md' | has -qx 'project line'
   git -C café.git show 'chore/copier-update:café.md.rej' | has -qx 'template edit'
@@ -358,6 +426,58 @@ CASES
   grep -qx 'workflows=true' issue-large.gho
   grep -q '^issue create ' issue-large.log
   (! git -C issue-large.git rev-parse --verify refs/heads/chore/copier-update 2>/dev/null)
+  # A new issue, or the update PR, closes the open issues this workflow opened for older tags, and
+  # only those, with GITHUB_TOKEN.
+  grep -c '^issue create' issue-older.log | has -qx 1
+  for r in issue-older push-older; do
+    grep -qxF 'issue list --state open --app github-actions --search "Update from template" in:title --json number,title --jq .[] | select(.title | startswith("Update from template ") and endswith(" by hand")) | select(.title != env.KEEP) | .number' "$r.log"
+    grep -qx 'issue close 4 --reason not planned --comment Replaced by the update to template v0.10.0.' "$r.log"
+    (lacks -q '^issue close 6 ' "$r.log")
+    grep -qx 'token fake-issues' "$r.log"
+    (lacks -qx 'token fake' "$r.log")
+  done
+  (lacks -q '^issue close 5 ' issue-older.log)
+  grep -qx 'issue close 5 --reason not planned --comment Replaced by the update to template v0.10.0.' push-older.log
+  grep -q '^pr create --head chore/copier-update --base main ' push-older.log
+  # With Issues turned off, or on a re-run, the PR still opens and no issue is listed or closed.
+  for r in no-issues rerun; do
+    grep -q '^pr create --head chore/copier-update --base main ' "$r.log"
+    (lacks -q '^issue ' "$r.log")
+    test ! -e "$r.failed"
+  done
+  # A failed listing fails the job after the PR, and closes nothing.
+  test -e list-fails.failed
+  grep -q '^pr create --head chore/copier-update --base main ' list-fails.log
+  (lacks -q '^issue close' list-fails.log)
+  # A failed has_issues read fails the job before it pushes anything.
+  test -e repo-fails.failed
+  (lacks -q '^auth setup-git\|^pr create\|^issue ' repo-fails.log)
+  # A failed diff in the marker guard stops the update, not reads as no markers.
+  test -e diff-fails.failed
+  grep -qx 'fake git: -U0 diff failed' diff-fails.out
+  (! git -C diff-fails.git rev-parse --verify refs/heads/chore/copier-update 2>/dev/null)
+  # A marker the resolver does not know stops the update before it is committed or pushed.
+  test -e foreign-markers.failed
+  grep -qxF '::error::.copier-answers.yml: the update adds conflict markers to mark ed.md' foreign-markers.out
+  (lacks -q '^pr \|^auth setup-git' foreign-markers.log)
+  (! git -C foreign-markers.git rev-parse --verify refs/heads/chore/copier-update 2>/dev/null)
+  # So does one in a file the project diffs as binary.
+  test -e nodiff-foreign.failed
+  grep -qxF '::error::.copier-answers.yml: the update adds conflict markers to notes.md' nodiff-foreign.out
+  (! git -C nodiff-foreign.git rev-parse --verify refs/heads/chore/copier-update 2>/dev/null)
+  # Copier's own markers in such a file go to its .rej file, as in any other.
+  git -C nodiff-copier.git show chore/copier-update:notes.md | has -qx 'project line'
+  git -C nodiff-copier.git show chore/copier-update:notes.md.rej | has -qx '<<<<<<< before updating'
+  # With Issues turned off and no App, a workflow change fails the run with both remedies named,
+  # in the log and the step summary: no issue, no push.
+  test -e issue-no-issues.failed
+  msg="Update from template v0.10.0 by hand: GITHUB_TOKEN can't push workflow changes and Issues are turned off, so this update can't be delivered. This is a repository setting, not a bug: turn on Issues, or set up the update App (https://simonvanlierde.com/project-templates/updates/#the-update-app)."
+  grep -qxF "::error::$msg" issue-no-issues.out
+  grep -qxF -- "- $msg" issue-no-issues.summary
+  (lacks -q '^issue \|^pr create\|^pr edit\|^auth setup-git' issue-no-issues.log)
+  # A failed listing of the issues already asked fails the job, and opens none.
+  test -e asked-fails.failed
+  (lacks -q '^issue create' asked-fails.log)
   # An issue that exists, open or closed, is not asked again.
   (lacks -q '^issue create' asked.log)
   # A token pushes the branch with the workflow change, over the open PR's, then opens or
@@ -366,7 +486,7 @@ CASES
     git -C "${r%%:*}.git" show "chore/copier-update:${r#*:}" >"${r%%:*}.updated"
     grep -qx '# from the template' "${r%%:*}.updated"
     grep -qx 'project line' "${r%%:*}.updated"
-    (lacks -q '^issue ' "${r%%:*}.log")
+    (lacks -q '^issue create\|^issue close' "${r%%:*}.log")
   done
   grep -q '^pr create --head chore/copier-update --base main ' push.log
   # gh becomes git's credential helper before the push.

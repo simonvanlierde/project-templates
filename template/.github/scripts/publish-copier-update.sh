@@ -5,6 +5,27 @@ set -eo pipefail
 branch=chore/copier-update
 # `--head` matches a fork's branch of the same name too: only this repo's PRs count.
 own='map(select(.isCrossRepository == false))'
+# gh refuses every issue call in a repo with Issues turned off. An assignment, not a test, so a
+# failed call fails the job.
+has_issues=$(GH_TOKEN=$ISSUES_TOKEN gh api "repos/$REPO" --jq .has_issues)
+# Closes the open manual-update issues this workflow opened, except the one titled $1: a newer
+# issue or the update PR replaces them. Issues need GITHUB_TOKEN, which the update App's token
+# can't write them with.
+close_older_issues() {
+  local numbers number
+  # A re-run of an older run would close a newer run's issue with an older tag. The next
+  # scheduled run closes what this one leaves.
+  [ "${GITHUB_RUN_ATTEMPT:-1}" = 1 ] || return 0
+  [ "$has_issues" = true ] || return 0
+  # An assignment, not the loop's word list, so a failed call fails the job.
+  numbers=$(GH_TOKEN=$ISSUES_TOKEN KEEP=$1 gh issue list --state open --app github-actions \
+    --search '"Update from template" in:title' --json number,title \
+    --jq '.[] | select(.title | startswith("Update from template ") and endswith(" by hand")) | select(.title != env.KEEP) | .number')
+  for number in $numbers; do
+    GH_TOKEN=$ISSUES_TOKEN gh issue close "$number" --reason "not planned" --comment "Replaced by the update to template $LATEST."
+  done
+}
+
 # Closing an update unmerged declines that tag; a later tag can open a new PR.
 declined=$(gh pr list --head "$branch" --base "$BASE" --state closed --json title,mergedAt,isCrossRepository |
   jq --arg title "chore: update from template $LATEST" "$own"' | any(.[]; .title == $title and .mergedAt == null)')
@@ -14,6 +35,13 @@ if [ "$declined" = true ]; then
 fi
 if [ "$HAS_TOKEN" != true ] && [ "$WORKFLOWS" = true ]; then
   title="Update from template $LATEST by hand"
+  # Neither a push nor an issue can deliver this update, so the run fails, every week, until one can.
+  if [ "$has_issues" != true ]; then
+    msg="$title: GITHUB_TOKEN can't push workflow changes and Issues are turned off, so this update can't be delivered. This is a repository setting, not a bug: turn on Issues, or set up the update App (https://simonvanlierde.com/project-templates/updates/#the-update-app)."
+    echo "::error::$msg"
+    echo "- $msg" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
+    exit 1
+  fi
   issue_body="$RUNNER_TEMP/copier-update-issue.md"
   {
     echo "Template \`$LATEST\` changes files in \`.github/workflows/\`, and \`GITHUB_TOKEN\` can't push those."
@@ -21,9 +49,11 @@ if [ "$HAS_TOKEN" != true ] && [ "$WORKFLOWS" = true ]; then
   } >"$issue_body"
   # A closed issue counts too, so closing it stops the weekly reminder for this tag.
   # Only the issue this step opened with GITHUB_TOKEN counts, not one anyone titled so.
-  if [ -z "$(gh issue list --state all --author app/github-actions --search "\"$title\" in:title" --json number --jq '.[0].number')" ]; then
+  existing=$(gh issue list --state all --author app/github-actions --search "\"$title\" in:title" --json number --jq '.[0].number')
+  if [ -z "$existing" ]; then
     gh issue create --title "$title" --body-file "$issue_body"
   fi
+  close_older_issues "$title"
   # The older PR may contain someone's work. Leave it for them to finish or close.
   stale=$(gh pr list --head "$branch" --state open --json number,isCrossRepository --jq "$own | .[0].number")
   if [ -n "$stale" ]; then
@@ -71,3 +101,4 @@ else
   if [ "$CONFLICTS" = true ]; then draft=(--draft); fi
   gh pr create --head "$branch" --base "$BASE" --title "chore: update from template $LATEST" --body-file "$RUNNER_TEMP/copier-update/body.md" "${draft[@]}"
 fi
+close_older_issues ''

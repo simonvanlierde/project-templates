@@ -87,6 +87,8 @@ case "$1 $2" in
     exit 0
     ;;
   'pr create') printf '%s\\n' "$*" >>"$PR_LOG"; exit 0 ;;
+  # The repo's has_issues, read first: this repo has Issues turned off.
+  'api repos/example/tool') echo false; exit 0 ;;
 esac
 if [ "$1" != api ]; then exit 90; fi
 printf '%s\\n' "$*" >>"$API_LOG"
