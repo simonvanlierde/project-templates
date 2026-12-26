@@ -2,7 +2,8 @@
 # Sign the release tag vX.Y.Z on origin/main with your SSH signing key and push it.
 # The release workflow checks that the tag is signed with a key in .github/allowed_signers
 # on main, and this script runs the same check before it pushes (verify-tag.sh says what
-# that check does not stop). Run it on an up-to-date main.
+# that check does not stop). It also refuses a main whose .github/release-review stamp does
+# not match its files; review-stamp.sh says what the stamp proves. Run it on an up-to-date main.
 # Usage: tag-release.sh X.Y.Z
 set -euo pipefail
 
@@ -30,26 +31,7 @@ changelog=$(git show "$sha:CHANGELOG.md") || {
   exit 1
 }
 # A fix merged after the release review is unreviewed code: tag only what the review saw.
-# .github/release-review holds the hash on its first line and the commit it hashed on its second.
-stamp=$(git show "$sha:.github/release-review" 2>/dev/null) || {
-  echo "no release review recorded: review the release, then run just review-stamp and merge it" >&2
-  exit 1
-}
-reviewed=$(sed -n 1p <<<"$stamp")
-stamped=$(sed -n 2p <<<"$stamp")
-current=$("$(dirname "$0")/review-stamp.sh" "$sha") || {
-  echo "can't hash $sha for the release review check" >&2
-  exit 1
-}
-[[ $reviewed == "$current" ]] || {
-  if [ -z "$stamped" ]; then
-    prev=$(git describe --tags --abbrev=0 --match 'v*' "$sha" 2>/dev/null) || prev=
-    echo "the release review stamp names no commit: review the whole release${prev:+ (git diff $prev $sha)} again, then run just review-stamp and merge it" >&2
-    exit 1
-  fi
-  echo "main changed after the release review: review git diff $stamped $sha, then run just review-stamp and merge it" >&2
-  exit 1
-}
+"$(dirname "$0")/review-stamp.sh" --check "$sha"
 # The manifest version checks read the working tree, not the commit being tagged.
 git diff --quiet HEAD || {
   echo "uncommitted changes to tracked files: commit or stash them first" >&2
