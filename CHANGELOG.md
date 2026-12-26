@@ -51,6 +51,8 @@ Upgrade steps:
 
 ### Fixed
 
+- `tag-release.sh` checks the version's CHANGELOG section with `release-notes.sh`, as the release workflow does, so a heading with no entries stops before the tag is made. It used to pass, and the workflow failed after the tag was public. With no `CHANGELOG.md` on main it now says so.
+- `just release X.Y.Z` refuses a `CHANGELOG.md` that already has a hand-written `## [X.Y.Z]` heading without a date. It used to cut `[Unreleased]` into a second, dated `X.Y.Z` section above it.
 - On a phone, a Zensical docs site stacks two-column tables, so their text no longer wraps one word per line.
 - The generated `.github/CONTRIBUTING.md` says `just check` runs the local checks and CI runs more. It used to say they were the same.
 - The npm release workflow refuses to publish a tarball or SBOM that changed between its build and publish jobs, as the PyPI workflow does. When it creates a public repository's GitHub release, it also verifies the tarball's attestation against the release tag before publishing to npm. See [release workflows](docs/tooling.md#release-workflows).
@@ -59,6 +61,8 @@ Upgrade steps:
 - A TypeScript or Rust project that turns on `docs_site` with `copier update --data extras=...` gets Starlight, as a new project does, instead of Zensical.
 - The web-app e2e job retries `apt-get` downloads up to three times, so a short package mirror outage no longer fails it.
 - The update workflow's week-old-tag wait and the data pipeline's `sourceledger` exemption from uv's week now skip only in the author's own projects. Every other project took this template's tags and sourceledger releases on day one.
+- The weekly update closes the "Update from template ... by hand" issues it opened for older tags when it opens a newer one or the update PR. It fails, and opens no PR, when the update still adds a line starting with `<<<<<<<` or `>>>>>>>` after it moves Copier's own conflicts to `.rej` files, even a line the template adds on purpose; there is no override. Such markers used to be committed into the project file. It also no longer writes a `.rej` file for a project file the update did not change that holds a `<<<<<<< before updating` line, which made every weekly update PR a draft. See [When an update does not merge](docs/updates.md#when-an-update-does-not-merge).
+- Without the update App, an update that changes `.github/workflows/` in a repo with Issues turned off fails with a message that says to turn on Issues or set up the update App. It used to fail on gh's own error, which named neither.
 - Renovate opens pull requests again, an hour after it updates a branch. It had read a branch whose only check was its own stability check as pending, and never opened the PR.
 - Copier refuses answers that rendered broken files: `*_dir` paths with spaces or glob characters, project names with `..` or `-.`, a `go`-prefixed `go_version` and a non-numeric `node_version`. Fix a stored one before `copier update`.
 - A fresh project passes its `git hooks` check on the first push. The README wraps its site and docs URLs in `<...>` (rumdl MD034), and headings drop a project name's trailing punctuation (MD026).
