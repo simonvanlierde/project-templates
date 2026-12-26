@@ -46,6 +46,8 @@ Upgrade steps:
 
 ### Fixed
 
+- `tag-release.sh` checks the version's CHANGELOG section with `release-notes.sh`, as the release workflow does, so a heading with no entries stops before the tag is made. It used to pass, and the workflow failed after the tag was public. With no `CHANGELOG.md` on main it now says so.
+- `just release X.Y.Z` refuses a `CHANGELOG.md` that already has a hand-written `## [X.Y.Z]` heading without a date. It used to cut `[Unreleased]` into a second, dated `X.Y.Z` section above it.
 - On a phone, a Zensical docs site stacks two-column tables, so their text no longer wraps one word per line.
 - The generated `.github/CONTRIBUTING.md` says `just check` runs the local checks and CI runs more. It used to say they were the same.
 - The npm release workflow refuses to publish a tarball or SBOM that changed between its build and publish jobs, as the PyPI workflow does. When it creates a public repository's GitHub release, it also verifies the tarball's attestation against the release tag before publishing to npm. See [release workflows](docs/tooling.md#release-workflows).
