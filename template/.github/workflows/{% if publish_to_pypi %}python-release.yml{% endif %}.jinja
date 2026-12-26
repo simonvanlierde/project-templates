@@ -38,8 +38,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # As in python.yml: uv checks every package against OSV's malware advisories before
-  # its code runs. The preview flag only silences the "experimental" warning.
+  # As in python.yml: uv checks the locked packages against OSV's malware advisories
+  # when it syncs the project. The wheel test's `uv run --no-project --with` is not
+  # checked. The preview flag only silences the "experimental" warning.
   UV_MALWARE_CHECK: "1"
   UV_PREVIEW_FEATURES: malware-check,sbom-export
 

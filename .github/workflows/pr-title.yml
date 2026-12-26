@@ -37,6 +37,7 @@ jobs:
       - name: check the title
         env:
           TITLE: ${{ github.event.pull_request.title }}
+          # uv checks for malware only when it syncs a project, so this uvx install is not checked.
           UV_MALWARE_CHECK: "1"
           UV_PREVIEW_FEATURES: malware-check
         run: printf '%s\n' "$TITLE" | uvx "committed@$COMMITTED_VERSION" --config committed.toml --commit-file -
