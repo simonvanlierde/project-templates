@@ -48,4 +48,12 @@ for bad in "$good"$'\r' "$good  " "$both"$'\r' "$good"$'\n'"main" "$both"$'\n'"$
   git commit -q -am 'edit the stamp'
   expect 1 ".github/release-review at HEAD is not a hash line and a commit line (an editor may have added a CR or spaces): run just review-stamp and merge it" --check HEAD
 done
+# A stamp with no commit line names the tag before REV, not one on REV itself.
+printf '%s\n' "$good" >.github/release-review
+git commit -q -am 'an older stamp'
+git tag v0.1.0
+echo b >a.txt
+git commit -q -am 'after the stamp'
+git tag v0.2.0
+expect 1 'the release review stamp names no commit: review the whole release (git diff v0.1.0 HEAD) again, then run just review-stamp and merge it' --check HEAD
 echo "review-stamp.sh tests passed"

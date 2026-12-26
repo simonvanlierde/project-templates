@@ -48,7 +48,8 @@ current=$(stamp "$rev") || {
 
 stamped=$(sed -n 2p <<<"$reviewed")
 if [ -z "$stamped" ]; then
-  prev=$(git describe --tags --abbrev=0 --match 'v*' "$rev" 2>/dev/null) || prev=
+  # From the parent, since a release workflow checks a commit that already has the new tag.
+  prev=$(git describe --tags --abbrev=0 --match 'v*' "$rev^" 2>/dev/null) || prev=
   echo "the release review stamp names no commit: review the whole release${prev:+ (git diff $prev $rev)} again, then run just review-stamp and merge it" >&2
   exit 1
 fi
