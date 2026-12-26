@@ -61,6 +61,10 @@ for cmd in 'uv run --locked ruff check' 'uv run --locked ruff format --check' 'u
 done
 for cmd in check typecheck test build; do recipe_has a/just/ts.just ts-check "    pnpm run $cmd"; done
 recipe_has a/just/ts.just ts-check '    pnpm audit --prod --audit-level=moderate'
+# An npm library lints its packed package on each pull request, not only at release.
+recipe_has t/just/ts.just ts-check '    pnpm exec publint'
+grep -qx '      - run: pnpm exec publint' t/.github/workflows/ts.yml
+(lacks -q publint a/just/ts.just a/.github/workflows/ts.yml)
 # With codecov, CI runs the tests with coverage, so check does too: thresholds set in
 # the vitest config then fail locally, not only in CI.
 recipe_has c/just/ts.just ts-check '    pnpm -C apps/web run coverage'
@@ -72,7 +76,7 @@ done
 recipe_has a/just/rust.just rs-check '    cargo test --doc --all-features'
 grep -qx '      - run: cargo test --doc --all-features' a/.github/workflows/rust.yml
 for cmd in 'golangci-lint fmt --diff' 'golangci-lint run' 'go test -race ./...' \
-  'go tool govulncheck ./...'; do
+  "go run golang.org/x/vuln/cmd/govulncheck@$(pin govulncheck_version) ./..."; do
   recipe_has a/just/go.just go-check "    $cmd"
 done
 # The root check calls every stack; rs and go are above.
@@ -290,10 +294,17 @@ rm -f a/just/local.just
 # SC2043: the release-environment loop runs once when the answers pick one registry.
 for answers in */.copier-answers.yml; do
   for recipe in release repo-settings; do
+    # The body starts after the header: the first unindented line that is no comment or
+    # attribute and ends in ":", whatever parameters, defaults or attributes it carries.
     # shellcheck disable=SC2016 # a literal "$1" for the recipe body
-    (cd "${answers%/*}" && just --show "$recipe") |
-      sed -e '1,/^[a-z-]*\( [a-z]*\)*:$/d' -e 's/^    //' -e 's/{{ quote(version) }}/"$1"/' -e 's/{{ version }}/"$1"/' -e 's/{owner}\/{repo}/OWNER\/REPO/g' |
-      shellcheck -s bash -e SC2043 - || {
+    body=$( (cd "${answers%/*}" && just --show "$recipe") |
+      sed -e '/^[^ #[].*:$/,$!d' -e '/^[^ #[].*:$/d' -e 's/^    //' -e 's/{{ quote(version) }}/"$1"/' -e 's/{{ version }}/"$1"/' -e 's/{owner}\/{repo}/OWNER\/REPO/g')
+    # An empty body passes shellcheck.
+    test -n "$body" || {
+      echo "${answers%/*}: no body found in just $recipe" >&2
+      exit 1
+    }
+    shellcheck -s bash -e SC2043 - <<<"$body" || {
       echo "${answers%/*}: just $recipe fails shellcheck" >&2
       exit 1
     }
@@ -308,7 +319,8 @@ grep -qx '      - run: uv audit --locked --preview-features audit-command' a/.gi
 grep -qx '      - run: cargo nextest run --all-features' a/.github/workflows/rust.yml
 grep -qx '      - run: cargo deny check' a/.github/workflows/rust.yml
 grep -qx '      - run: go test -race ./...' a/.github/workflows/go.yml
-grep -qx '      - run: go tool govulncheck ./...' a/.github/workflows/go.yml
+grep -qx "      - run: go run golang.org/x/vuln/cmd/govulncheck@$(pin govulncheck_version) ./..." a/.github/workflows/go.yml
+grep -qx '      - run: go tool govulncheck ./...' c/.github/workflows/go.yml
 grep -qx '      - run: pnpm audit --prod --audit-level=moderate' a/.github/workflows/ts.yml
 grep -qxF "      - run: uv $lc" a/.github/workflows/python.yml
 grep -qx '      - run: pnpm run licenses' a/.github/workflows/ts.yml
@@ -340,3 +352,37 @@ assert only["release"]["permissions"] == {"contents": "write"}, only["release"]
 assert "release" not in both, both.keys()
 assert not any("checkout" in s.get("uses", "") for s in only["release"]["steps"]), "the write token runs no project code"
 PYTEST
+
+# Every just recipe the CML golden path names exists in the web-service (b), all-publish (c)
+# or Compose-only render, and every copier flag it names exists, with each --data key passed
+# to this template a question in copier.yml.
+cml=$repo/docs/cml-golden-path.md
+recipes=$(for r in b c compose; do just --justfile "$r/justfile" --summary; done | tr ' ' '\n')
+flags=$({
+  "${copier[@]:0:3}" --help
+  "${copier[@]:0:2}" update --help
+} | grep -oE -- '--[a-z-]+')
+# Commands come from fenced code lines and backtick spans only: prose may start a line with "just".
+# shellcheck disable=SC2016 # literal backticks
+commands=$({
+  awk '/^ *```/ { fenced = !fenced; next } fenced' "$cml"
+  awk '/^ *```/ { fenced = !fenced; next } !fenced' "$cml" | grep -oE '`[^`]+`' | tr -d '`'
+} | sed -E 's/^ *//' | grep -E '^(copier|just) ')
+test "$(grep -c '^just ' <<<"$commands")" -ge 3
+cml_fail() {
+  echo "$cml: $1" >&2
+  exit 1
+}
+while read -r recipe; do
+  grep -qx "$recipe" <<<"$recipes" || cml_fail "no render has the recipe just $recipe"
+done < <(grep '^just ' <<<"$commands" | cut -d' ' -f2)
+# shellcheck disable=SC2016 # literal backticks
+while read -r flag; do
+  grep -qx -- "$flag" <<<"$flags" || cml_fail "copier has no flag $flag"
+done < <({
+  grep '^copier ' <<<"$commands"
+  grep -oE '`--[a-z-]+' "$cml"
+} | grep -oE -- '--[a-z-]+')
+while read -r key; do
+  grep -q "^$key:" "$repo/copier.yml" || cml_fail "copier.yml asks no question $key"
+done < <(grep '^copier .*project-templates' <<<"$commands" | grep -oE -- "--data '?[a-z_]+" | grep -oE '[a-z_]+$')

@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import AxeBuilder from "@axe-core/playwright";
 import { chromium, expect } from "@playwright/test";
 
+// --require-ui fails a page with no palette toggle instead of skipping that check.
+// --require-csp also needs a CSP meta tag on every page and a code copy button on one.
 const requireCsp = process.argv.includes("--require-csp");
-const urls = process.argv.slice(2).filter((arg) => arg !== "--require-csp");
+const requireUi = requireCsp || process.argv.includes("--require-ui");
+const urls = process.argv.slice(2).filter((arg) => !arg.startsWith("--require-"));
 assert.ok(urls.length, "Pass the built documentation URLs");
 // The theme's palette radio has no size: its focus ring shows on the label after it.
 const focusOnScreen = () => {
@@ -12,13 +15,12 @@ const focusOnScreen = () => {
   const rect = shown.getBoundingClientRect();
   return rect.left >= 0 && rect.right <= innerWidth && rect.bottom > rect.top && shown.checkVisibility({ visibilityProperty: true });
 };
-// The template's own site (the --require-csp run) has the palette toggle and code blocks, so
-// a theme change that renames their markup fails there instead of skipping both checks.
 let copyChecked = false;
-const browser = await chromium.launch();
-try {
-  for (const url of urls) {
-    for (const colorScheme of ["light", "dark"]) {
+// One browser per colour scheme, run at once: contexts of one browser share a clipboard.
+const checkScheme = async (colorScheme) => {
+  const browser = await chromium.launch();
+  try {
+    for (const url of urls) {
       const context = await browser.newContext({ colorScheme });
       const external = new Set();
       const cspViolations = [];
@@ -48,6 +50,13 @@ try {
         assert.ok(response?.ok(), `${url}: HTTP ${response?.status()}`);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
           `${url} (${width}px): horizontal overflow`);
+        // On a phone a table cell narrower than this wraps its text every word or two.
+        if (width === 390) {
+          const narrow = await page.locator(".md-typeset td").evaluateAll((cells) => cells
+            .filter((cell) => cell.getBoundingClientRect().width < 120)
+            .map((cell) => cell.textContent.trim().slice(0, 40)));
+          assert.deepEqual(narrow, [], `${url} (${width}px): table cells narrower than 120 px`);
+        }
         const menu = page.locator('.md-header button[data-docs-toggle="__drawer"]');
         const search = width < 1220
           ? page.locator('.md-header button[data-docs-toggle="__search"]')
@@ -77,7 +86,7 @@ try {
         }
         // The theme's palette radio has no box: Tab to it and expect an outline on its visible label.
         const palette = page.locator("input.md-option").first();
-        if (requireCsp) await expect(palette, `${url}: no palette toggle`).toHaveCount(1);
+        if (requireUi) await expect(palette, `${url}: no palette toggle`).toHaveCount(1);
         if (await palette.count()) {
           await palette.focus();
           await page.keyboard.press("Shift+Tab");
@@ -148,8 +157,20 @@ try {
       assert.deepEqual(cspViolations, [], `${url}: CSP violations after navigation`);
       await context.close();
     }
+  } finally {
+    await browser.close();
   }
-  if (requireCsp) assert.ok(copyChecked, "No page had a code copy button");
-} finally {
-  await browser.close();
+};
+await Promise.all(["light", "dark"].map(checkScheme));
+if (requireCsp) assert.ok(copyChecked, "No page had a code copy button");
+// Old doc URLs land on the 404 page, which links back into the site.
+if (requireCsp) {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.goto(new URL("404.html", urls[0]).href);
+    await expect(page.locator('.md-content a[href$="/choose/"]'), "404 page: no link to the chooser").toHaveCount(1);
+  } finally {
+    await browser.close();
+  }
 }
