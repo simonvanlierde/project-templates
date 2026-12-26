@@ -256,6 +256,11 @@ release version:
         echo "Review the release, run just review-stamp, merge both commits to main, then run: just release $version"
         exit 0
     fi
+    # Cutting [Unreleased] would add a second section for this version.
+    if grep "^## \[$version\]" CHANGELOG.md >/dev/null; then
+        echo "CHANGELOG.md already has a $version heading without a date: move its entries under [Unreleased], delete it, then run this again" >&2
+        exit 1
+    fi
     prev=$(sed -n 's/^## \[\([0-9][0-9.]*\)\].*/\1/p' CHANGELOG.md | head -1)
     if [ -n "$prev" ]; then link=$repo/compare/v$prev...$tag; else link=$repo/releases/tag/$tag; fi
     tmp=$(mktemp)
