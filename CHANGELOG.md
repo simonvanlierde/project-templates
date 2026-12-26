@@ -46,11 +46,13 @@ Upgrade steps:
 
 ### Fixed
 
-- The workflow comments on `UV_MALWARE_CHECK` no longer say uv checks every package before its code runs. uv checks the locked packages when it syncs the project (`uv sync`, `uv run`, `uv add`). Installs through `uvx`, `uv tool`, `uv pip` and `uv run --with` are not checked, so `pr-title.yml`, `fair.yml`, `copier-update.yml`, `cold-install.yml`, the API-break job in `python.yml` and the wheel test in `python-release.yml` get no malware check. The setting stays in each.
+- `tag-release.sh` checks the version's CHANGELOG section with `release-notes.sh`, as the release workflow does, so a heading with no entries stops before the tag is made. It used to pass, and the workflow failed after the tag was public. With no `CHANGELOG.md` on main it now says so.
+- `just release X.Y.Z` refuses a `CHANGELOG.md` that already has a hand-written `## [X.Y.Z]` heading without a date. It used to cut `[Unreleased]` into a second, dated `X.Y.Z` section above it.
 - On a phone, a Zensical docs site stacks two-column tables, so their text no longer wraps one word per line.
 - The generated `.github/CONTRIBUTING.md` says `just check` runs the local checks and CI runs more. It used to say they were the same.
 - The npm release workflow refuses to publish a tarball or SBOM that changed between its build and publish jobs, as the PyPI workflow does. When it creates a public repository's GitHub release, it also verifies the tarball's attestation against the release tag before publishing to npm. See [release workflows](docs/tooling.md#release-workflows).
 - A `web-service` project's tests no longer stop at collection: FastAPI imports `opentelemetry._logs`, which OpenTelemetry 1.46 deprecated, and pytest turns warnings into errors. That one warning is ignored by its text.
+- The workflow comments on `UV_MALWARE_CHECK` no longer say uv checks every package before its code runs. uv checks the locked packages when it syncs the project (`uv sync`, `uv run`, `uv add`). Installs through `uvx`, `uv tool`, `uv pip` and `uv run --with` are not checked, so `pr-title.yml`, `fair.yml`, `copier-update.yml`, `cold-install.yml`, the API-break job in `python.yml` and the wheel test in `python-release.yml` get no malware check. The setting stays in each.
 - A project that deleted any rendered file no longer gets `.rej` conflicts on update in its own root-level `compose.yaml`, `.env.example`, Python samples, `tests/test_benchmarks.py` or TypeScript API report.
 - A TypeScript or Rust project that turns on `docs_site` with `copier update --data extras=...` gets Starlight, as a new project does, instead of Zensical.
 - The web-app e2e job retries `apt-get` downloads up to three times, so a short package mirror outage no longer fails it.

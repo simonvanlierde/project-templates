@@ -15,10 +15,14 @@ tag="v$version"
 
 git fetch --quiet origin main
 sha=$(git rev-parse origin/main)
-# Not grep -q: it stops reading early, and under pipefail git show's SIGPIPE then fails
-# the check on a changelog bigger than the pipe buffer.
-git show "$sha:CHANGELOG.md" | grep "^## \[$version\] - " >/dev/null || {
-  echo "CHANGELOG.md on origin/main has no $version section" >&2
+# The release workflow builds its notes with release-notes.sh after the tag is pushed;
+# run it on the commit being tagged so a missing or empty section fails before then.
+changelog=$(git show "$sha:CHANGELOG.md") || {
+  echo "can't read CHANGELOG.md on origin/main" >&2
+  exit 1
+}
+"$(dirname "$0")/release-notes.sh" "$version" <(printf '%s\n' "$changelog") >/dev/null 2>&1 || {
+  echo "CHANGELOG.md on origin/main has no $version section with entries" >&2
   exit 1
 }
 [[ $(git rev-parse HEAD) == "$sha" ]] || {
