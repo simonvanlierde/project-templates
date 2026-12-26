@@ -108,7 +108,7 @@ grep -qx '<!-- project edit -->' r/docs/og-card.html
 grep -qF 'content="https://example-org.github.io/site-me/og.png"' y/site/src/layouts/Base.astro || grep -qF '"https://example-org.github.io/site-me/og.png"' y/site/src/layouts/Base.astro
 # The description is escaped in the card and the alt text.
 grep -qF 'Tidies &#34;&lt;b&gt;&#34; tags &amp; more' hush-plain/docs/og-card.html
-grep -qF 'og:image:alt" content="hush-me: Tidies &#34;&lt;b&gt;&#34; tags &amp; more"' hush-plain/site/index.html
+grep -qF 'og:image:alt" content="my-long-research-pipeline-name: Tidies &#34;&lt;b&gt;&#34; tags &amp; more"' hush-plain/site/index.html
 (lacks -rq 'og:image' a/)
 # The site build is a required check, and `just check` builds an Astro site.
 jq -e '.rules[0].parameters.required_status_checks | any(.context == "site: build")' x/.github/rulesets/main-checks.json >/dev/null
@@ -168,6 +168,9 @@ for r in m k h ds; do
   # k adopts a project that keeps its own README.
   # shellcheck disable=SC2016 # literal Markdown
   [ "$r" = k ] || grep -qF '`just docs-page-weight` runs the same check' "$r/DEVELOPMENT.md"
+  # DEVELOPMENT.md names the site-wide search budget the script sets.
+  search_kb=$(sed -n 's/^const SEARCH_BUDGET_KB = \([0-9]*\);$/\1/p' "$r/.github/scripts/page-weight.mjs")
+  [ "$r" = k ] || grep -qF "count once for the whole site, against $search_kb kB." "$r/DEVELOPMENT.md"
 done
 # Docs engines: Zensical for the Python and Go renders above and the zt one, Starlight for the Rust
 # one (the default there), a Python one that asked for it and the web app's twin.
@@ -216,6 +219,8 @@ for r in st sp nw zs; do
   grep -qx '      - run: just docs-page-weight' "$wf"
   # shellcheck disable=SC2016 # literal $( in the recipe
   grep -qF '    node .github/scripts/page-weight.mjs _docs "$(node --input-type=module -e' "$r/justfile"
+  # Pagefind loads its index on the first search, so no site-wide search line here.
+  (lacks -qF 'count once for the whole site' "$r/DEVELOPMENT.md")
   grep -qx '          package_json_file: docs-site/package.json' "$wf"
   grep -qx '          path: _docs' "$wf"
   (lacks -q 'setup-uv' "$wf")
@@ -261,6 +266,10 @@ test -f "$out/st-build/Cargo.toml"
   exit 1
 }
 grep -qF 'href="/star-me/guide/"' "$out/st-build/_docs/index.html"
+# A warning on day one hides the one that matters later.
+(lacks -q 'WARN' starlight-build.log)
+grep -qF '<title>star-me</title>' "$out/st-build/_docs/index.html"
+grep -qF '<a href="/star-me/">overview</a>' "$out/st-build/_docs/404.html"
 # A Rust repo with the Starlight docs installs Node packages too: it ignores node_modules/, its
 # DEVELOPMENT.md asks for pnpm, and the YAML hooks leave the real lockfile the build wrote alone.
 grep -qx 'node_modules/' st/.gitignore
@@ -412,13 +421,33 @@ TOML
   (lacks -qx -- '--homepage' without-url.log)
   grep -qx -- 'python' without-url.log
 )
-# A real strict build: the API reference from the docstrings, and the badge pages.
+# A real strict build: the API reference from the docstrings, and the badge pages. The home
+# page gets a code block, whose copy button check-browser.sh clicks.
+# shellcheck disable=SC2016 # backticks written to the page, not run
+printf '\n## Usage\n\n```sh\njust docs\n```\n' >>"$sw/m/docs/index.md"
 (cd "$sw/m" && just docs-sync docs && just docs-page-weight) >zensical-weight.log 2>&1 || {
   cat zensical-weight.log >&2
   exit 1
 }
 grep -q '^reference/index.html ' zensical-weight.log
+grep -q '^search index and worker (site-wide) ' zensical-weight.log
+# The search index its theme fetches on load is one site-wide line with its own budget: an
+# index of 250 kB that gzip cannot shrink puts that line over, and no page with it.
+cp -R "$sw/m/_docs" "$sw/m-heavy-index"
+head -c 250000 /dev/urandom >"$sw/m-heavy-index/search.json"
+if node "$sw/m/.github/scripts/page-weight.mjs" "$sw/m-heavy-index" >zensical-heavy-index.log 2>&1; then
+  echo "check-render: docs-page-weight left out a Zensical search index over the budget" >&2
+  exit 1
+fi
+grep -q '^over budget: search index and worker (site-wide) weighs ' zensical-heavy-index.log
+(lacks -q '^over budget: reference/index.html ' zensical-heavy-index.log)
+rm -rf "$sw/m-heavy-index"
 grep -qF 'Add two numbers' "$sw/m/_docs/reference/index.html"
+# The home page's title is the site name once; other pages add it after their own.
+grep -qF '<title>mutate-me</title>' "$sw/m/_docs/index.html"
+grep -qF '<title>API reference - mutate-me</title>' "$sw/m/_docs/reference/index.html"
+# Old links land on a 404 page that links back to the home page.
+grep -qF '<a href="/mutate-me/">overview</a>' "$sw/m/_docs/404.html"
 # Code blocks carry no empty line-anchor links, which axe flags as links without a name.
 grep -qF '<code>' "$sw/m/_docs/reference/index.html"
 (lacks -q '__codelineno' "$sw/m/_docs/reference/index.html")
@@ -668,6 +697,7 @@ test -f "$sw/y/site/dist/index.html"
 test -f "$sw/y/site/dist/about/index.html"
 grep -qxF 'unknown' "$sw/y/site/dist/version.txt"
 grep -qF 'Revision: unknown</p>' "$sw/y/site/dist/index.html"
+grep -qF 'TODO: the tool or the report goes here' "$sw/y/site/dist/index.html"
 grep -qF '<h1>About</h1>' "$sw/y/site/dist/about/index.html"
 grep -qF 'href="/site-me/about/"' "$sw/y/site/dist/index.html"
 # The Astro build's links carry the Pages base path, which the budget strips.
@@ -713,6 +743,7 @@ if ! command -v setsid >/dev/null || ! command -v fuser >/dev/null || ! command 
     echo "check-render: the dev-server checks need setsid, fuser and flock" >&2
     exit 1
   }
+  echo "check-render: skipped the dev-server checks (needs setsid, fuser and flock)" >&2
 else
   # The recipe's port is fixed, so runs in other worktrees and sessions take turns here.
   # Not $TMPDIR, which differs per session. Made writable by all and opened read-only: in a
@@ -888,6 +919,13 @@ grep -qF 'Strict-Transport-Security:' cfp/site/_headers
 meta_csp=$(sed -n 's/.*http-equiv="Content-Security-Policy" content="\([^"]*\)".*/\1/p' cfp/site/index.html)
 grep -qxF "  Content-Security-Policy: $meta_csp; frame-ancestors 'none'" cfp/site/_headers
 for r in x cfa; do test ! -e "$r/site/_headers"; done
+# pnpm/action-setup fails when given a version beside a package.json that names one, so
+# the deploy jobs of a site on a Worker read it from the TypeScript package's package.json
+# (cfa) and take the pin without one (cfp).
+for j in deploy preview; do
+  sed -n "/^  $j:\$/,/^  [a-z-]*:\$/p" cfa/.github/workflows/site.yml | has -qx '          package_json_file: package.json'
+  sed -n "/^  $j:\$/,/^  [a-z-]*:\$/p" cfp/.github/workflows/site.yml | has -qx "          version: \"$pnpm_pin\""
+done
 # public_data adds the CORS headers for /data/* at the site root.
 grep -qxF '/data/*' cfp/site/_headers
 grep -qxF '  Access-Control-Allow-Origin: *' cfp/site/_headers
@@ -1010,7 +1048,12 @@ grep -qx 'link = "https://pypi.org/project/adopt-me/"' k/zensical.toml
 grep -qx 'copyright = "Ada Lovelace · GPL-3.0-or-later"' k/zensical.toml
 for r in m h ds; do (lacks -q 'pypi.org' "$r/zensical.toml"); done
 grep -qF 'mutate-me' m/docs/og-card.html
-grep -qF 'example-org.github.io/mutate-me</p>' m/docs/og-card.html
+# The address breaks at its dots, not at a hyphen inside a name.
+grep -qF '>example&#8209;org<wbr>.github<wbr>.io/mutate&#8209;me</p>' m/docs/og-card.html
+grep -qF '>pipe&#8209;me<wbr>.example&#8209;org<wbr>.workers<wbr>.dev</p>' d/docs/og-card.html
+# A long name gets a smaller size, so it wraps to three lines at most.
+grep -qxF '    font-size: 112px;' m/docs/og-card.html
+grep -qxF '    font-size: 80px;' hush-plain/docs/og-card.html
 # A Starlight docs site: the same card and recipe, with the tags in the built head.
 for r in st sp nw; do
   grep -qF '<h1>' "$r/docs/og-card.html"
@@ -1050,6 +1093,7 @@ PYTEST
 (cd "$sw/m-noslash" && just docs >/dev/null 2>&1)
 grep -qF 'og:image" content="https://example-org.github.io/mutate-me/assets/og.png' "$sw/m-noslash/_docs/index.html"
 grep -qF 'og:title" content="mutate-me"' "$sw/m-noslash/_docs/index.html"
+grep -qF '<title>mutate-me</title>' "$sw/m-noslash/_docs/index.html"
 
 uv run python - "$sw/m-noslash/_docs/index.html" "$sw/k/_docs/index.html" <<'PYTEST'
 from html.parser import HTMLParser

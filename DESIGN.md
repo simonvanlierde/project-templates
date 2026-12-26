@@ -59,8 +59,8 @@ Use the built-in navigation, search, links, tables and code blocks. Preserve the
 keyboard behavior and visible focus indicators. The announcement bar names the newest
 release and can be dismissed; each page has an edit link, and the footer links the
 source, the DOI and the maintainer's site. The chooser uses native radio
-buttons, selects and a copy button, revealing only the questions relevant to the
-reader's task. Check normal text against its
+buttons and a copy button, revealing only the questions relevant to the
+reader's task. Its answers live in the page address, so a link shares them. Check normal text against its
 background for at least 4.5:1 contrast when changing colors.
 
 ## Do's and Don'ts

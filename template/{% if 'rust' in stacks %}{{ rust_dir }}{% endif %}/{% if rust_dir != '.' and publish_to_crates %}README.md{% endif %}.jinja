@@ -1,0 +1,6 @@
+# {{ project_name | regex_replace('[.,;:!?]+$', '') }}
+
+{% if project_description %}{{ project_description }}
+
+{% endif %}One package in the [{{ slug }}](https://github.com/{{ github_user }}/{{ slug }}/blob/main/README.md)
+repository. The root DEVELOPMENT.md explains how to build and test it.

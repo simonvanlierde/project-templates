@@ -4,13 +4,17 @@
 # Runs from the repo root, after cases.sh.
 
 OUT=$out uv run --no-project --with pyyaml --with json5 python - <<'PY'
-import ast, collections, hashlib, itertools, json, json5, os, pathlib, subprocess, tempfile, tomllib, yaml
+import ast, collections, functools, hashlib, itertools, json, json5, os, pathlib, subprocess, tempfile, tomllib, yaml
+
+# libyaml's loader, with the same safe schema, is about 8x faster; a PyYAML built without it falls back.
+load_yaml = functools.partial(yaml.load, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
 
 from scripts.cache_policy import audit, unseeded_restores
 
 load = {".json": json.loads, ".json5": json5.loads, ".jsonc": json5.loads, ".toml": tomllib.loads,
-        ".yml": yaml.safe_load, ".yaml": yaml.safe_load}
-seen = 0
+        ".yml": load_yaml, ".yaml": load_yaml}
+# Every file parsed, by path, so the checks below read each workflow once.
+parsed = {}
 out = pathlib.Path(os.environ["OUT"])
 # Every render, found by its answers file, so a new case gets every check below.
 renders = sorted(answers.parent for answers in out.glob("*/.copier-answers.yml"))
@@ -22,8 +26,8 @@ for render in renders:
         # tsconfig is JSON with comments, as tsc and Biome read it.
         parse = json5.loads if path.name.startswith("tsconfig") else load.get(path.suffix)
         if parse and path.is_file():
-            parse(path.read_text())
-            seen += 1
+            parsed[path] = parse(path.read_text())
+seen = len(parsed)
 print(f"parsed {seen} files")
 # Catches a copier run that rendered nothing.
 assert seen > 20, f"only {seen} structured files rendered"
@@ -40,7 +44,7 @@ assert "given-names: \"Ada\"" in (out / "a/CITATION.cff").read_text()
 # The push job holds the write scopes and reads no cache on a tag. The scan restores
 # Trivy's database from the Actions cache, so it stays in the build job. Trivy runs from
 # its image pinned by digest, not through trivy-action, which installs Trivy by tag.
-docker = yaml.safe_load((out / "c/.github/workflows/docker.yml").read_text())["jobs"]
+docker = load_yaml((out / "c/.github/workflows/docker.yml").read_text())["jobs"]
 trivy = "docker://aquasec/trivy:"
 scans = [s for s in docker["build"]["steps"] if s.get("uses", "").startswith(trivy)]
 assert len(scans) == 1 and "@sha256:" in scans[0]["uses"], docker["build"]
@@ -52,7 +56,7 @@ assert {"--ignore-unfixed", "HIGH,CRITICAL", "${{"} <= set(args) and args[-1] ==
 cached = [s["with"]["path"] for s in docker["build"]["steps"] if s.get("uses", "").startswith("actions/cache/")]
 assert cached == ["${{ github.workspace }}/.cache/trivy/db"] * 2, cached
 # PyPI finishes before GitHub becomes immutable; the write job executes no project code.
-python_release = yaml.safe_load((out / "c/.github/workflows/python-release.yml").read_text())["jobs"]
+python_release = load_yaml((out / "c/.github/workflows/python-release.yml").read_text())["jobs"]
 release = python_release["release"]
 assert python_release["publish"]["needs"] == ["build", "test"], python_release["publish"]
 assert not any("uv sync" in s.get("run", "") for s in python_release["build"]["steps"]), python_release["build"]
@@ -112,7 +116,7 @@ for fail, view, expected in [("", "", [*verify, "view", "create", "edit"]),
 # A re-run that finds the version on a registry goes on only when the registry holds this build's
 # bytes, and publishes when it holds nothing. The fakes stand in for curl, npm and cargo.
 def step(path, job, name):
-    jobs = yaml.safe_load((out / path).read_text())["jobs"]
+    jobs = load_yaml((out / path).read_text())["jobs"]
     return next(x["run"] for x in jobs[job]["steps"] if x.get("name") == name)
 def run_step(script, work, env, fakes):
     (work / "bin").mkdir()
@@ -188,7 +192,7 @@ for document, requirements, ok in [
         assert (result.returncode == 0) == ok, (document, requirements, result)
 # The optional files travel from build to the attestation and reach the release with their bundles.
 extra_workflow = "release-assets/.github/workflows/python-release.yml"
-extra_jobs = yaml.safe_load((out / extra_workflow).read_text())["jobs"]
+extra_jobs = load_yaml((out / extra_workflow).read_text())["jobs"]
 assert not any(s.get("with", {}).get("name", "").startswith("release-extra-")
                for job in python_release.values() for s in job["steps"]), python_release
 for job, paths in (
@@ -353,7 +357,7 @@ def publishes(doc, job):
                or (step.get("uses", "").startswith("docker/build-push-action") and step.get("with", {}).get("push") is True)
                for step in job.get("steps", []))
 # Every render's workflows, parsed once for the checks below.
-workflows = {wf: yaml.safe_load(wf.read_text()) for r in renders for wf in sorted((r / ".github/workflows").glob("*.yml"))}
+workflows = {wf: parsed[wf] for r in renders for wf in sorted((r / ".github/workflows").glob("*.yml"))}
 gated = 0
 for wf, doc in workflows.items():
     jobs = doc["jobs"]
@@ -411,7 +415,7 @@ for wf, doc in workflows.items():
 for render in renders:
     bot = render / ".github/dependabot.yml"
     if bot.exists():
-        for update in yaml.safe_load(bot.read_text())["updates"]:
+        for update in load_yaml(bot.read_text())["updates"]:
             triggers["cooldown"] += 1
             assert update.get("cooldown", {}).get("default-days") == 7, (bot, update)
 # Every one the cases render today.
@@ -517,17 +521,16 @@ assert scheduled >= 10, scheduled
 checked = collections.Counter()
 for render in [*renders, pathlib.Path(".")]:
     for wf in sorted((render / ".github/workflows").glob("*.y*ml")):
-        problems, actions = audit(yaml.safe_load(wf.read_text()))
+        problems, actions = audit(workflows[wf] if wf in workflows else load_yaml(wf.read_text()))
         assert not problems, f"{wf}: cache write outside the default branch possible: {problems}"
         if render in renders:
             checked.update(actions)
 # Restores can share a seed across workflows with the same store and environment.
 for render in [*renders, pathlib.Path(".")]:
-    workflows = (
-        (str(wf), yaml.safe_load(wf.read_text()))
+    missing = unseeded_restores(
+        (str(wf), workflows[wf] if wf in workflows else load_yaml(wf.read_text()))
         for wf in sorted((render / ".github/workflows").glob("*.y*ml"))
     )
-    missing = unseeded_restores(workflows)
     assert not missing, f"No matching cache writer: {missing}"
 # The steps the table matched, so a renamed action or a moved job can't empty the check.
 assert checked["docker/build-push-action"] >= 1, checked

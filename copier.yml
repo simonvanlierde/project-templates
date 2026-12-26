@@ -51,8 +51,16 @@ _skip_if_exists:
   - /docs/reference.md
   # Not a sample: benchmarks.yml runs this file, so one the project deleted comes back.
   - "/{{ '' if python_dir | default('.') == '.' else python_dir ~ '/' }}tests/test_benchmarks.py"
+  # Not a sample either: live.yml runs it, and with no live test `pytest -m live` fails.
+  - "/{{ '' if python_dir | default('.') == '.' else python_dir ~ '/' }}tests/test_live.py"
   # Also not a sample: `just og-card` renders it, so an update adds it to a project without one.
   - /docs/og-card.html
+  # The files each release package must hold: the release workflows read them, and the
+  # project edits them as its package changes.
+  - /.github/wheel-contents.txt
+  - /.github/sdist-contents.txt
+  - /.github/npm-contents.txt
+  - /.github/crate-contents.txt
   # Samples: code and pages the project replaces. Each is also in the update-only
   # `_exclude` below, so one the project deleted stays deleted (check-render checks both).
   # Copier 9.19 renders each entry here as one pattern and cannot read this list from
@@ -78,6 +86,9 @@ _skip_if_exists:
   - /site/src/pages/about.md
   - /site/worker/index.mjs
   - /site/worker/index.test.mjs
+  # Starlight's own 404 route collides with this page unless astro.config.mjs, which an
+  # update leaves alone, sets `disable404Route: true`.
+  - /docs-site/src/pages/404.astro
 
 # Defaults, plus the samples from _skip_if_exists when updating.
 _exclude:
@@ -110,6 +121,7 @@ _exclude:
   - "{% if _copier_operation == 'update' %}/site/src/pages/about.md{% endif %}"
   - "{% if _copier_operation == 'update' %}/site/worker/index.mjs{% endif %}"
   - "{% if _copier_operation == 'update' %}/site/worker/index.test.mjs{% endif %}"
+  - "{% if _copier_operation == 'update' %}/docs-site/src/pages/404.astro{% endif %}"
 
 # A package.json the project keeps at its root, read from the destination on `copier copy`
 # into an existing repo and on `copier update`. A missing file reads as {}, with a warning.
@@ -633,6 +645,7 @@ extras:
     Searchable documentation on GitHub Pages (Zensical or Starlight; Python libraries on Zensical can include an API reference): docs_site
     Property tests for library code (generated inputs, plus extended weekly runs): property
     Mutation tests for library code (a local recipe and weekly CI run): mutation
+    Tests against the real services, marked live, run weekly (Python): live
   # A stored list that names a removed value fails validation, so copier falls back to this
   # default with the stored list still in _copier_answers: map python_windows (before
   # 0.18.0) to platforms there. Answers files from before 0.15.0 store one bool per feature;
@@ -663,6 +676,8 @@ extras:
     CodSpeed and profiling need the python or rust stack.
     {% elif 'platforms' in extras and not ('python' in stacks or 'ts' in stacks or 'rust' in stacks or 'go' in stacks) %}
     Platform tests need the python, ts, rust or go stack.
+    {% elif 'live' in extras and 'python' not in stacks %}
+    Live tests need the python stack.
     {% elif ('property' in extras or 'mutation' in extras) and not library %}
     Property and mutation tests need a library kind.
     {% elif 'docs_site' in extras and web_app and ts_dir == '.' %}

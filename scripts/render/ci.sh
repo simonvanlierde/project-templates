@@ -216,10 +216,19 @@ grep -q 'extra-args: zizmor --all-files' a/.github/workflows/advisories.yml
 grep -q 'cargo deny check advisories' a/.github/workflows/advisories.yml
 grep -q 'go run golang.org/x/vuln/cmd/govulncheck@' a/.github/workflows/advisories.yml
 grep -q 'go tool govulncheck' c/.github/workflows/advisories.yml
-# A library's Go caches change with the govulncheck version it runs, which go.mod does not name.
-grep -qF "key: go-\${{ runner.os }}-govulncheck-$(pin govulncheck_version)-\${{ hashFiles('go.mod', 'go.sum') }}" a/.github/workflows/go.yml
-grep -qF "key: go-\${{ runner.os }}-govulncheck-$(pin govulncheck_version)-\${{ hashFiles('go.mod', 'go.sum') }}" a/.github/workflows/advisories.yml
-grep -qF "key: go-\${{ runner.os }}-\${{ hashFiles('services/tool/go.mod', 'services/tool/go.sum') }}" c/.github/workflows/go.yml
+# The Go caches change with the Go version and with each tool `go run` compiles at a pin,
+# which neither go.mod nor go.sum names: govulncheck in a library, osv-scanner in both.
+# Every Go workflow restores under the same key, which only go.yml saves.
+# shellcheck disable=SC2016 # literal $ in the step
+grep -qxF '            echo "version=$version"' a/.github/workflows/go.yml
+go_key="go-\${{ runner.os }}-\${{ steps.go-env.outputs.version }}"
+osv_pin=$(pin osv_scanner_version)
+for wf in go advisories; do
+  grep -qxF "          key: $go_key-govulncheck-$(pin govulncheck_version)-osv-$osv_pin-\${{ hashFiles('go.mod', 'go.sum') }}" a/.github/workflows/$wf.yml
+  grep -qxF "          restore-keys: $go_key-govulncheck-$(pin govulncheck_version)-osv-$osv_pin-" a/.github/workflows/$wf.yml
+done
+grep -qxF "          key: $go_key-osv-$osv_pin-\${{ hashFiles('services/tool/go.mod', 'services/tool/go.sum') }}" c/.github/workflows/go.yml
+grep -qxF "          restore-keys: $go_key-osv-$osv_pin-" c/.github/workflows/go.yml
 grep -q 'uv audit --locked' a/.github/workflows/advisories.yml
 grep -q 'pnpm audit --prod' a/.github/workflows/advisories.yml
 # The Starlight docs' lockfile is audited weekly too, as docs.yml says.
@@ -643,3 +652,26 @@ done
 grep -qF -- '- run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update && rustup default stable' cb/.github/workflows/rust.yml
 # shellcheck disable=SC2016 # literal $TARGET: the workflow step expands it
 grep -qF -- '--target "$TARGET" --no-self-update' cb/.github/workflows/rust-release.yml
+# The live extra (d): a registered marker that the default run deselects, a recipe that runs
+# only those tests from the nested package, and a weekly workflow that reports its failures.
+grep -qxF 'addopts = ["-ra", "--import-mode=importlib", "-m", "not live"]' d/pipe/pyproject.toml
+grep -qF 'markers = ["live: ' d/pipe/pyproject.toml
+grep -qF '@pytest.mark.live' d/pipe/tests/test_live.py
+grep -qxF '    uv --directory pipe run --locked pytest -m live {{ args }}' d/just/python.just
+(lacks -q 'not live' a/pyproject.toml)
+(lacks -q '^py-live' a/just/python.just)
+test ! -e a/tests/test_live.py
+test ! -e a/.github/workflows/live.yml
+uv run --no-project --with pyyaml python - <<'PY'
+import yaml
+wf = yaml.safe_load(open("d/.github/workflows/live.yml"))
+assert set(wf[True]) == {"schedule", "workflow_dispatch"}, wf[True]
+assert wf["permissions"] == {}, wf["permissions"]
+assert set(wf["jobs"]) == {"python", "notify"}, wf["jobs"].keys()
+assert wf["jobs"]["python"]["permissions"] == {"contents": "read"}
+assert wf["jobs"]["python"]["steps"][-1]["run"] == "just py-live"
+n = wf["jobs"]["notify"]
+assert n["needs"] == ["python"] and n["uses"] == "$/.github/workflows/report-failure.yml", n
+assert n["if"] == "always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))", n["if"]
+assert n["permissions"] == {"issues": "write"}, n["permissions"]
+PY

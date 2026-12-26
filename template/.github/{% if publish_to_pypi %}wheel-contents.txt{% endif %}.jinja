@@ -1,0 +1,11 @@
+# Files the wheel must hold, one path per line as it sits in the wheel; * matches any
+# characters, / included. The release build fails when one is missing, before anything is
+# signed or uploaded (.github/scripts/check-package-contents.sh). This list is yours: copier
+# update leaves it alone. Add a line for each data file the package must ship.
+{{ module_name }}/__init__.py
+{%- if python_layout == 'src' %}
+{{ module_name }}/py.typed
+{%- endif %}
+{%- if license != 'none' %}
+*.dist-info/licenses/LICENSE
+{%- endif %}

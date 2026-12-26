@@ -1,0 +1,10 @@
+# Files the .crate file must hold, one path per line as it sits below its top directory; *
+# matches any characters, / included. The release build fails when one is missing, before
+# anything is signed or uploaded (.github/scripts/check-package-contents.sh). This list is
+# yours: copier update leaves it alone. Add a line for each data file the package must ship.
+Cargo.toml
+src/{{ 'main' if rust_kind == 'binary' else 'lib' }}.rs
+README.md
+{%- if license != 'none' %}
+LICENSE
+{%- endif %}

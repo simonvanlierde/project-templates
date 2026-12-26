@@ -30,6 +30,13 @@ footer nav {
   font-size: 0.875rem;
 }
 
+footer p {
+  margin: 0;
+  padding: 0 1rem 1rem;
+  text-align: center;
+  font-size: 0.875rem;
+}
+
 a {
   color: light-dark(#0b57d0, #a8c7fa);
 }

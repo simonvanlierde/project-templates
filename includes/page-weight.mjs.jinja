@@ -2,9 +2,11 @@
 // Fails when a built page's first-visit weight goes over its budget. A page weighs its
 // gzipped HTML plus the same-origin files it loads up front: stylesheets, scripts and the
 // modules they import statically, preloads, icons and images. gzip stands in for the
-// bytes on the wire. Cross-origin requests, fonts reached only through CSS @font-face and
-// dynamic import() chunks load later or elsewhere and are not counted, and neither are
-// imports inside an inline <script>.
+// bytes on the wire. Fetches from scripts, cross-origin requests, fonts reached only
+// through CSS @font-face and dynamic import() chunks load later or elsewhere and are not
+// counted, and neither are imports inside an inline <script>. The one exception is the
+// search index and worker that Zensical's theme fetches when a page with a search box
+// loads: every page shares them, so they make one site-wide line with its own budget.
 //
 //   node page-weight.mjs <build folder> [base path]
 //
@@ -24,6 +26,10 @@ const DEFAULT_BUDGET_KB = 200;
 // Budgets for single pages, in kB, keyed by the path under the build folder.
 /** @type {Record<string, number>} */
 const OVERRIDES = {};
+// The budget for the search index and worker, in kB, counted once for the whole site. The
+// index grows with the docs text, by about 2.5 kB per 1,000 words.
+const SEARCH_BUDGET_KB = 150;
+const SEARCH_ROW = "search index and worker (site-wide)";
 
 const TAG = /<(script|link|img|astro-island)\b[^>]*>/gi;
 const LINK_REL = /\b(stylesheet|preload|modulepreload|icon)\b/i;
@@ -34,6 +40,9 @@ const STATIC_IMPORT = /\b(?:from|import)\s*["']([^"']+)["']/g;
 const ELSEWHERE = /^([a-z][a-z0-9+.-]*:|\/\/|#)/i;
 
 const [root, rawBase = ""] = process.argv.slice(2);
+// Search files every page loads, each with the first page that loads it.
+/** @type {Map<string, string>} */
+const searchFiles = new Map();
 const base = rawBase.replace(/\/+$/, "");
 if (!root) {
   console.error("usage: node page-weight.mjs <build folder> [base path]");
@@ -72,6 +81,16 @@ function linksOf(html, page) {
     if (name === "link" && !LINK_REL.test(attr(tag, "rel") ?? "")) continue;
     if (name === "astro-island") refs.push(...ISLAND_URLS.map((a) => attr(tag, a)));
     else refs.push(attr(tag, name === "link" ? "href" : "src"));
+  }
+  // Zensical's theme bundle fetches the index and starts the worker when the page loads,
+  // not on the first search. The paths are in its __config, relative to the page.
+  const config = /<script id="__config"[^>]*>([\s\S]*?)<\/script>/.exec(live)?.[1];
+  if (config && /\bclass="md-search"/.test(live)) {
+    const { base: siteBase = ".", search } = JSON.parse(config);
+    for (const ref of [search, `${siteBase}/search.json`]) {
+      const file = resolve(ref, page);
+      if (file && !searchFiles.has(file)) searchFiles.set(file, page);
+    }
   }
   return refs.map((r) => resolve(r, page)).filter(Boolean);
 }
@@ -133,6 +152,11 @@ if (!pages.length) {
 const rows = [];
 for (const page of pages) rows.push(await weigh(page));
 rows.sort((a, b) => b.kb - a.kb);
+if (searchFiles.size) {
+  let gz = 0;
+  for (const [file, page] of searchFiles) gz += (await gzipped(file, page, page)).gz;
+  rows.unshift({ page: SEARCH_ROW, kb: gz / 1000, budget: SEARCH_BUDGET_KB });
+}
 console.log(`${"page".padEnd(46)}${"kB (gzip)".padStart(10)}${"budget".padStart(8)}`);
 for (const r of rows) {
   console.log(`${r.page.padEnd(46)}${r.kb.toFixed(1).padStart(10)}${String(r.budget).padStart(8)}`);
@@ -143,7 +167,7 @@ for (const r of over) {
 }
 if (over.length) {
   console.error(
-    "Make the page lighter, or raise DEFAULT_BUDGET_KB or add an OVERRIDES entry in this script, with the reason in the commit.",
+    "Make the page lighter, or raise DEFAULT_BUDGET_KB or add an OVERRIDES entry in this script (SEARCH_BUDGET_KB for the search line), with the reason in the commit.",
   );
   process.exit(1);
 }

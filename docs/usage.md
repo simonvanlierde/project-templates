@@ -241,8 +241,8 @@ Both files are yours after the first render.
 ## Optional features
 
 `extras` is a multiselect under `customise`: `codecov`, `codspeed`, `profiling`,
-`cold_install`, `platforms`, `docs_site`, `property`, and `mutation`. Stack-specific extras
-require that stack; `property` and `mutation` require a library kind.
+`cold_install`, `platforms`, `docs_site`, `property`, `mutation`, and `live`. Stack-specific
+extras require that stack; `property` and `mutation` require a library kind.
 
 Public, licensed repos at `standard` or `community` start with `cold_install`, plus
 `platforms` for CLIs and libraries. `cold_install` renders `cold-install.yml` only when
@@ -344,6 +344,21 @@ an optional git ref, e.g. `just py-mutation-diff main`):
 | Go | `just go-mutation-diff` | `gremlins unleash --diff` against `origin/main` |
 | TypeScript | `just ts-mutation-diff` | Whole changed `src/*.ts` files (Stryker has no line-diff mode; lists survivors without failing) |
 
+### Tests against real services
+
+`live` (Python) is for tests that call the real services your other tests fake, such as an
+API a pipeline fetches from. It adds:
+
+- a `live` pytest marker, deselected by default, so `pytest` and `just py-check` skip
+  these tests;
+- `tests/test_live.py`, one marked sample test to replace (yours from the first render);
+- `just py-live`, which runs only the marked tests;
+- `.github/workflows/live.yml`, which runs `just py-live` every Monday and on manual
+  dispatch, and opens or comments on an issue when a weekly run fails.
+
+The workflow has no secrets. A test that needs a token gets it through an environment you
+add to the workflow.
+
 ### Documentation site
 
 Enable `docs_site` in `extras` to build `docs/` into a search-indexed GitHub Pages site at
@@ -387,7 +402,8 @@ fonts, local browser search, and no third-party requests.
   3.14 environment. Run `just docs-sync` and commit `docs-site/uv.lock`. If a root `uv`
   workspace matches `docs-site`, add `docs-site` to `[tool.uv.workspace].exclude` first.
 - `just docs` builds into `_docs/`; `just docs-serve` previews on port 8000;
-  `just docs-page-weight` enforces the 200 kB gzipped first-visit budget.
+  `just docs-page-weight` enforces the 200 kB gzipped first-visit budget per page. The search
+  index and its worker, which every page loads, count once for the whole site, against 150 kB.
 - `.github/workflows/docs.yml` builds and checks page weight on PRs (`docs: build` is
   required in public repos) and, by default, deploys to Pages from `main`.
 - Strict builds: broken links and relative links outside `docs/` (like `../README.md`) fail

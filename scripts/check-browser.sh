@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Browser checks over a check-render output that ran the site area: axe on the plain (x) and
 # Astro (y) site starters, in light and dark, with the tags the web app's own a11y spec uses;
-# then the docs checks on the template's docs and one generated docs site (m), and the chooser.
+# the text of two social cards stays inside the card; then the docs checks on the template's
+# docs and one generated docs site (m), and the chooser.
 # scripts/check-browser.sh OUT
 #
 # BROWSER_PORT (default 8101) and the port after it serve the sites. BROWSER_CACHE, when set,
@@ -45,9 +46,11 @@ pnpm install -s >/dev/null
 pnpm licenses list --json | node "$repo/scripts/check-licenses.mjs"
 pnpm exec playwright install chromium >/dev/null
 # The scripts import from this directory's node_modules.
-cp "$repo"/scripts/{check-sites-axe,check-docs,check-chooser-browser}.mjs .
+cp "$repo"/scripts/{check-sites-axe,check-docs,check-chooser-browser,check-og-card}.mjs .
 curl -fsS --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null "http://127.0.0.1:$site/"
 curl -fsS --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null "http://127.0.0.1:$srv/site-me/"
+# A long name and description (hush-plain) and a workers.dev address (d) stay on the card.
+node check-og-card.mjs "$out/hush-plain/docs/og-card.html" "$out/d/docs/og-card.html"
 node check-sites-axe.mjs --form "http://127.0.0.1:$site/" "http://127.0.0.1:$srv/site-me/" "http://127.0.0.1:$srv/site-me/about/"
 
 just --working-directory "$repo" --justfile "$repo/justfile" docs
@@ -59,5 +62,6 @@ node check-docs.mjs --require-csp "http://127.0.0.1:$srv/project-templates/" \
   "http://127.0.0.1:$srv/project-templates/decisions/0006-zensical-builds-the-docs-site/" \
   "http://127.0.0.1:$srv/project-templates/tooling/" \
   "http://127.0.0.1:$srv/project-templates/usage/"
-node check-docs.mjs --require-ui "http://127.0.0.1:$srv/mutate-me/"
+# The API reference page has a table of contents, whose passed entries take the muted colour.
+node check-docs.mjs --require-ui "http://127.0.0.1:$srv/mutate-me/" "http://127.0.0.1:$srv/mutate-me/reference/"
 node check-chooser-browser.mjs "http://127.0.0.1:$srv/project-templates/"

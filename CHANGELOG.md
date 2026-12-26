@@ -17,14 +17,19 @@ Upgrade steps:
 - If the workflows refused a tag you already pushed, nothing was published. Delete the tag (`git tag -d vX.Y.Z && git push origin :refs/tags/vX.Y.Z`, which needs a tags-ruleset bypass), review the release, run `just review-stamp`, merge it, then run `just release X.Y.Z` again.
 - New Python libraries support Python 3.13 and newer. An existing library keeps its stored `python_min`; to drop 3.12, run `copier update --data python_min=3.13`.
 - In a Go library, run `go mod edit -droptool=golang.org/x/vuln/cmd/govulncheck` and then `go mod tidy`. The checks now run govulncheck with `go run`.
+- Run `prek run check-tool-pins --all-files`, and raise each workflow pin it names. To keep an older pin on purpose, end its line with `# check-tool-pins: allow`.
+- If you publish to PyPI, npm or crates.io, run `just package-contents` before your next tag. It builds each package and checks it against the new `.github/*-contents.txt` lists. Add or remove lines until it passes, then commit the lists.
 
 ### Added
 
+- **Breaking:** A `check-tool-pins` hook fails when a workflow you added pins `setup-uv`, `pnpm/action-setup` or `setup-node` below `tool.uv.required-version`, `packageManager` or `.node-version`. It names the file, line, pin and floor.
 - `DEVELOPMENT.md` has a "Template updates" section, and the update PR body links each template's changelog and diff. The no-App issue links the update App's setup in full.
 - Set `--data docs_deploy=false` when copying or updating to keep the docs build and checks when your own workflow publishes the site. See [Documentation site](docs/usage.md#documentation-site).
 - A failed push run on `main` in a workflow that deploys (`ts.yml` for a web app, `site.yml`, and `docs.yml` when it deploys) opens an issue through `report-failure.yml`, or comments on the open one. A red `main` used to skip the deploy with no notice.
 - A project that keeps its own pnpm `package.json` at the root (`packageManager` set to `pnpm@...`), such as browser tests for its docs, gets the `npm` ecosystem in `dependabot.yml` and a weekly `root: pnpm audit` job in `advisories.yml`. Copier reads that file on `copier update` and on a `copier copy` into the repo. A project without one sees Copier warn that `package.json` was not found; that warning is harmless.
 - `links.yml`, `fair.yml`, `cold-install.yml`, `docker.yml`, `scorecard.yml` and a data pipeline's `python.yml` open an issue through `report-failure.yml` when a scheduled run fails, or comment on the open one, as the other scheduled workflows already did. A failed weekly run used to go unseen.
+- A `live` value in `extras` for Python projects: tests marked `live` call the real services, plain `pytest` skips them, `just py-live` runs them, and a weekly `live.yml` opens an issue when they fail. See [Tests against real services](docs/usage.md#tests-against-real-services).
+- Each release build checks the wheel, sdist, npm tarball or `.crate` for the files its list in `.github/*-contents.txt` promises, such as `LICENSE` and `py.typed`, before signing or upload. Updates keep your edits to the lists. See [release workflows](docs/tooling.md#release-workflows).
 
 ### Changed
 
@@ -45,6 +50,8 @@ Upgrade steps:
 - The Rust workflows install the toolchain with `rustup` instead of `dtolnay/rust-toolchain`. That action's moving `v1` tag failed zizmor's `ref-version-mismatch` audit in the `git hooks` check each time the tag moved.
 - `DEVELOPMENT.md` "Set up" uses the same `just <stack>-sync` recipes as the after-copy message, and a public repo's "Maintainer tasks" says how an admin merges their own pull request.
 - A community-level `GOVERNANCE.md` names the author for repository admin and release rights. The bus factor and successor read "not stated yet", and the prompts are HTML comments, so readers see no `TODO`. Existing projects keep theirs.
+- The page-weight check counts the search index and search worker that a Zensical docs page fetches on load. They show once, as a site-wide line with a 150 kB budget, since every page shares them. The index grows with the docs text.
+- A Starlight docs site's `just docs-check` runs axe on the light and dark colour schemes at the same time, which takes about 40% less time.
 
 ### Removed
 
@@ -55,7 +62,15 @@ Upgrade steps:
 
 - `tag-release.sh` checks the version's CHANGELOG section with `release-notes.sh`, as the release workflow does, so a heading with no entries stops before the tag is made. It used to pass, and the workflow failed after the tag was public. With no `CHANGELOG.md` on main it now says so.
 - `just release X.Y.Z` refuses a `CHANGELOG.md` that already has a hand-written `## [X.Y.Z]` heading without a date. It used to cut `[Unreleased]` into a second, dated `X.Y.Z` section above it.
+- A published Python, npm or Rust package in a subdirectory ships its own LICENSE, and npm and Rust ones a README. The release tools read only the package's directory, so these packages went out without them.
+- A new community-level Compose-only project with Starlight docs or an Astro site lists its weekly advisory scan in `docs/assurance-case.md`, where it used to leave a TODO.
 - On a phone, a Zensical docs site stacks two-column tables, so their text no longer wraps one word per line.
+- A Zensical docs site's muted text in the dark scheme (table of contents, footer labels) meets 4.5:1 contrast. It was 4.37:1.
+- A docs site's home page is titled with the site name once, not "name - name" (Zensical) or "name | name" (Starlight).
+- A Zensical docs site's 404 page links to the overview and says how to search. It used to show a heading and nothing else.
+- A Starlight build no longer warns about an empty i18n collection. A new site also gets `docs-site/src/pages/404.astro`, linking to the overview; to add it to yours, copy the file and set `disable404Route: true` in `docs-site/astro.config.mjs`.
+- A new web app's footer keeps its "Revision:" line 16 px from the screen's edge. In yours, add `footer p { margin: 0; padding: 0 1rem 1rem; text-align: center; font-size: 0.875rem; }` to `src/app.css`.
+- A new Astro site starter shows its TODO on the page, not "Ready.". A new social card breaks a long address at its dots, not at a hyphen.
 - The generated `.github/CONTRIBUTING.md` says `just check` runs the local checks and CI runs more. It used to say they were the same.
 - The npm release workflow refuses to publish a tarball or SBOM that changed between its build and publish jobs, as the PyPI workflow does. When it creates a public repository's GitHub release, it also verifies the tarball's attestation against the release tag before publishing to npm. See [release workflows](docs/tooling.md#release-workflows).
 - A `web-service` project's tests no longer stop at collection: FastAPI imports `opentelemetry._logs`, which OpenTelemetry 1.46 deprecated, and pytest turns warnings into errors. That one warning is ignored by its text.
@@ -81,6 +96,10 @@ Upgrade steps:
 - An update no longer fails the `typos` hook on a word the template's own files use, such as `intoto` in the release workflows. Those words now live in `.github/typos-template.toml`, which updates replace; `_typos.toml` stays yours.
 - The release workflows and the Docker image push refuse a tree that changed since its release review stamp, so a tag pushed without `just release` no longer skips the check. `review-stamp.sh --check` holds the check for both. The docs now say what the stamp proves: the tree has not changed since it was made, not that anyone reviewed it.
 - **Breaking:** `scripts/check_licenses.py` reads a package's own `License-Expression` before `KNOWN`. An allowed expression passes whatever `KNOWN` says. For a refused one, `KNOWN` decides only when its `LicenseRef-` ids, in any case and with or without a `DocumentRef-` prefix, alone refuse it (`MIT AND LicenseRef-X`, not `GPL-3.0-only AND LicenseRef-X`), and its row then shows the expression it replaced: `ok  pkg==1.0: MIT (KNOWN over: MIT AND LicenseRef-X)`. Any other refused expression stays refused, with the metadata and the `KNOWN` entry both named. Before, a `KNOWN` entry replaced the metadata, so a wrong entry, or another wheel of the same version, could pass a license the check refuses. If `just py-check` now refuses a package this way, read its license and correct or drop the entry. An entry that decides nothing, because its package is not installed, its metadata passes without it, or its key is not the normalized `name==version`, now gets a warning; the check still passes. Each row names its package by that normalized `name==version`, so a row can be copied as a key, and escapes control characters from package metadata, which could otherwise start a new line in a CI log.
+- Every Go workflow's cache key names the Go version and the pinned osv-scanner and govulncheck versions. After a bump, CI used to compile the new tool again on every run until `go.sum` or `go.mod` changed.
+- The first crates.io or npm release follows `.github/first-release.md`: hand-publish the scaffold as `0.0.0`, add the trusted publisher, then run `just release 0.1.0`. A hand-published `0.1.0` never matched the tag's build. npm-only publishers get the checklist too.
+- `rust-release.yml` refuses a `.crate`, archive or SBOM that changed between the job that built it and publish, before it attests them. `cargo publish` packages the crate again from the tag; for a library, crates.io's checksum is then compared with the attested `.crate`.
+- `python-release.yml` verifies each file's attestation against its own workflow and tag before the PyPI upload. A mismatch used to show only after PyPI had the version.
 
 ## [0.19.0] - 2026-12-02
 
@@ -109,6 +128,8 @@ Upgrade steps:
 - If GitHub still requires `python: tests (windows)`, run `just repo-settings` from the updated branch before merging.
 - Run `prek install` after updating to install the new pre-push hook.
 - If Renovate could not find this template, run `copier update --conflict rej` once locally to pick up the fix.
+- To keep `robots.txt` on a GitHub Pages site, a docs site or a web app under a path, run the update with `--data robots_txt=true`.
+- Before the first release after this update, review the release and run `just review-stamp`, then merge the stamp.
 
 ### Added
 

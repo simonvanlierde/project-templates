@@ -1,0 +1,13 @@
+# Files the sdist must hold, one path per line as it sits below its top directory; * matches
+# any characters, / included. The release build fails when one is missing, before anything
+# is signed or uploaded (.github/scripts/check-package-contents.sh). This list is yours:
+# copier update leaves it alone. Add a line for each data file the package must ship.
+pyproject.toml
+README.md
+{%- if license != 'none' %}
+LICENSE
+{%- endif %}
+{{ 'src/' if python_layout == 'src' }}{{ module_name }}/__init__.py
+{%- if python_layout == 'src' %}
+src/{{ module_name }}/py.typed
+{%- endif %}

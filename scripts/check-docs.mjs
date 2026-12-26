@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import AxeBuilder from "@axe-core/playwright";
 import { chromium, expect } from "@playwright/test";
 
-// --require-ui fails a page with no palette toggle instead of skipping that check.
-// --require-csp also needs a CSP meta tag on every page and a code copy button on one.
+// --require-ui fails a page with no palette toggle instead of skipping that check, and needs a
+// visible code copy button on one page. --require-csp also needs a CSP meta tag on every page.
 const requireCsp = process.argv.includes("--require-csp");
 const requireUi = requireCsp || process.argv.includes("--require-ui");
 const urls = process.argv.slice(2).filter((arg) => !arg.startsWith("--require-"));
@@ -50,10 +50,11 @@ const checkScheme = async (colorScheme) => {
         assert.ok(response?.ok(), `${url}: HTTP ${response?.status()}`);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
           `${url} (${width}px): horizontal overflow`);
-        // On a phone a table cell narrower than this wraps its text every word or two.
+        // On a phone a table cell narrower than this wraps its text every word or two. Cells in a
+        // closed <details>, such as an API page's source code, have no width.
         if (width === 390) {
           const narrow = await page.locator(".md-typeset td").evaluateAll((cells) => cells
-            .filter((cell) => cell.getBoundingClientRect().width < 120)
+            .filter((cell) => cell.checkVisibility() && cell.getBoundingClientRect().width < 120)
             .map((cell) => cell.textContent.trim().slice(0, 40)));
           assert.deepEqual(narrow, [], `${url} (${width}px): table cells narrower than 120 px`);
         }
@@ -122,7 +123,8 @@ const checkScheme = async (colorScheme) => {
             [], `${url} (${width}px, ${colorScheme}): accessibility violations`);
         }
         if (width < 1220) await page.keyboard.press("Escape");
-        const copy = page.locator("button.md-code__button").first();
+        // A copy button inside a closed <details>, such as API source code, is hidden.
+        const copy = page.locator("button.md-code__button:visible").first();
         if (await copy.count()) {
           await context.grantPermissions(["clipboard-read", "clipboard-write"]);
           await page.evaluate(() => navigator.clipboard.writeText(""));
@@ -162,7 +164,7 @@ const checkScheme = async (colorScheme) => {
   }
 };
 await Promise.all(["light", "dark"].map(checkScheme));
-if (requireCsp) assert.ok(copyChecked, "No page had a code copy button");
+if (requireUi) assert.ok(copyChecked, "No page had a visible code copy button");
 // Old doc URLs land on the 404 page, which links back into the site.
 if (requireCsp) {
   const browser = await chromium.launch();

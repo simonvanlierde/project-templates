@@ -43,7 +43,7 @@ says how to report a vulnerability and what is in scope.
 | Id | Threat | Counter | Evidence |
 | --- | --- | --- | --- |
 | W1 | A workflow token with more rights than it needs | `permissions:` set per job | `.github/workflows/` |
-| W2 | A dependency with a known vulnerability | Lockfiles{% if stacks | reject('eq', 'docker') | list %}, a weekly advisory scan | `.github/workflows/advisories.yml` |{% else %} | TODO |{% endif %}
+| W2 | A dependency with a known vulnerability | Lockfiles{% if stacks | reject('eq', 'docker') | list or site == 'astro' or docs_starlight %}, a weekly advisory scan | `.github/workflows/advisories.yml` |{% else %} | TODO |{% endif %}
 | W3 | TODO: e.g. injection through user input | TODO | TODO, or "not verified" |
 
 ## Residual risk

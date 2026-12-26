@@ -448,8 +448,9 @@ PYTEST
 cml=$repo/docs/cml-golden-path.md
 recipes=$(for r in b c compose; do just --justfile "$r/justfile" --summary; done | tr ' ' '\n')
 flags=$({
-  "${copier[@]:0:3}" --help
-  "${copier[@]:0:2}" update --help
+  # copier ends in `copy --defaults --overwrite`: drop those to reach `copy` and copier itself.
+  "${copier[@]:0:${#copier[@]}-2}" --help
+  "${copier[@]:0:${#copier[@]}-3}" update --help
 } | grep -oE -- '--[a-z-]+')
 # Commands come from fenced code lines and backtick spans only: prose may start a line with "just".
 # shellcheck disable=SC2016 # literal backticks

@@ -1,0 +1,60 @@
+name: live
+
+# The tests marked live, against the real services the other tests fake, so a fake cannot
+# drift from its service unnoticed. Weekly, not on each push: the services can be slow or
+# rate-limited, and a run here does not block a pull request. The job has no secrets; a
+# test that needs one gets it through an environment you add.
+# A failed scheduled run opens one issue (or comments on the open one). GitHub pauses
+# schedules after 60 days without repository activity: re-enable from the Actions tab.
+on:
+  schedule:
+    - cron: "41 4 * * 1" # Mondays, 04:41 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: {% raw %}${{ github.workflow }}-${{ github.ref }}{% endraw %}
+  cancel-in-progress: false
+
+jobs:
+  python:
+    name: "live: python"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      # As in python.yml: uv checks every package against OSV's malware advisories before
+      # its code runs. The preview flag only silences the "experimental" warning.
+      UV_MALWARE_CHECK: "1"
+      UV_PREVIEW_FEATURES: malware-check
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          version: "{{ uv_version }}"
+
+      - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
+        with:
+          tool: just@{{ just_version }}
+          fallback: none
+
+      - run: just py-live
+
+  notify:
+    # Weekly only. Opens one issue, or comments on the open one, when the job above fails.
+    # The only job that may write issues.
+    name: "live: report failure"
+    needs: [python]
+    # A job that runs past timeout-minutes ends cancelled, not failed.
+    if: always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    permissions:
+      issues: write # opens or comments on the failure issue
+    uses: $/.github/workflows/report-failure.yml
+    with:
+      title: Weekly live tests failed

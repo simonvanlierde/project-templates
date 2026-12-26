@@ -326,7 +326,10 @@ def test_a_workflow_whose_jobs_is_a_list_is_a_problem_not_a_crash():
         ("on:\n  push:\n    tags: ['v*']\n", True),
         ("on:\n  release:\n    types: [published]\n", True),
         ("on: release\n", True),
-        ("on:\n  push:\n    branches: [main]\njobs:\n  b:\n    steps:\n      - with:\n          tags: foo:latest\n", False),
+        (
+            "on:\n  push:\n    branches: [main]\njobs:\n  b:\n    steps:\n      - with:\n          tags: foo:latest\n",
+            False,
+        ),
         ("on: [push, pull_request]\n", False),
     ],
 )
@@ -335,7 +338,9 @@ def test_release_trigger_is_read_from_on(workflow: str, expected: bool):
 
 
 def test_a_roadmap_link_on_a_wrapped_bullet_line_counts(tmp_path: Path):
-    files = GOOD | {"docs/roadmap.md": "Last reviewed: 2027-02-20\n\n## Planned\n\n- A theme that wraps\n  over a line, tracked in https://github.com/o/r/issues/1.\n"}
+    files = GOOD | {
+        "docs/roadmap.md": "Last reviewed: 2027-02-20\n\n## Planned\n\n- A theme that wraps\n  over a line, tracked in https://github.com/o/r/issues/1.\n"
+    }
     res = run(write(tmp_path, files), level="community")
     assert "theme links no issue" not in res["roadmap-issue-links"][1]
 
@@ -351,7 +356,12 @@ def test_stale_review_limit_is_exactly_a_year():
     [
         ({}, "missing"),
         ({"dco.yml": "run: grep Signed-off-by"}, "met"),
-        ({"dco.yml": "if: github.event.pull_request.head.repo.full_name != github.repository\nrun: grep Signed-off-by"}, "missing"),
+        (
+            {
+                "dco.yml": "if: github.event.pull_request.head.repo.full_name != github.repository\nrun: grep Signed-off-by"
+            },
+            "missing",
+        ),
     ],
 )
 def test_dco_wants_a_check_on_every_pull_request(workflows: dict[str, str], status: str):
@@ -362,3 +372,38 @@ def test_dco_wants_a_check_on_every_pull_request(workflows: dict[str, str], stat
 def test_a_cli_needs_an_accessibility_page(paths: set[str], status: str):
     repo = SimpleNamespace(traits={"cli"}, paths=paths, text=lambda _: "")
     assert check_level.accessibility_statement(repo)[0] == status
+
+
+def test_license_none_answer_is_missing_even_with_a_license_file(tmp_path: Path):
+    files = GOOD | {".copier-answers.yml": ANSWERS.format(level="standard") + "license: none\n"}
+    res = run(write(tmp_path, files))["license"]
+    assert res[0] == "missing"
+    assert "license: none" in res[1]
+
+
+def test_contributing_without_a_test_policy_is_missing(tmp_path: Path):
+    res = run(write(tmp_path, GOOD | {".github/CONTRIBUTING.md": "# Contributing\n\nSay hello.\n"}))
+    assert res["test-policy"][0] == "missing"
+    assert "does not say" in res["test-policy"][1]
+
+
+@pytest.mark.parametrize("text", ["# Changelog\n", "Last reviewed: 2027-13-45\n"])
+def test_a_missing_or_unparsable_review_date_is_reported(text: str):
+    assert "has no" in check_level.stale_review(text, "r.md", dt.date(2027, 3, 1))
+
+
+def test_an_unknown_level_in_the_answers_is_an_error(tmp_path: Path):
+    root = write(tmp_path, GOOD | {".copier-answers.yml": ANSWERS.format(level="gold")})
+    with pytest.raises(ValueError, match="not one of"):
+        run(root)
+    assert check_level.main([str(root)]) == 3
+
+
+def test_architecture_section_in_the_readme_is_read_when_there_is_no_doc(tmp_path: Path):
+    code = {f"src/tides/m{i}.py": "" for i in range(40)}
+    readme = "# Tides\n\n## How it works\n\n`src/tides/gone.py`\n\n## Install\n\n```mermaid\n```\n"
+    res = run(write(tmp_path, GOOD | code | {"README.md": readme}))["architecture-doc"]
+    # The mermaid block sits after the next heading, so it is not part of the section.
+    assert res[0] == "missing"
+    assert "no mermaid diagram" in res[1]
+    assert "src/tides/gone.py" in res[1]

@@ -116,12 +116,38 @@ prek_all() {
   }
   rm -rf "$1-all"
 }
-prek_all x
-for r in d t cb b; do bg prek_all "$r"; done
-bg_wait
 # The first commit the docs give, on a machine with no git defaults of its own: the repo
 # is on main, and the commit passes the commit hooks, which refuse a subject not in the imperative.
 first_commit='git commit -s -m "chore: add project scaffold"'
+first_commit_check() {
+  rm -rf x-first
+  cp -R x x-first
+  printf '[user]\n\tname = Ada Lovelace\n\temail = ada@example.com\n' >x-first.gitconfig
+  (
+    # A background job drops the ERR trap, so this one sets its own to name a failing line.
+    trap 'echo "check-render: failed at ${BASH_SOURCE[0]}:$LINENO" >&2' ERR
+    cd x-first
+    export GIT_CONFIG_GLOBAL=$out/x-first.gitconfig GIT_CONFIG_NOSYSTEM=1
+    quiet git init -b main
+    quiet uv sync
+    quiet uvx -q "prek${PREK_VERSION:+@$PREK_VERSION}" install
+    git add -A
+    quiet eval "$first_commit"
+    test "$(git branch --show-current)" = main
+    # The hooks ran: the commit-msg stage refuses this subject.
+    (! git commit -q --allow-empty -s -m 'chore: initial commit' >/dev/null 2>&1)
+  )
+  rm -rf x-first x-first.gitconfig
+}
+prek_all x
+# The commit runs every hook, so it starts once prek_all x has installed them. It is the
+# longest check here: it runs on beside the checks below and is waited for with repo-review.
+first_commit_check &
+first_commit_pid=$!
+# A failed check below exits before the wait: stop the job rather than leave it writing to OUT.
+trap 'kill "$first_commit_pid" 2>/dev/null || true' EXIT
+for r in d t cb b; do bg prek_all "$r"; done
+bg_wait
 for f in "$repo/README.md" "$repo/docs/choose.md" x/DEVELOPMENT.md x-copy.log; do
   grep -qF "$first_commit" "$f" || {
     echo "$f lacks the first commit command: $first_commit" >&2
@@ -137,22 +163,42 @@ test -n "$syncs"
 while read -r sync; do grep -q "^$sync" x/DEVELOPMENT.md; done <<<"$syncs"
 # The after-copy message starts the release note on its own line.
 grep -qx ' *Set the version first in every manifest' x-copy.log
-rm -rf x-first
-cp -R x x-first
-printf '[user]\n\tname = Ada Lovelace\n\temail = ada@example.com\n' >x-first.gitconfig
-(
-  cd x-first
-  export GIT_CONFIG_GLOBAL=$out/x-first.gitconfig GIT_CONFIG_NOSYSTEM=1
-  quiet git init -b main
-  quiet uv sync
-  quiet uvx -q "prek${PREK_VERSION:+@$PREK_VERSION}" install
-  git add -A
-  quiet eval "$first_commit"
-  test "$(git branch --show-current)" = main
-  # The hooks ran: the commit-msg stage refuses this subject.
-  (! git commit -q --allow-empty -s -m 'chore: initial commit' >/dev/null 2>&1)
-)
-rm -rf x-first x-first.gitconfig
+# citesync passes on each fresh citable render: root (a), nested (c, d, m), one stack (h, r, t).
+# In a, m, r and t, adding a release to CITATION.cff leaves codemeta.json stale, which fails
+# the hook until the manual-stage writer fixes it. The writer re-indents codemeta.json, so a
+# second pass of the hooks over the citation files must leave nothing to change. biome is
+# skipped: it runs through pnpm, which CI's render job doesn't install.
+write=(uvx -q "prek${PREK_VERSION:+@$PREK_VERSION}" run citesync-write --hook-stage manual --all-files)
+cite_files=(env SKIP=biome uvx -q "prek${PREK_VERSION:+@$PREK_VERSION}" run --files CITATION.cff codemeta.json)
+cite_check() {
+  # A background job drops the ERR trap, so this one sets its own to name a failing line.
+  trap 'echo "check-render: failed at ${BASH_SOURCE[0]}:$LINENO" >&2' ERR
+  rm -rf "$1-cite"
+  cp -R "$1" "$1-cite"
+  git -C "$1-cite" init -q
+  git -C "$1-cite" add -A
+  (cd "$1-cite" && quiet "${prek[@]}" citesync)
+  case $1 in c | d | h)
+    rm -rf "$1-cite"
+    return
+    ;;
+  esac
+  printf 'version: "0.1.0"\ndate-released: 2026-10-29\ndoi: 10.5281/zenodo.1234\n' >>"$1-cite/CITATION.cff"
+  sed -i.bak 's/^  "@type": "SoftwareSourceCode",$/&\n  "version": "0.0.9",/' "$1-cite/codemeta.json"
+  rm "$1-cite/codemeta.json.bak"
+  git -C "$1-cite" add -A
+  (cd "$1-cite" && ! "${prek[@]}" citesync >"../$1-cite.err" 2>&1)
+  grep -q "version-mismatch.*'0.0.9'" "$1-cite.err"
+  (cd "$1-cite" && "${write[@]}" >/dev/null || true)
+  (cd "$1-cite" && quiet "${prek[@]}" citesync)
+  grep -q '"version": "0.1.0"' "$1-cite/codemeta.json"
+  git -C "$1-cite" add -A
+  (cd "$1-cite" && "${cite_files[@]}" >/dev/null || true)
+  git -C "$1-cite" add -A
+  (cd "$1-cite" && quiet "${cite_files[@]}")
+  git -C "$1-cite" diff --quiet
+  rm -rf "$1-cite" "$1-cite.err"
+}
 # Every Python render passes Scientific Python's repo-review, bar the checks its
 # pyproject.toml ignores with a reason. Those depend on the answers: the bot, the
 # license and a nested package each change the list.
@@ -166,12 +212,16 @@ repo_review() {
 rr_runs=0
 for cfg in */.pre-commit-config.yaml; do
   r=${cfg%%/*}
-  case $r in *-hooks | rr-*) continue ;; esac
+  case $r in *-hooks | *-first | rr-*) continue ;; esac
   grep -q 'id: sp-repo-review$' "$cfg" || continue
   bg repo_review "$r"
   rr_runs=$((rr_runs + 1))
 done
+# After the loop above, which would take these copies for renders.
+for r in a c d h m r t; do bg cite_check "$r"; done
 bg_wait
+wait "$first_commit_pid"
+trap - EXIT
 [ "$rr_runs" -ge 10 ]
 # The hook is Python-only, and a nested package points it at its own directory.
 (lacks -q 'sp-repo-review' h/.pre-commit-config.yaml compose/.pre-commit-config.yaml)
@@ -256,37 +306,66 @@ done
 (cd h-hooks && quiet "${cu_hook[@]}" copier-update-conflict --files left.md.rej .pre-commit-config.yaml)
 rm cu-hook.out h-hooks/crlf.md
 rm h-hooks/left.md.rej h-hooks/marked.md
-# citesync passes on each fresh citable render: root (a), nested (c, d, m), one stack (h, r, t).
-# Adding a release to CITATION.cff leaves codemeta.json stale, which fails the hook until
-# the manual-stage writer fixes it. The writer re-indents codemeta.json, so a second
-# pass of the hooks over the citation files must leave nothing to change. biome is skipped:
-# it runs through pnpm, which CI's render job doesn't install.
-write=(uvx -q "prek${PREK_VERSION:+@$PREK_VERSION}" run citesync-write --hook-stage manual --all-files)
-cite_files=(env SKIP=biome uvx -q "prek${PREK_VERSION:+@$PREK_VERSION}" run --files CITATION.cff codemeta.json)
-for r in a c d h m r t; do
-  rm -rf "$r-cite"
-  cp -R "$r" "$r-cite"
-  git -C "$r-cite" init -q
-  git -C "$r-cite" add -A
-  (cd "$r-cite" && quiet "${prek[@]}" citesync)
+# Every render's own workflows pin uv, pnpm and Node at the floors it asks for. The script
+# lists files with git: a scratch git dir and index keep the renders as other areas expect them.
+rm -rf pins.git
+git init -q --bare pins.git
+for r in */.copier-answers.yml; do
+  r=$PWD/${r%/*}
+  rm -f pins.git/index
+  (cd "$r" && export GIT_DIR=$OLDPWD/pins.git GIT_WORK_TREE=. && quiet git add -A && sh .github/scripts/check-tool-pins.sh) || {
+    echo "the ${r##*/} render's workflows pin a tool below its own floor" >&2
+    exit 1
+  }
 done
-for r in a m r t; do
-  printf 'version: "0.1.0"\ndate-released: 2026-10-29\ndoi: 10.5281/zenodo.1234\n' >>"$r-cite/CITATION.cff"
-  sed -i.bak 's/^  "@type": "SoftwareSourceCode",$/&\n  "version": "0.0.9",/' "$r-cite/codemeta.json"
-  rm "$r-cite/codemeta.json.bak"
-  git -C "$r-cite" add -A
-  (cd "$r-cite" && ! "${prek[@]}" citesync >../cite.err 2>&1)
-  grep -q "version-mismatch.*'0.0.9'" cite.err
-  (cd "$r-cite" && "${write[@]}" >/dev/null || true)
-  (cd "$r-cite" && quiet "${prek[@]}" citesync)
-  grep -q '"version": "0.1.0"' "$r-cite/codemeta.json"
-  git -C "$r-cite" add -A
-  (cd "$r-cite" && "${cite_files[@]}" >/dev/null || true)
-  git -C "$r-cite" add -A
-  (cd "$r-cite" && quiet "${cite_files[@]}")
-  git -C "$r-cite" diff --quiet
-done
-rm -rf a-cite c-cite d-cite h-cite m-cite r-cite t-cite cite.err
+rm -rf pins.git
+# Workflows the project added fail the hook on each pin below a floor, by file and line, in
+# every form a step's `with:` takes. A matrix value is not a pin, nor is a line marked allow.
+# A tracked file missing from the work tree is skipped.
+rm -rf x-pins
+cp -R x x-pins
+git -C x-pins init -q
+git -C x-pins add -A
+uv_floor=$(sed -n 's/^required-version = ">=\(.*\)"/\1/p' x/pyproject.toml)
+node_floor=$(cat x/.node-version)
+cat >x-pins/.github/workflows/own.yml <<'YML'
+on: push
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: astral-sh/setup-uv@v1
+        with:
+          version: "0.0.1" # pinned
+      - uses: "actions/setup-node@v4"
+        with:
+          node-version: 18
+      - uses: actions/setup-node@v4
+        with: { cache: pnpm, node-version: 18.x }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18 # check-tool-pins: allow
+  b:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: 20
+    steps:
+      - run: echo
+YML
+git -C x-pins add .github/workflows/own.yml
+rm x-pins/.github/workflows/copier-update.yml
+(cd x-pins && ! "${cu_hook[@]}" check-tool-pins --all-files >../pins-hook.out 2>&1)
+grep -qF ".github/workflows/own.yml:8: pins uv 0.0.1, below the $uv_floor that pyproject.toml asks for. Raise it to $uv_floor or newer, lower the floor in pyproject.toml, or end the line with # check-tool-pins: allow to keep an older pin on purpose." pins-hook.out
+for line in 11 13 16; do grep -qF ".github/workflows/own.yml:$line: pins node 18, below the $node_floor that .node-version asks for." pins-hook.out; done
+test "$(grep -c ': pins ' pins-hook.out)" = 4
+(lacks -q 'cannot open' pins-hook.out)
+git -C x-pins rm -q -f .github/workflows/own.yml
+(cd x-pins && quiet "${cu_hook[@]}" check-tool-pins --all-files)
+rm -rf x-pins pins-hook.out
 # Copier writes the template's commit id into the answers file, and a hex id can spell a
 # word typos rejects, so typos skips that file.
 printf '# definately\n' >>a-hooks/.copier-answers.yml

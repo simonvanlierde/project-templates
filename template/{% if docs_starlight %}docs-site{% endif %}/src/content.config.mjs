@@ -5,7 +5,6 @@
 import { defineCollection } from "astro:content";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { i18nLoader } from "@astrojs/starlight/loaders";
 import { docsSchema, i18nSchema } from "@astrojs/starlight/schema";
 import { glob } from "astro/loaders";
 
@@ -37,13 +36,18 @@ const loader = {
   load: (ctx) =>
     files.load({
       ...ctx,
-      parseData: ({ id, filePath, data, ...rest }) =>
-        ctx.parseData({ ...rest, id, filePath, data: { title: titleOf(filePath) ?? id, ...data } }),
+      parseData: ({ id, filePath, data, ...rest }) => {
+        const title = titleOf(filePath) ?? id;
+        // Starlight titles a page "<heading> | <site>"; the home page's heading already names the site.
+        const head = id === "index" ? [{ tag: "title", content: title }] : [];
+        return ctx.parseData({ ...rest, id, filePath, data: { title, head, ...data } });
+      },
     }),
 };
 
 export const collections = {
   docs: defineCollection({ loader, schema: docsSchema() }),
-  // Empty: the docs are one language. Declared so Starlight finds the collection.
-  i18n: defineCollection({ loader: i18nLoader(), schema: i18nSchema() }),
+  // The docs are one language with Starlight's own labels. One empty entry, as a missing or
+  // empty collection warns on every build.
+  i18n: defineCollection({ loader: () => [{ id: "en" }], schema: i18nSchema() }),
 };

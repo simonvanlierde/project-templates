@@ -2,6 +2,8 @@
     thumbnails cut it to the centre 630 px (x 285 to 915), so the name sits there. The job
     and the address stay 60 px clear of every edge. -#}
 {%- set address = card_address | regex_replace('^https://', '') | regex_replace('/$', '') -%}
+{#- A long name gets a smaller size, so it wraps to three lines at most. -#}
+{%- set name_px = [112, (2400 / (project_name | length)) | int] | min -%}
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -31,7 +33,7 @@
   }
   h1 {
     margin: 0;
-    font-size: 112px;
+    font-size: {{ name_px }}px;
     line-height: 1;
     letter-spacing: -0.02em;
     font-weight: 750;
@@ -64,6 +66,8 @@
     <!-- Optional: one real result or short example that proves the line above, at 36 px or
          more and inside this column. Never a screenshot of the app. -->
   </div>
-  <p class="address">{{ address }}</p>
+  {#- The address breaks at its dots first: its hyphens do not break, and a name too long
+      for the column breaks anywhere. #}
+  <p class="address">{{ address | e | replace('-', '&#8209;') | replace('.', '<wbr>.') }}</p>
 </main>
 </html>

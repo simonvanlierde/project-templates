@@ -16,10 +16,26 @@ gh issue create --title "First release" --body-file .github/first-release.md
   `just repo-settings` prints. Without it, `python-release.yml` cannot upload.
 {%- endif %}
 {%- if publish_to_crates %}
-- [ ] **crates.io**, before the first tag: publish `0.1.0` by hand with a short-lived API
-  token (`cargo publish`), since trusted publishing cannot create a crate. Then add the
-  trusted publisher that `just repo-settings` prints. Without it, `rust-release.yml` cannot
-  publish. Tagging `v0.1.0` after that is fine: the workflow sees the version is on crates.io, skips the upload and makes the GitHub release.
+- [ ] **crates.io**, before the first tag: trusted publishing cannot create a crate, so
+  publish this scaffold as `0.0.0` by hand to create the name. Do it from a clean checkout
+  of `main` (`git status` prints nothing), since `--allow-dirty` also ships untracked files.
+  {{ 'In `' ~ rust_dir ~ '`, set' if rust_dir != '.' else 'Set' }} `version = "0.0.0"` in `Cargo.toml` and run
+  `cargo publish --allow-dirty` with a short-lived API token. Then run
+  `git checkout -- Cargo.toml Cargo.lock`. Add the trusted publisher that `just repo-settings`
+  prints, then run `just release 0.1.0`. Without the publisher, `rust-release.yml` cannot
+  publish. crates.io keeps `0.0.0`: once `0.1.0` is out, run
+  `cargo yank --version 0.0.0 {{ crate_name }}` so nothing resolves to it.
+{%- endif %}
+{%- if publish_to_npm %}
+- [ ] **npm**, before the first tag: trusted publishing cannot create a package, so publish
+  this scaffold as `0.0.0` by hand to create the name. Do it from a clean checkout of `main`
+  (`git status` prints nothing). {{ 'In `' ~ ts_dir ~ '`, run' if ts_dir != '.' else 'Run' }} `npm login`,
+  `npm pkg set version=0.0.0`, `pnpm run build` and `pnpm publish --no-git-checks`, then run
+  `git checkout -- package.json`. Add the trusted publisher at
+  <https://www.npmjs.com/package/{{ slug }}/access> (workflow `ts-release.yml`, environment
+  `npm`), then run `just release 0.1.0`. Without the publisher, `ts-release.yml` cannot publish.
+  npm keeps `0.0.0`, since it allows unpublishing only in narrow cases: once `0.1.0` is out, run
+  `npm deprecate {{ slug }}@0.0.0 "placeholder"`.
 {%- endif %}
 {%- if public and citable %}
 - [ ] **Zenodo**, before the first release: turn this repo on at the Zenodo link that

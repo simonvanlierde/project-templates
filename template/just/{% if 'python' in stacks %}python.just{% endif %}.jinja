@@ -29,6 +29,14 @@ py-cov:
 # Tests only; extra arguments reach pytest (`just py-test -k name`).
 py-test *args:
     {{ uv }} run pytest {% raw %}{{ args }}{% endraw %}
+{%- if 'live' in extras %}
+
+# Calls real services, so plain `pytest` and py-check skip these; live.yml runs them weekly.
+
+# The tests marked live; extra arguments reach pytest.
+py-live *args:
+    {{ uv }} run --locked pytest -m live {% raw %}{{ args }}{% endraw %}
+{%- endif %}
 {%- if python_kind == 'library' %}
 
 # The tests on every Python version python.yml tests, each in a throwaway environment.

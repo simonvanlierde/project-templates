@@ -400,6 +400,19 @@ import sys, yaml
 npm, crates = (yaml.safe_load(open(p))["jobs"] for p in sys.argv[1:])
 assert "release" not in npm and "release" in crates, (npm.keys(), crates.keys())
 PYTEST
+# wp: a binary crate in crates/cli beside a web app in web. rust-release.yml takes over from
+# release.yml, refuses a tag that differs from web/package.json, and builds and uploads the
+# binaries from the crate's directory.
+test ! -e wp/.github/workflows/release.yml
+uv run --no-project --with pyyaml python - wp/.github/workflows/rust-release.yml <<'PYTEST'
+import sys, yaml
+jobs = yaml.safe_load(open(sys.argv[1]))["jobs"]
+build = jobs["build"]["steps"]
+assert any(s.get("name") == "refuse a tag that differs from package.json" and "/web/package.json" in s["run"] for s in build)
+assert jobs["binaries"]["defaults"]["run"]["working-directory"] == "crates/cli", jobs["binaries"]["defaults"]
+upload = next(s for s in jobs["binaries"]["steps"] if "upload-artifact" in s.get("uses", ""))
+assert upload["with"]["path"] == "crates/cli/dist/*", upload
+PYTEST
 # Binary: archives named as cargo binstall looks them up, attested and checked before upload.
 grep -q 'binstall' cb/Cargo.toml
 grep -qF 'pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }.{ archive-format }"' cb/Cargo.toml
@@ -527,6 +540,314 @@ grep -q 'gh attestation verify' cb/.github/workflows/rust-release.yml
 grep -qF -- '--signer-workflow "$GH_REPO/.github/workflows/rust-release.yml"' cb/.github/workflows/rust-release.yml
 # shellcheck disable=SC2016 # literal workflow text
 grep -qF -- '--signer-workflow "$GH_REPO/.github/workflows/python-release.yml"' c/.github/workflows/python-release.yml
+# Publish refuses a .crate, archive or SBOM that changed after the job that built it, before it
+# signs or uploads anything. Runs the rendered digest steps of build (and binaries) and publish.
+uv run --no-project --with pyyaml python - cl/.github/workflows/rust-release.yml cb/.github/workflows/rust-release.yml <<'PYTEST'
+import pathlib, shutil, subprocess, sys, tempfile, yaml
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-pc-windows-msvc"]
+for path in sys.argv[1:]:
+    jobs = yaml.safe_load(pathlib.Path(path).read_text())["jobs"]
+    binary = "binaries" in jobs
+    crate = "crates-bin" if binary else "crates-lib"
+    assert jobs["build"]["outputs"]["digest"] == "${{ steps.digest.outputs.value }}", path
+    steps = jobs["publish"]["steps"]
+    names = [s.get("name") for s in steps]
+    refuse = names.index("refuse a package that changed after the build")
+    attest = next(i for i, s in enumerate(steps) if s.get("id") == "attest")
+    assert refuse < attest < names.index("publish to crates.io"), path
+    expected = "${{ needs.build.outputs.digest }}"
+    if binary:
+        assert jobs["binaries"]["outputs"] == {t: "${{ steps.digest.outputs.%s }}" % t for t in targets}, path
+        expected += "".join(" ${{ needs.binaries.outputs.%s }}" % t for t in targets)
+    assert steps[refuse]["env"]["EXPECTED"] == expected, path
+    # Each job records its hashes before it uploads anything.
+    for job in ("build", "binaries") if binary else ("build",):
+        steps_ = jobs[job]["steps"]
+        at = next(i for i, s in enumerate(steps_) if s.get("id") == "digest")
+        before = [s["with"]["name"] for s in steps_[:at] if "upload-artifact@" in s.get("uses", "")]
+        assert not set(before) & {"crate", "sbom", "dist-${{ matrix.target }}"}, (path, job, before)
+
+    def run(step, cwd, **env):
+        output = cwd / "output"
+        output.unlink(missing_ok=True)
+        subprocess.run(["bash", "-c", step["run"]], cwd=cwd, check=True,
+                       env=dict(PATH="/usr/bin:/bin", GITHUB_OUTPUT=str(output), **env))
+        key, value = output.read_text().strip().split("=", 1)
+        return key, value
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = pathlib.Path(tmp)
+        build, publish = tmp / "build", tmp / "publish"
+        (build / "sbom").mkdir(parents=True)
+        (build / f"sbom/{crate}-1.2.3.cdx.json").write_bytes(b"{}")
+        (publish / "dist").mkdir(parents=True)
+        shutil.copy(build / f"sbom/{crate}-1.2.3.cdx.json", publish / "dist")
+        if not binary:
+            (tmp / "package-target/package").mkdir(parents=True)
+            (tmp / f"package-target/package/{crate}-1.2.3.crate").write_bytes(b"crate bytes")
+            shutil.copy(tmp / f"package-target/package/{crate}-1.2.3.crate", publish / "dist")
+        step = next(s for s in jobs["build"]["steps"] if s.get("id") == "digest")
+        digests = [run(step, build, RUNNER_TEMP=str(tmp))[1]]
+        if binary:
+            step = next(s for s in jobs["binaries"]["steps"] if s.get("id") == "digest")
+            for target in targets:
+                leg = tmp / target
+                (leg / "dist").mkdir(parents=True)
+                (leg / f"dist/{crate}-{target}.tar.gz").write_bytes(target.encode())
+                shutil.copy(leg / f"dist/{crate}-{target}.tar.gz", publish / "dist")
+                key, value = run(step, leg, TARGET=target)
+                assert key == target, (path, key)
+                digests.append(value)
+        command = ["bash", "-c", steps[refuse]["run"]]
+        env = dict(PATH="/usr/bin:/bin", EXPECTED=" ".join(digests))
+        subprocess.run(command, cwd=publish, env=env, check=True)
+        files = sorted((publish / "dist").iterdir())
+        assert len(files) == (5 if binary else 2), (path, files)
+        for changed in files:
+            original = changed.read_bytes()
+            changed.write_bytes(b"changed bytes")
+            result = subprocess.run(command, cwd=publish, env=env, capture_output=True, text=True)
+            assert result.returncode and "changed after the build" in result.stdout, (path, changed, result)
+            changed.write_bytes(original)
+        # Two files that trade contents keep the same set of hashes: refused by name.
+        first, second = files[0].read_bytes(), files[1].read_bytes()
+        files[0].write_bytes(second)
+        files[1].write_bytes(first)
+        result = subprocess.run(command, cwd=publish, env=env, capture_output=True, text=True)
+        assert result.returncode and "changed after the build" in result.stdout, (path, "swapped", result)
+        files[0].write_bytes(first)
+        files[1].write_bytes(second)
+        # A file the build never made is refused too.
+        (publish / "dist/extra.txt").write_bytes(b"extra")
+        assert subprocess.run(command, cwd=publish, env=env, capture_output=True).returncode, path
+PYTEST
+# PyPI keeps what it takes: publish verifies each file's attestation against this workflow and
+# tag before the upload, not only in the release job after it.
+uv run --no-project --with pyyaml python - c/.github/workflows/python-release.yml <<'PYTEST'
+import pathlib, subprocess, sys, tempfile, yaml
+steps = yaml.safe_load(pathlib.Path(sys.argv[1]).read_text())["jobs"]["publish"]["steps"]
+names = [s.get("name") for s in steps]
+verify = names.index("verify attestations before publishing")
+attest = next(i for i, s in enumerate(steps) if s.get("id") == "attest")
+upload = next(i for i, s in enumerate(steps) if "pypa/gh-action-pypi-publish@" in s.get("uses", ""))
+assert attest < verify < upload, (attest, verify, upload)
+assert steps[verify]["env"]["BUNDLE"] == "${{ steps.attest.outputs.bundle-path }}"
+with tempfile.TemporaryDirectory() as tmp:
+    root = pathlib.Path(tmp)
+    (root / "dist").mkdir()
+    wheel = root / "dist/render_api-1.2.3-py3-none-any.whl"
+    wheel.write_bytes(b"wheel bytes")
+    bundle = root / "bundle.json"
+    bundle.write_bytes(wheel.read_bytes())
+    gh = root / "gh"
+    gh.write_text("""#!/bin/bash
+set -eu
+test "$#" -eq 11
+test "$1 $2 $4 $5 $6 $8 $9 ${10}" = 'attestation verify --repo example-org/render-api --bundle --signer-workflow example-org/render-api/.github/workflows/python-release.yml --source-ref'
+[ "${11}" = refs/tags/v1.2.3 ] || { echo 'source ref does not match bundle' >&2; exit 1; }
+cmp -s "$3" "$7" || { echo 'file does not match bundle' >&2; exit 1; }
+""")
+    gh.chmod(0o755)
+    env = dict(PATH=f"{root}:/usr/bin:/bin", GH_REPO="example-org/render-api", BUNDLE=str(bundle), GITHUB_REF="refs/tags/v1.2.3")
+    command = ["bash", "-c", steps[verify]["run"]]
+    subprocess.run(command, cwd=root, env=env, check=True)
+    wrong_ref = subprocess.run(command, cwd=root, env=dict(env, GITHUB_REF="refs/tags/v1.2.4"), capture_output=True, text=True)
+    assert wrong_ref.returncode and "source ref does not match bundle" in wrong_ref.stderr, wrong_ref
+    wheel.write_bytes(b"changed bytes")
+    mismatch = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
+    assert mismatch.returncode and "file does not match bundle" in mismatch.stderr, mismatch
+PYTEST
+# Each build job checks the real wheel, sdist, npm tarball or .crate against the project's own
+# lists before it uploads anything. Build each package from a copy of the render, run the step,
+# then drop each promised file from the built package in turn and expect the step to name it.
+uv run --no-project --with pyyaml python - "$out" <<'PYTEST'
+import fnmatch, os, pathlib, shutil, subprocess, sys, tarfile, tempfile, zipfile, yaml
+out = pathlib.Path(sys.argv[1])
+pack = [shutil.which("pnpm") or "npm", "pack", "--pack-destination", "dist-pack"]
+cases = [  # render, workflow, the step that makes the package, the artifact that uploads it
+    ("x", "python-release.yml", "uv build", "dist"),
+    ("k", "python-release.yml", "uv build", "dist"),
+    ("c", "python-release.yml", "uv build", "dist"),
+    ("t", "ts-release.yml", "pnpm pack --pack-destination dist-pack", "package"),
+    ("m", "ts-release.yml", "pnpm pack --pack-destination dist-pack", "package"),
+    ("cl", "rust-release.yml", 'cargo package --locked --target-dir "$RUNNER_TEMP/package-target"', "crate"),
+    ("cb", "rust-release.yml", 'cargo package --locked --target-dir "$RUNNER_TEMP/package-target"', None),
+]
+
+def members(path):
+    if path.suffix == ".whl":
+        with zipfile.ZipFile(path) as z:
+            return z.namelist()
+    with tarfile.open(path) as t:
+        return [m.name.partition("/")[2] for m in t.getmembers()]
+
+def drop(path, pattern):
+    """Rewrite the package without the members the pattern matches."""
+    keep = lambda name: not fnmatch.fnmatchcase(name, pattern)
+    copy = path.with_name("copy-" + path.name)
+    if path.suffix == ".whl":
+        with zipfile.ZipFile(path) as src, zipfile.ZipFile(copy, "w") as dst:
+            for info in src.infolist():
+                if keep(info.filename):
+                    dst.writestr(info, src.read(info))
+    else:
+        with tarfile.open(path) as src, tarfile.open(copy, "w:gz") as dst:
+            for m in src.getmembers():
+                if keep(m.name.partition("/")[2]):
+                    dst.addfile(m, src.extractfile(m) if m.isfile() else None)
+    copy.replace(path)
+
+for render, workflow, build, artifact in cases:
+    if "cargo" in build and not shutil.which("cargo"):
+        print(f"check-render: cargo not installed, {render} .crate contents not checked")
+        continue
+    job = yaml.safe_load((out / render / ".github/workflows" / workflow).read_text())["jobs"]["build"]
+    steps = job["steps"]
+    names = [s.get("name") for s in steps]
+    at = names.index("check the package contents")
+    # After the step that makes the package, before its upload and its hash.
+    made = next(i for i, s in enumerate(steps) if s.get("run", "").startswith(build))
+    uploads = [i for i, s in enumerate(steps) if artifact and s.get("with", {}).get("name") == artifact]
+    digests = [i for i, s in enumerate(steps) if s.get("id") == "digest"]
+    assert made < at and all(at < i for i in uploads + digests), (render, made, at, uploads, digests)
+    assert artifact is None or uploads, (render, artifact)
+    with tempfile.TemporaryDirectory() as tmp:
+        ws, runner = pathlib.Path(tmp, "ws"), pathlib.Path(tmp, "runner")
+        shutil.copytree(out / render, ws, symlinks=True)
+        runner.mkdir()
+        work = ws / job.get("defaults", {}).get("run", {}).get("working-directory", ".")
+        env = dict(os.environ, GITHUB_WORKSPACE=str(ws), RUNNER_TEMP=str(runner))
+        if "uv build" in build:
+            subprocess.run(["uv", "build", "-q"], cwd=work, env=env, check=True)
+        elif build.startswith("pnpm"):
+            (work / "dist").mkdir()
+            for name in ("index.js", "index.d.ts", "main.js"):
+                (work / "dist" / name).write_text("export {};\n")
+            made = subprocess.run(pack, cwd=work, env=env, capture_output=True, text=True)
+            assert made.returncode == 0, (render, made)
+        else:
+            subprocess.run(["cargo", "package", "--no-verify", "--allow-dirty", "--target-dir", str(runner / "package-target")],
+                           cwd=work, env=env, check=True, capture_output=True)
+        command = ["bash", "-c", steps[at]["run"]]
+        result = subprocess.run(command, cwd=work, env=env, capture_output=True, text=True)
+        assert result.returncode == 0, (render, result)
+        packages = [p for p in (*work.glob("dist/*"), *work.glob("dist-pack/*.tgz"), *runner.glob("package-target/package/*.crate"))
+                    if p.name.endswith((".whl", ".tar.gz", ".tgz", ".crate"))]
+        checked = 0
+        for package in packages:
+            kind = "wheel" if package.suffix == ".whl" else "sdist" if package.name.endswith(".tar.gz") else "npm" if package.suffix == ".tgz" else "crate"
+            listed = [line.strip() for line in (ws / f".github/{kind}-contents.txt").read_text().splitlines()]
+            listed = [line for line in listed if line and not line.startswith("#")]
+            assert len(listed) >= 2, (render, kind, listed)
+            for pattern in listed:
+                assert any(fnmatch.fnmatchcase(m, pattern) for m in members(package)), (render, package.name, pattern)
+                original = package.read_bytes()
+                drop(package, pattern)
+                result = subprocess.run(command, cwd=work, env=env, capture_output=True, text=True)
+                assert result.returncode == 1 and f"{package.name} lacks {pattern}, which {kind}-contents.txt promises" in result.stdout, (render, pattern, result)
+                package.write_bytes(original)
+                checked += 1
+        assert checked >= 2, (render, checked)
+PYTEST
+# What each new project's lists promise: the licence where the package can reach it, the
+# README, the module and its py.typed where the template ships one.
+grep -qx 'cli_me/py.typed' x/.github/wheel-contents.txt
+grep -qxF '*.dist-info/licenses/LICENSE' x/.github/wheel-contents.txt
+(lacks -q 'py.typed' k/.github/wheel-contents.txt)
+grep -qxF '*.dist-info/licenses/LICENSE' c/.github/wheel-contents.txt
+grep -qx 'LICENSE' c/.github/sdist-contents.txt
+grep -qx 'README.md' cl/.github/crate-contents.txt
+grep -qx 'LICENSE' cl/.github/crate-contents.txt
+grep -qx 'LICENSE' m/.github/npm-contents.txt
+# A published nested package carries its own LICENSE and README, which pnpm pack, cargo
+# package and license-files take only from the package's own directory. An unpublished
+# one has neither copy, and an unpublished Python package names no license-files.
+for f in c/api/LICENSE c/apps/web/LICENSE c/apps/web/README.md cl/crates/lib/LICENSE cl/crates/lib/README.md m/web/LICENSE m/web/README.md; do test -s "$f"; done
+cmp -s c/LICENSE c/apps/web/LICENSE
+grep -qx 'license-files = \["LICENSE"\]' c/api/pyproject.toml
+grep -qF 'BSD 3-Clause' m/web/LICENSE
+for f in b/svc/LICENSE m/py/LICENSE m/crates/lib/LICENSE m/crates/lib/README.md; do test ! -e "$f"; done
+(lacks -q 'license-files' m/py/pyproject.toml)
+grep -qF '](https://github.com/example-org/mono-me/blob/main/README.md)' c/apps/web/README.md
+grep -qx 'LICENSE' t/.github/npm-contents.txt
+grep -qx 'LICENSE' cb/.github/crate-contents.txt
+grep -qx 'src/main.rs' cb/.github/crate-contents.txt
+grep -qx 'src/lib.rs' cl/.github/crate-contents.txt
+test ! -e a/.github/scripts/check-package-contents.sh
+test ! -e a/.github/wheel-contents.txt
+# The script fails closed: a list that promises nothing, a directory line, a missing list, a
+# tar package with two top directories and a promise that only a directory entry meets.
+uv run --no-project python - x/.github/scripts/check-package-contents.sh <<'PYTEST'
+import io, pathlib, subprocess, sys, tarfile, tempfile, zipfile
+script = pathlib.Path(sys.argv[1]).resolve()
+
+def tar(path, names, dirs=()):
+    with tarfile.open(path, "w:gz") as t:
+        for name in dirs:
+            info = tarfile.TarInfo(name)
+            info.type = tarfile.DIRTYPE
+            t.addfile(info)
+        for name in names:
+            info = tarfile.TarInfo(name)
+            info.size = 1
+            t.addfile(info, io.BytesIO(b"x"))
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp)
+    tar(tmp / "one.tgz", ["package/LICENSE", "package/dist/index.js"], dirs=["package/data"])
+    tar(tmp / "two.tgz", ["package/LICENSE", "other/LICENSE"])
+    with zipfile.ZipFile(tmp / "m-1.whl", "w") as z:
+        z.writestr("m/__init__.py", "")
+        z.writestr("m/data/", "")
+    cases = [  # list text, package, exit code, the error it prints
+        ("LICENSE\n", "one.tgz", 0, ""),
+        ("  LICENSE  \n# comment\n\ndist/*.js\n", "one.tgz", 0, ""),
+        ("# nothing but comments\n", "one.tgz", 1, "list.txt promises no file"),
+        ("*\n", "one.tgz", 1, "line * matches any file, so it promises nothing"),
+        ("LICENSE\n*/*\n", "one.tgz", 1, "line */* matches any file"),
+        ("LICENSE\ndist/\n", "one.tgz", 1, "names the directory dist/: write dist/* to promise a file in it"),
+        ("data*\n", "one.tgz", 1, "one.tgz lacks data*"),
+        ("LICENSE\n", "two.tgz", 1, "two.tgz holds other/LICENSE outside its top directory package/"),
+        ("m/__init__.py\n", "m-1.whl", 0, ""),
+        ("m/data/*\n", "m-1.whl", 1, "m-1.whl lacks m/data/*"),
+    ]
+    for text, package, code, error in cases:
+        (tmp / "list.txt").write_text(text)
+        result = subprocess.run(["bash", str(script), "list.txt", package], cwd=tmp, capture_output=True, text=True)
+        assert result.returncode == code and error in result.stdout, (text, package, result)
+    result = subprocess.run(["bash", str(script), "gone.txt", "one.tgz"], cwd=tmp, capture_output=True, text=True)
+    assert result.returncode == 1 and result.stdout == "::error::gone.txt is missing: it lists the files each package must hold\n", result
+PYTEST
+# `just package-contents` runs the same check on a local build before tagging, and `just
+# release` runs it before it fetches or tags. A render that publishes nothing has neither.
+for r in x k c t cb cl; do
+  grep -qx 'package-contents:' "$r/justfile"
+  awk '/^release version:/ { r = 1 } r && /just package-contents/ { p = NR } r && /git fetch --quiet origin main/ { exit !(p && p < NR) }' "$r/justfile"
+done
+(lacks -q 'package-contents' a/justfile)
+cp -R x "$out/x-contents"
+(
+  cd "$out/x-contents"
+  just package-contents >contents.log 2>&1
+  rm src/cli_me/py.typed
+  (! just package-contents >contents.log 2>&1)
+  grep -qxF '::error::cli_me-0.1.0-py3-none-any.whl lacks cli_me/py.typed, which wheel-contents.txt promises' contents.log
+)
+rm -rf "$out/x-contents"
+if command -v cargo >/dev/null; then
+  cp -R cb "$out/cb-contents"
+  (
+    cd "$out/cb-contents"
+    cargo generate-lockfile -q
+    just package-contents
+    rm README.md
+    (! just package-contents >contents.log 2>&1)
+    grep -qF 'lacks README.md, which crate-contents.txt promises' contents.log
+  )
+  rm -rf "$out/cb-contents"
+else
+  echo "check-render: cargo not installed, just package-contents not run on a crate"
+fi
 grep -q 'x86_64-pc-windows-msvc' cb/.github/workflows/rust-release.yml
 # Library: no archives or binstall metadata, but the .crate file is attested and attached
 # beside the SBOM; nested crate paths.
@@ -557,6 +878,21 @@ test ! -e cr/.github/scripts/check-sbom.sh
 "${copier[@]}" --vcs-ref=HEAD --data project_name=private-rust --data public=false --data 'stacks=[rust]' \
   --data rust_kind=library --data publish_to_crates=true --data license=MIT --data 'project_description=A package for a test' \
   "$repo" "$out/sbom-private/crates" >/dev/null 2>&1
+# The first crates.io and npm release: trusted publishing cannot create a name, so the checklist
+# hand-publishes the scaffold as 0.0.0 and leaves 0.1.0 to the workflow. An npm-only publisher
+# with no other reason for the checklist still gets it.
+for f in cn/.github/first-release.md sbom-private/npm/.github/first-release.md; do
+  grep -qF '**npm**' "$f"
+  grep -qF 'npm pkg set version=0.0.0' "$f"
+done
+grep -qF 'version = "0.0.0"' cn/.github/first-release.md
+grep -qF 'cargo publish --allow-dirty' cn/.github/first-release.md
+grep -qF 'cargo yank --version 0.0.0 crates-npm' cn/.github/first-release.md
+grep -qF 'npm deprecate crates.npm@0.0.0' cn/.github/first-release.md
+test "$(grep -c 'clean checkout' cn/.github/first-release.md)" = 2
+test "$(grep -c 'then run .just release 0.1.0.' cn/.github/first-release.md)" = 2
+(lacks -q 'Tagging .v0.1.0' cn/.github/first-release.md)
+(lacks -qF '**crates.io**' sbom-private/npm/.github/first-release.md)
 OUT=$out uv run --no-project --with pyyaml python - <<'PYTEST'
 import hashlib, json, os, pathlib, shutil, subprocess, tempfile, yaml
 out = pathlib.Path(os.environ["OUT"])

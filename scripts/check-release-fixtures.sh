@@ -84,3 +84,32 @@ grep -qxF '[installation]: https://example.com/install' <<<"$notes"
   grep -qxF "can't read CHANGELOG.md on origin/main" <<<"$log"
   test -z "$(git tag --list)"
 )
+
+# Every **Breaking** entry under [Unreleased] needs a bullet under its "Upgrade steps:", since
+# Breaking means a project must act. Counted, not matched: one bullet per Breaking entry.
+upgrade_steps() {
+  awk '/^## /{if (open) exit; open = $0 ~ /^## \[Unreleased\]/; next}
+       open && /^Upgrade steps:/{steps = 1; next}
+       open && /^### /{steps = 0}
+       open && steps && /^- /{n++}
+       open && !steps && /^- \*\*Breaking:?\*\*/{b++}
+       END{if (b > n) {printf "CHANGELOG.md: %d Breaking entries under [Unreleased], %d upgrade steps\n", b, n; exit 1}}' "$1"
+}
+upgrade_steps "$root/CHANGELOG.md"
+cat >"$scratch/CHANGELOG.md" <<'MD'
+## [Unreleased]
+
+Upgrade steps:
+
+- Run `just repo-settings`.
+
+### Changed
+
+- **Breaking:** one.
+- **Breaking:** two.
+
+## [1.0.0]
+
+- **Breaking:** an old one.
+MD
+if upgrade_steps "$scratch/CHANGELOG.md" >/dev/null; then exit 1; fi

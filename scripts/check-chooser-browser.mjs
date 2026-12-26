@@ -34,9 +34,10 @@ try {
       const result = page.locator("[data-chooser-result]");
       const title = page.locator("[data-chooser-title]");
       const command = page.locator("[data-chooser-command]");
-      const language = page.getByLabel("Which language will you use?");
-      const tool = page.getByLabel("What will it do?");
-      const website = page.getByLabel("What kind of website?");
+      const question = (name) => page.getByRole("group", { name, exact: true });
+      const pick = (name, option) => question(name).getByRole("radio", { name: option, exact: true }).check();
+      const language = page.locator('[data-question="language"]');
+      const next = page.locator("[data-chooser-next]");
       // The answers are spelled out here, not read from chooser.mjs, so a swapped value fails.
       const recommends = async (expected, ...answers) => {
         await expect(title).toHaveText(expected);
@@ -47,44 +48,48 @@ try {
       await page.keyboard.press("Space");
       await expect(language).toBeVisible();
       await page.keyboard.press("Tab");
-      await expect(language).toBeFocused();
-      for (const [value, expected, kind] of [["python", "Python library", "python_kind=library"], ["ts", "TypeScript library", "ts_kind=library"], ["rust", "Rust library", "rust_kind=library"], ["go", "Go library", "go_kind=library"]]) {
-        await language.selectOption(value);
+      await expect(page.getByRole("radio", { name: "Python", exact: true })).toBeFocused();
+      for (const [value, label, expected, kind, publish] of [["python", "Python", "Python library", "python_kind=library", "publish_to_pypi"], ["ts", "TypeScript", "TypeScript library", "ts_kind=library", "publish_to_npm"], ["rust", "Rust", "Rust library", "rust_kind=library", "publish_to_crates"], ["go", "Go", "Go library", "go_kind=library", "docs_site"]]) {
+        await pick("Which language will you use?", label);
         await recommends(expected, `stacks=[${value}]`, kind);
         await expect(page.locator("[data-chooser-announce]")).toHaveText(`Recommendation: ${expected}`);
+        await expect(next.locator("code").filter({ hasText: publish })).toBeVisible();
       }
+      assert.equal(new URL(await next.getByRole("link", { name: "Publishing" }).evaluate((link) => link.href)).pathname, new URL("setup/", url).pathname);
       await page.getByRole("radio", { name: "A tool or service" }).check();
       await expect(result).toBeHidden();
       await expect(page.locator("[data-chooser-announce]")).toHaveText("Now answer the next question.");
       await expect(language).toBeHidden();
-      await expect(language).toBeDisabled();
-      await tool.selectOption("app");
+      await expect(language.getByRole("radio", { includeHidden: true }).first()).toBeDisabled();
+      await pick("What will it do?", "Run a program I write");
       await recommends("Go binary", "stacks=[go]", "go_kind=binary");
-      await language.selectOption("rust");
+      await pick("Which language will you use?", "Rust");
       await recommends("Rust binary", "stacks=[rust]", "rust_kind=binary");
-      await language.selectOption("ts");
+      await pick("Which language will you use?", "TypeScript");
       await recommends("TypeScript application", "stacks=[ts]", "ts_kind=app");
-      await language.selectOption("python");
+      await pick("Which language will you use?", "Python");
       await recommends("Python application", "stacks=[python]", "python_kind=app");
-      await tool.selectOption("service");
+      await pick("What will it do?", "Serve an HTTP API with Python");
       await recommends("Python web service with Docker", "stacks=[python,docker]", "python_kind=web-service", "docker_image=true");
-      await tool.selectOption("compose");
+      await pick("What will it do?", "Run existing container images together");
       await recommends("Docker Compose project", "stacks=[docker]");
       await expect(command).not.toContainText("kind=");
       await page.getByRole("radio", { name: "Research or a data project" }).check();
       await expect(result).toBeHidden();
-      const research = page.getByLabel("How will you work with data?");
-      await research.selectOption("notebooks");
+      await pick("How will you work with data?", "Analyse data and run experiments, with notebooks");
       await recommends("Python research project", "stacks=[python]", "python_kind=research");
-      await research.selectOption("pipeline");
+      await pick("How will you work with data?", "Fetch, build and validate data in repeatable steps");
       await recommends("Python data pipeline", "stacks=[python]", "python_kind=data-pipeline");
+      await expect(next.getByRole("link", { name: "CML golden path" })).toBeVisible();
+      await expect(next).not.toContainText("Cloudflare");
       await page.getByRole("radio", { name: "A website", exact: true }).check();
       await expect(result).toBeHidden();
-      await website.selectOption("static");
+      await pick("What kind of website?", "A static page or content site");
       await expect(page.locator("[data-chooser-static]")).toBeVisible();
       await expect(result).toBeHidden();
-      await website.selectOption("app");
+      await pick("What kind of website?", "An interactive browser app");
       await recommends("TypeScript web app", "stacks=[ts]", "ts_kind=web-app");
+      await expect(next).toContainText("Cloudflare");
       await expect(page.locator("[data-chooser-static]")).toBeHidden();
       await expect(command).not.toContainText("user_data");
       const copy = page.locator("[data-chooser-copy]");
@@ -99,19 +104,17 @@ try {
       assert.equal(await page.evaluate(() => getSelection().toString()), await command.textContent());
       await page.evaluate(() => { window.copyMode = "pending"; });
       await copy.click();
-      await website.selectOption("static");
+      await pick("What kind of website?", "A static page or content site");
       await page.evaluate(() => window.rejectCopy(new Error("Permission denied")));
       await expect(status).toBeEmpty();
-      await website.selectOption("app");
+      await pick("What kind of website?", "An interactive browser app");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}px: horizontal overflow`);
       const { violations } = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
       assert.deepEqual(violations.map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) })), [], `${width}px: accessibility violations`);
-      const codeCopy = page.locator('.chooser .md-code__button[data-md-type="copy"]');
-      // The mkdir block, the Copier command and the commit-and-push block, in page order.
-      await expect(codeCopy).toHaveCount(3);
-      await expect(codeCopy.nth(1)).toBeVisible();
-      await expect(codeCopy.nth(1)).toHaveAttribute("data-clipboard-target", /#__code_1 > code/);
+      // The mkdir and commit-and-push blocks get the theme's copy icon; the Copier command has its own button.
+      await expect(page.locator('.chooser .md-code__button[data-md-type="copy"]')).toHaveCount(2);
+      await expect(page.locator(".chooser-command .md-code__button")).toHaveCount(0);
       assert.deepEqual((await page.locator(".md-sidebar--primary > .md-sidebar__scrollwrap > .md-sidebar__inner > nav > ul > li > :is(a, label)").allTextContents()).slice(0, 3).map(text => text.trim()),
         ["Get started", "Guides", "Reference"]);
       await expect(page.locator(".md-footer__link--prev")).toContainText("Overview");
@@ -121,6 +124,35 @@ try {
       assert.deepEqual([...external], [], "Chooser made external requests");
       assert.deepEqual(errors, [], "Chooser raised browser errors");
       console.log(`${url} (${width}px): chooser checks passed`);
+      await context.close();
+    }
+    // A shared link restores its answers on first paint and after a reload; unknown ones are dropped.
+    for (const scheme of ["light", "dark"]) {
+      const context = await browser.newContext({ colorScheme: scheme, viewport: { width: 390, height: 844 } });
+      const page = await context.newPage();
+      await page.goto(new URL("choose/?task=research&research=pipeline&language=klingon&colour=plum", url).href);
+      const command = page.locator("[data-chooser-command]");
+      await expect(command).toContainText("--data 'python_kind=data-pipeline'");
+      assert.equal(new URL(page.url()).search, "?task=research&research=pipeline");
+      await page.getByRole("radio", { name: "Analyse data and run experiments, with notebooks" }).check();
+      await page.reload();
+      await expect(command).toContainText("--data 'python_kind=research'");
+      // The checked option's border needs 3:1 against the page (WCAG 1.4.11).
+      const ratio = await page.evaluate(() => {
+        const probe = document.createElement("div");
+        probe.style.color = "var(--md-default-bg-color)";
+        document.querySelector(".chooser").append(probe);
+        const channels = (color) => color.match(/[\d.]+/g).slice(0, 3).map((value) => {
+          const c = Number(value) / 255;
+          return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+        const luminance = (color) => channels(color).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+        const [a, b] = [getComputedStyle(document.querySelector(".chooser label:has(input:checked)")).borderTopColor, getComputedStyle(probe).color]
+          .map(luminance).sort((x, y) => y - x);
+        return (a + 0.05) / (b + 0.05);
+      });
+      assert.ok(ratio >= 3, `${scheme}: checked option border is ${ratio.toFixed(2)}:1 against the page`);
+      console.log(`${url} (${scheme}): shared link and selection contrast ${ratio.toFixed(2)}:1 passed`);
       await context.close();
     }
     const context = await browser.newContext({ javaScriptEnabled: false });

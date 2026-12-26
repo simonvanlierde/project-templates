@@ -78,6 +78,15 @@ alone while you resolve the rejects.
 3. Run `just check`, then mark the PR ready. The `copier-update-rej` and
    `copier-update-conflict` hooks block leftover `.rej` files and conflict markers.
 
+An update can raise the uv, pnpm or Node version the project asks for
+(`tool.uv.required-version`, `packageManager`, `.node-version`). It moves the template's own
+workflows to the new version, but not the workflows you added. The `check-tool-pins` hook
+names each older pin by file and line. Raise each one to the version it prints. The hook
+reads `version:` and `node-version:` in the `with:` of a `setup-uv`, `pnpm/action-setup` or
+`setup-node` step. It skips matrix values and `${{ }}` expressions. To keep an older pin on
+purpose, such as a library job that tests an older Node, end its line with
+`# check-tool-pins: allow`.
+
 If a hunk differs only in a pinned 40-character action SHA and its version comment, the
 weekly update keeps your pin and lets your dependency bot update it. Check the hunk only if
 CI fails after a major version or input change.

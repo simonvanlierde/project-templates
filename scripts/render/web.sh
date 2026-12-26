@@ -77,7 +77,9 @@ grep -qxF 'Using pipe-me also means accepting its [terms of use](https://pipe-me
 grep -qxF 'private-web keeps your work on your device. It isn'"'"'t sent to us or to anyone else.' j/docs/privacy.md
 grep -qF "private-web saves your work in your browser's local storage" j/docs/privacy.md
 grep -qx "private-web sets no cookies, so there's no cookie banner. Local storage holds only what you" j/docs/privacy.md
-grep -qx 'private-web comes with no warranty.' j/docs/privacy.md
+# A private licensed app names its license without the repo link (above); one with none names none.
+grep -qx 'private-web is free software under the MIT licence and comes with no warranty.' j/docs/privacy.md
+grep -qx 'svelte-renovate comes with no warranty.' svr/docs/privacy.md
 test ! -e j/docs/terms.md
 (lacks -q '/terms' j/src/App.tsx j/tests/e2e/routes.ts j/tests/e2e/legal-pages.spec.ts j/docs/privacy.md)
 # GitHub shows the pages and the design stubs as they are, so they pass the project's own
@@ -532,7 +534,7 @@ jq -e '.devDependencies | has("@vitejs/plugin-react") or has("@testing-library/r
 jq -e '.devDependencies.typescript | startswith("^6.")' sv/package.json >/dev/null
 jq -e '.devDependencies.typescript | startswith("^7.")' s/package.json >/dev/null
 jq -e '.scripts.typecheck == "svelte-check --fail-on-warnings"' sv/package.json >/dev/null
-grep -qF 'plugins: [svelte(), svelteTesting(), markdown(), versionFile()],' sv/vite.config.ts
+grep -qF 'plugins: [svelte(), svelteTesting(), markdown(), versionFile(), topLevelCopies()],' sv/vite.config.ts
 (lacks -q '"jsx"' sv/tsconfig.json)
 grep -qF '"jsx": "react-jsx",' s/tsconfig.json
 # Biome reads only the <script> blocks, so the rules that miss the markup's names are off there.
@@ -552,10 +554,15 @@ grep -qxF '  build: { outDir: "dist/tools/path-me" },' wp/web/vite.config.ts
 grep -qF 'fileName: "version.txt"' wp/web/vite.config.ts
 grep -qF 'Revision: {import.meta.env.VITE_BUILD_REVISION}' wp/web/src/App.tsx
 grep -qF 'Revision: {import.meta.env.VITE_BUILD_REVISION}' sv/src/App.svelte
+# The revision line, outside the footer's nav, keeps clear of the screen's edge.
+sed -n '/^footer p {$/,/^}$/p' d/web/src/app.css | has -qxF '  padding: 0 1rem 1rem;'
 # shellcheck disable=SC2016 # literal template text
 grep -qF 'copyFileSync(`dist/tools/path-me/${name}`, `dist/${name}`);' wp/web/vite.config.ts
 grep -qxF '  plugins: [markdown(), versionFile(), topLevelCopies()],' wp/web/vite.config.ts
-(lacks -q -e 'base:' -e topLevelCopies -e node:fs d/web/vite.config.ts s/vite.config.ts sv/vite.config.ts)
+# The Svelte (sv) and React (j) apps under a path get the same copies.
+grep -qxF '  base: "/svelte-me/",' sv/vite.config.ts
+grep -qxF '  plugins: [react(), markdown(), versionFile(), topLevelCopies()],' j/vite.config.ts
+(lacks -q -e 'base:' -e topLevelCopies -e node:fs d/web/vite.config.ts s/vite.config.ts svr/vite.config.ts)
 jq -e '.scripts.budget == "node scripts/checkBundleBudget.mjs dist/tools/path-me/assets"' wp/web/package.json >/dev/null
 jq -e '.scripts.budget == "node scripts/checkBundleBudget.mjs"' d/web/package.json >/dev/null
 # The specs and the app read the base, so their routes and links follow it.
