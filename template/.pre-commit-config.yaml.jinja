@@ -99,7 +99,7 @@ repos:
   # .json files are read as JSON5, so comments and trailing commas in tsconfig
   # and VS Code settings pass; syntax errors and duplicate keys fail.
   - repo: https://github.com/simonvanlierde/jsonvet
-    rev: 022d320d5b971eccb28cfa6ce205152cbb382e53 # frozen: v3.2.0
+    rev: bcbb9c3eb6199f81d430fbf5643a6b774103e631 # frozen: v4.1.1
     hooks:
       - id: jsonvet
 
@@ -164,7 +164,7 @@ repos:
   # CITATION.cff is the source: codemeta.json, any .zenodo.json and the package manifests
   # must agree with it. `just citation` runs the manual-stage writer to fix them.
   - repo: https://github.com/simonvanlierde/citesync
-    rev: a3c5a9794449e78a33583e456af41bb24ebd240e # frozen: v0.1.0
+    rev: 68d2b9dbe330580dbcbb40b1937923b9bcbf67f1 # frozen: v0.10.0
     hooks:
       - id: citesync
         additional_dependencies: [packaging==26.3, ruamel-yaml==0.19.1, tomlkit==0.15.2]
@@ -195,7 +195,7 @@ repos:
   - repo: https://github.com/rvben/rumdl-pre-commit
     rev: eaeb8abc646954face3eb41726f085385410f761 # frozen: v0.3.1
     hooks:
-      - id: rumdl
+      - id: rumdl-check
         args: [--fix]
 
   # Misspelt words in code, comments and docs. It reports and fails; it never writes a
@@ -289,7 +289,7 @@ repos:
         pass_filenames: false
         types_or: [ts, tsx]
 {%- endif %}
-{%- if ts_kind == 'web-app' %}
+{%- if web_app %}
 
       # Before a push, not each commit: the unit tests take longer than a lint.
       - id: vitest
