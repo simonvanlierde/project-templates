@@ -1,4 +1,4 @@
-# Design: actors, render, and update
+# Architecture and security
 
 Who acts on a project made from this template, what each actor can change, and which workflows hold publishing tokens. The security assurance case follows.
 
