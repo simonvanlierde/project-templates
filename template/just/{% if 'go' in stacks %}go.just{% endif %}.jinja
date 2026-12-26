@@ -9,12 +9,12 @@
     golangci-lint fmt --diff
     golangci-lint run
     go test -race ./...
-    go tool govulncheck ./...
+    {{ 'go run golang.org/x/vuln/cmd/govulncheck@' ~ govulncheck_version if go_kind == 'library' else 'go tool govulncheck' }} ./...
 {%- if license != 'none' %}
     go run github.com/google/osv-scanner/v2/cmd/osv-scanner@{{ osv_scanner_version }} scan source --licenses={{ dependency_licenses | join(',') }} -L go.mod
 {%- endif %}
 
-# Resolve go.mod's requirements, govulncheck's included, and write go.sum.
+# Resolve go.mod's requirements{% if go_kind == 'binary' %}, govulncheck's included,{% endif %} and write go.sum.
 {{ wd }}go-sync:
     go mod tidy
 

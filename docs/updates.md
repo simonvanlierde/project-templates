@@ -8,12 +8,13 @@ before merging an update PR. To bring an existing repo onto the template, start 
 
 `copier update` runs a three-way merge against the latest template release.
 
-**Files updates never overwrite:** `README.md`, `CHANGELOG.md`, `_typos.toml`,
-`.github/allowed_signers`, `zensical.toml`, `docs/index.md`, `docs/reference.md`,
-`docs/assets/docs-tokens.css`, `docs/decisions/*`, Starlight's `docs-site/astro.config.mjs`
-and `docs-site/public/favicon.svg`, `CITATION.cff`, `codemeta.json`, community-level
-governance docs, web app starter code, `<package>.api.md`, and `go.mod`. `DEVELOPMENT.md`
-is template-managed and three-way merged on update.
+**Files updates never overwrite:** the template writes these once, and then they are yours.
+The ones you meet most are `README.md`, `CHANGELOG.md`, `_typos.toml`, `CITATION.cff`,
+`zensical.toml` and `docs/index.md`, a Compose-only repo's `compose.yaml` and `.env.example`,
+and the web app starter code. The full list is `_skip_if_exists` in the template's
+[`copier.yml`](https://github.com/simonvanlierde/project-templates/blob/main/copier.yml).
+Every other file, `DEVELOPMENT.md` included, belongs to the template and is three-way merged
+on update.
 
 - **Deleted samples stay deleted:** updates skip sample code and pages (`__init__.py`,
   `tests/test_add.py`, web app components, site pages, Worker scripts). Turning on a feature

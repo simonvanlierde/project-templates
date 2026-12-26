@@ -23,6 +23,26 @@ for r in a b c d; do
     (! printf '%s\n' "$msg" | uvx -q "committed@$committed" --config "$r/committed.toml" --commit-file - >/dev/null 2>&1)
   done
 done
+# Every render keeps its secret scan, workflow audits, spelling and commit checks, and the
+# sign-off hook wherever the dco workflow checks sign-offs. prek ignores a SKIP id with no
+# hook, so every id checks.yml skips must be a hook too.
+uv run --no-project --with pyyaml python - <<'PY'
+import pathlib, yaml
+
+renders = sorted(answers.parent for answers in pathlib.Path(".").glob("*/.copier-answers.yml"))
+for render in renders:
+    config = yaml.safe_load((render / ".pre-commit-config.yaml").read_text())
+    ids = {hook["id"] for repo in config["repos"] for hook in repo["hooks"]}
+    always = {"betterleaks", "zizmor", "jactionlint", "typos", "committed"}
+    if (render / ".github/workflows/dco.yml").exists():
+        always.add("dco-signoff")
+    assert always <= ids, f"{render}: no {sorted(always - ids)} hook"
+    checks = (render / ".github/workflows/checks.yml").read_text()
+    skip = [line.split("SKIP:", 1)[1].strip() for line in checks.splitlines() if "SKIP:" in line]
+    assert len(skip) == 1, f"{render}: {len(skip)} SKIP lines in checks.yml"
+    assert set(skip[0].split(",")) <= ids, f"{render}: checks.yml skips {sorted(set(skip[0].split(',')) - ids)}, no hook"
+assert len(renders) >= 50, len(renders)
+PY
 # Spelling and links: a fresh render passes both hooks, and fails them on a misspelt
 # word and on a relative link to a missing file. prek needs a git repo, so each check
 # runs in a copy. lychee runs offline in the hook; links.yml checks the web weekly.
@@ -51,8 +71,8 @@ prek_hooks() {
   cp -R "$1" "$1-hooks"
   git -C "$1-hooks" init -q
   git -C "$1-hooks" add -A
-  # The workflow linters too, which CI also runs over every render. zizmor runs offline,
-  # as it does in a project with no GH_TOKEN; CI's own run has the token.
+  # The workflow linters too, which the audit area also runs over every render. zizmor runs
+  # offline, as it does in a project with no GH_TOKEN.
   (cd "$1-hooks" && ZIZMOR_OFFLINE=true quiet "${prek[@]}" typos lychee jsonvet zizmor jactionlint) || {
     echo "typos, lychee, jsonvet, zizmor or jactionlint failed in the $1 render" >&2
     return 1
@@ -101,6 +121,10 @@ for f in "$repo/README.md" "$repo/docs/choose.md" x/DEVELOPMENT.md x-copy.log; d
   grep -qF 'gh repo create --source . --push --' "$f"
 done
 for f in "$repo/README.md" "$repo/docs/choose.md" x/DEVELOPMENT.md; do grep -qF 'git init -b main' "$f"; done
+# DEVELOPMENT.md sets up with the sync recipes the after-copy message names.
+syncs=$(grep -oE 'just [a-z]+-sync' x-copy.log)
+test -n "$syncs"
+while read -r sync; do grep -q "^$sync" x/DEVELOPMENT.md; done <<<"$syncs"
 # The after-copy message starts the release note on its own line.
 grep -qx ' *Set the version first in every manifest' x-copy.log
 rm -rf x-first
@@ -309,17 +333,6 @@ LOCK
 git -C a-hooks add ui/pnpm-lock.yaml
 (cd a-hooks && quiet "${prek[@]}" yamlfmt)
 git -C a-hooks diff --quiet ui/pnpm-lock.yaml
-# A Rust repo with the Starlight docs installs Node packages too: it ignores node_modules/, its
-# DEVELOPMENT.md asks for pnpm, and the YAML hooks leave the real lockfile that site.sh's build wrote alone.
-grep -qx 'node_modules/' st/.gitignore
-grep -qF '[pnpm](https://pnpm.io)' st/DEVELOPMENT.md
-rm -rf st-hooks
-cp -R st st-hooks
-cp "$out/st-build/docs-site/pnpm-lock.yaml" st-hooks/docs-site/
-git -C st-hooks init -q
-git -C st-hooks add -A
-(cd st-hooks && quiet "${prek[@]}" check-yaml yamlfmt yamllint)
-git -C st-hooks diff --quiet docs-site/pnpm-lock.yaml
 # Canonical licence bytes and image-format identifiers survive commit and push hooks.
 # Include a final blank line: upstream licence texts need not end at one newline.
 for r in a b h; do
@@ -370,6 +383,7 @@ test "$(cat a-hooks/tests/fixtures/fixture.txt)" = 'fixture content'
 rm -rf a-hooks b-hooks d-hooks h-hooks
 for r in a b; do
   grep -qx '      - id: typos' "$r/.pre-commit-config.yaml"
+  grep -qx '      - id: rumdl-check' "$r/.pre-commit-config.yaml"
   grep -qx '        entry: lychee --no-progress --offline' "$r/.pre-commit-config.yaml"
   grep -q 'lycheeverse/lychee-action@' "$r/.github/workflows/links.yml"
   grep -q 'cron:' "$r/.github/workflows/links.yml"

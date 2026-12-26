@@ -14,7 +14,7 @@
           docker logs ci
           docker rm -f ci
           test -n "$ok" || { echo "::error::/health never answered"; exit 1; }
-{%- elif python_kind == 'data-pipeline' %}
+{%- elif pipeline %}
         # The image's command fetches from the network; `status` reads the manifest baked
         # into the image and fetches nothing.
         run: docker run --rm "$TAG" {{ slug }} status
@@ -41,7 +41,7 @@ on:
   push:
     branches: [main]
 {%- if publish_to_ghcr %}
-    tags: ["v*"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
 {%- endif %}
 {{- paths() }}
   pull_request:

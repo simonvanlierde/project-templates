@@ -1,4 +1,4 @@
-# project-templates
+# project-templates documentation
 
 Use this [Copier](https://copier.readthedocs.io) template to start a Python,
 TypeScript, Rust, Go or Docker repo. Combine stacks as needed. Each repo gets
@@ -11,6 +11,19 @@ local checks, CI and a weekly template update PR.
 2. Install the tools in the [quick start](https://github.com/simonvanlierde/project-templates#quick-start)
    and run Copier in an empty repository.
 3. Follow the generated DEVELOPMENT.md (or Development in the README on older renders) and run `just check`.
+
+## What every project gets
+
+- **One local check:** `just check` runs the lint, format, type and test steps, and CI runs
+  more ([CI checks](ci-baseline.md#what-every-scaffold-gets)).
+- **Locked-down CI:** workflows pin actions to digests, start with read-only permissions and
+  are audited by zizmor ([CI checks](ci-baseline.md#what-every-scaffold-gets)).
+- **A weekly template update PR** that merges template changes and leaves the files you own
+  alone ([Updates](updates.md#keeping-your-project-up-to-date)).
+- **Signed releases:** packages publish only from a signed version tag, and images from that
+  tag and from `main` ([Set up the repo](setup.md#signed-release-tags)).
+- **A written threat model** and a list of the workflows that hold publishing tokens
+  ([Architecture and security](design.md)).
 
 ## Reference
 
