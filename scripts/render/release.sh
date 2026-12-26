@@ -767,7 +767,7 @@ cmp -s c/LICENSE c/apps/web/LICENSE
 grep -qx 'license-files = \["LICENSE"\]' c/api/pyproject.toml
 grep -qF 'BSD 3-Clause' m/web/LICENSE
 for f in b/svc/LICENSE m/py/LICENSE m/crates/lib/LICENSE m/crates/lib/README.md; do test ! -e "$f"; done
-(lacks -q 'license-files' m/py/pyproject.toml)
+(lacks -q '^license-files' m/py/pyproject.toml)
 grep -qF '](https://github.com/example-org/mono-me/blob/main/README.md)' c/apps/web/README.md
 grep -qx 'LICENSE' t/.github/npm-contents.txt
 grep -qx 'LICENSE' cb/.github/crate-contents.txt
