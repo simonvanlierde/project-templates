@@ -233,7 +233,9 @@ grep -q '^GH212 = ' w/pyproject.toml
 grep -q '^GH200 = ' d/pipe/pyproject.toml
 (lacks -q '^GH212 = ' d/pipe/pyproject.toml)
 grep -q '^PY003 = "no license yet' b/svc/pyproject.toml
-grep -q '^PY003 = "LICENSE sits at the repo root' c/api/pyproject.toml
+# A published nested package has its own LICENSE; an unpublished one cannot reach the root's.
+(lacks -q '^PY003 = ' c/api/pyproject.toml)
+grep -q '^PY003 = "LICENSE sits at the repo root' m/py/pyproject.toml
 grep -q '^PY004 = ' c/api/pyproject.toml
 (lacks -qE '^PY00[34] = ' w/pyproject.toml)
 grep -qx 'strict = true' w/pyproject.toml
