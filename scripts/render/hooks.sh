@@ -338,9 +338,10 @@ printf '<a href="{{ url_for(%s) }}">a</a> <a href="{%% url %s %%}">b</a>\n' "'ho
 git -C b-hooks add app/templates/page.html
 (cd b-hooks && quiet "${prek[@]}" lychee)
 lychee_bin=$(sed -n 's/.*\[lychee-bin==\(.*\)\]/\1/p' b/.pre-commit-config.yaml)
-# Encoded JSON in a real link is not Jinja: that link stays checked.
-echo '<a href="https://example.org/badge?query=%7B%22a%22%7D">d</a>' >b-hooks/badge.html
-(cd b-hooks && uvx -q --from "lychee-bin==$lychee_bin" lychee --dump badge.html) | has -qF 'https://example.org/badge?query=%7B%22a%22%7D'
+# Encoded JSON in a real link is not Jinja: that link stays checked. --dump lists it without
+# a request, and lychee always skips example.org.
+echo '<a href="https://img.shields.io/badge/dynamic/json?query=%7B%22a%22%7D">d</a>' >b-hooks/badge.html
+(cd b-hooks && uvx -q --from "lychee-bin==$lychee_bin" lychee --dump badge.html) | has -qF 'https://img.shields.io/badge/dynamic/json?query=%7B%22a%22%7D'
 rm b-hooks/badge.html
 links_exclude=$(sed -n "s/^ *--no-progress --exclude '\([^']*\)'\$/\1/p" b/.github/workflows/links.yml)
 test -n "$links_exclude"
