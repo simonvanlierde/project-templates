@@ -245,6 +245,19 @@ for r in y compose-astro; do
   grep -qx '    needs: \[.*'"'"'site'"'"'\]' "$wf"
 done
 test ! -e compose-site/.github/workflows/advisories.yml
+# A root package.json the project added (rp) gets the npm ecosystem and a weekly audit at the
+# root; without one (ds), or with one that npm installs (rn), there is neither.
+wf=rp/.github/workflows/advisories.yml
+root_job=$(sed -n '/^  root:$/,/^  notify:$/p' "$wf")
+grep -qx '      - run: pnpm audit --audit-level=moderate' <<<"$root_job"
+(lacks -q -e working-directory -e package_json_file <<<"$root_job")
+grep -qx '    needs: \[.*'"'"'root'"'"'\]' "$wf"
+grep -A1 -x '  - package-ecosystem: npm' rp/.github/dependabot.yml | has -qx '    directory: /'
+grep -qx 'node_modules/' rp/.gitignore
+for r in ds rn; do
+  (lacks -q '^  root:' "$r/.github/workflows/advisories.yml")
+  (lacks -q 'package-ecosystem: npm' "$r/.github/dependabot.yml")
+done
 (lacks -q '^  site:' a/.github/workflows/advisories.yml)
 grep -qx '## \[Unreleased\]' a/CHANGELOG.md
 # Decision records default on for a web service (b), a data pipeline or web app (d) and a
@@ -613,8 +626,7 @@ for stack in py ts rs go; do
 done
 test -f m/py/tests/conftest.py
 test ! -e k/tests/conftest.py
-# Every local reusable workflow a render calls exists in it. cr, a Compose-only repo with
-# Starlight docs and Renovate, calls report-failure.yml from advisories.yml alone.
+# Every local reusable workflow a render calls exists in it.
 for answers in */.copier-answers.yml; do
   r=${answers%/.copier-answers.yml}
   [ -d "$r/.github/workflows" ] || continue

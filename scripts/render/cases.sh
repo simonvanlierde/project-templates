@@ -144,6 +144,15 @@ bg "${copier[@]}" --vcs-ref=HEAD --data project_name=minimal-extras --data level
 # ds: a command-line-only Python library with the docs site: no API reference.
 bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=docs-me --data 'stacks=[python]' \
   --data python_api=false . "$out/ds"
+# rp: a Python repo with Zensical docs that keeps its own root package.json for browser
+# tests, rendered into the existing repo. ci.sh and site.sh check it. rn: the same with npm.
+mkdir -p "$out/rp" "$out/rn"
+printf '%s\n' '{"private": true, "devDependencies": {"playwright": "1.64.1"}}' >"$out/rn/package.json"
+jq -c --arg v "pnpm@$(pin pnpm_version)" '.packageManager = $v' "$out/rn/package.json" >"$out/rp/package.json"
+bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site]' --data project_name=root-pkg --data 'stacks=[python]' \
+  . "$out/rp"
+bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site]' --data project_name=root-npm --data 'stacks=[python]' \
+  . "$out/rn"
 # Build-only docs can feed a repo's own publisher or coexist with a template site on Pages.
 bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site]' --data project_name=docs-check --data 'stacks=[python]' \
   --data docs_deploy=false . "$out/docs-check"
@@ -161,8 +170,8 @@ bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data
 bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=zt-me --data 'stacks=[ts]' \
   --data docs_engine=zensical --data robots_txt=true . "$out/zt"
 bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=zs-me --data 'stacks=[ts]' . "$out/zs"
-# cr: a Compose-only repo with Starlight docs and Renovate, so advisories.yml is its one
-# workflow that reports failures (ci.sh checks the workflows it calls).
+# cr: a Compose-only repo with Starlight docs and Renovate, so only its docs give it
+# advisories.yml.
 bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site]' --data project_name=cr-me --data 'stacks=[docker]' \
   --data docs_engine=starlight --data dependency_bot=renovate . "$out/cr"
 # r and t: a Rust and a TypeScript library alone, so each gets the citation files with

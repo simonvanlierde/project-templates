@@ -31,3 +31,16 @@ jobs:
             --no-progress --exclude '^https://github\.com/{{ github_user }}/{{ slug }}([/#?]|$)'
             './**/*.md' './**/*.html'
 {%- endif %}
+
+  notify:
+    # Scheduled runs only. Opens one issue, or comments on the open one, when the link check fails.
+    # The only job that may write issues.
+    name: "links: report failure"
+    needs: [lychee]
+    # A job that runs past timeout-minutes ends cancelled, not failed.
+    if: always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    permissions:
+      issues: write # opens or comments on the failure issue
+    uses: $/.github/workflows/report-failure.yml
+    with:
+      title: Weekly link check failed

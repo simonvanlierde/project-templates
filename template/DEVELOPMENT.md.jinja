@@ -10,7 +10,7 @@ How to set up the project, run its checks and look after it. [The README](README
 
 {# uv runs Python and installs prek; a TS-only project gets prek through pnpm. -#}
 {% set tools = [
-  ('[uv](https://docs.astral.sh/uv/)' ~ (' ' ~ uv_version ~ ' or later' if 'python' in stacks or docs_zensical else ''), 'python' in stacks or 'ts' not in stacks or docs_zensical),
+  ('[uv](https://docs.astral.sh/uv/)' ~ (' ' ~ uv_min ~ ' or later' if 'python' in stacks or docs_zensical else ''), 'python' in stacks or 'ts' not in stacks or docs_zensical),
   ('[just](https://just.systems)', true),
   ('[Node.js](https://nodejs.org) ' ~ node_version, has_pnpm or site != 'none' or docs_site),
   ('[pnpm](https://pnpm.io)', has_pnpm),
@@ -87,13 +87,19 @@ records. Neither directory goes into git.{% if citable %} `just data-release` wr
 this repository reuses, and on what terms.
 {% endif %}
 ## Maintainer tasks
+{#- The manifests `just release` checks; it sets a web app's package.json itself. #}
+{%- set manifests = [
+  ('`' ~ python_prefix ~ 'pyproject.toml`', 'python' in stacks),
+  ('`' ~ rust_prefix ~ 'Cargo.toml`', 'rust' in stacks),
+  ('`' ~ ts_prefix ~ 'package.json`', 'ts' in stacks and (publish_to_npm or not web_app)),
+] | selectattr('1') | map(attribute='0') | list %}
 
 Run `just repo-settings` once after pushing to protect `main` and `v*` tags.
 {%- if public %} Pull requests then need one approval. As an admin, you can merge your own with **Merge without waiting for requirements**. That skips the required checks too, so wait until they pass.{% endif %}
 
 A release takes three steps:
 
-1. `just release X.Y.Z` moves the `[Unreleased]` changelog section under the version and commits it. Merge that commit to `main`.
+1. {% if manifests %}Set the version in {{ manifests[:-1] | join(', ') ~ ' and ' ~ manifests[-1] if manifests | length > 1 else manifests[0] }}{% if citable %} (and in `CITATION.cff` once it has a `version`, then run `just citation`){% endif %} and commit. Then run `just release X.Y.Z`: it refuses a version those files do not carry, moves the `[Unreleased]` changelog section under the version and commits it.{% else %}`just release X.Y.Z` moves the `[Unreleased]` changelog section under the version and commits it.{% endif %} Merge {{ 'both commits' if manifests else 'that commit' }} to `main`.
 2. Review everything the release ships. When a pass finds nothing, run `just review-stamp` and merge its commit. The stamp in `.github/release-review` is a hash of every file and the commit it covers. It proves the tree has not changed since the stamp was made, not that anyone reviewed it.
 3. Run `just release X.Y.Z` again on an up-to-date `main` to sign and push the tag. The tag script and the release workflow both refuse a tree that no longer matches its stamp.
 
