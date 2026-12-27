@@ -229,6 +229,12 @@ chmod +x "$cuh/gh" "$cuh/uvx" "$cuh/git-fails/git"
       # Markers with labels the resolver does not know.
       # The line above them reads as a diff header (`+++ x`) in the diff.
       foreign-markers | nodiff-foreign) FAKE_TEXT=$'++ x\n<<<<<<< before\nproject edit\n=======\ntemplate edit\n>>>>>>> after' ;;
+      # A marker counts on its own, without a label, and before a CR.
+      closing-marker-stop) FAKE_TEXT='>>>>>>> after' ;;
+      bare-marker-stop) FAKE_TEXT='<<<<<<<' ;;
+      crlf-marker-stop) FAKE_TEXT=$'<<<<<<<\r' ;;
+      # Lines that only look like markers: eight characters, indented, or run on into text.
+      near-markers) FAKE_TEXT=$'<<<<<<<< x\n>>>>>>>>\n <<<<<<< before\n>>>>>>>after' ;;
       esac
       # The branch's commits so far: the workflow's own, plus someone's in human.
       FAKE_AUTHORS='41898282+github-actions[bot]@users.noreply.github.com'
@@ -274,7 +280,7 @@ chmod +x "$cuh/gh" "$cuh/uvx" "$cuh/git-fails/git"
       if [ "$name" = diff-fails ]; then guard_path=$cuh/git-fails:$PATH; fi
       env -u GH_TOKEN -u ISSUES_TOKEN -u HAS_TOKEN PATH="$guard_path" GITHUB_OUTPUT="$p.gho" bash --noprofile --norc -eo pipefail "$sd/copier.sh" >"$p.out" 2>&1 || {
         # The checks below read why it stopped.
-        case $name in foreign-markers | diff-fails | nodiff-foreign) : >"$p.failed" && exit 0 ;; esac
+        case $name in foreign-markers | *-marker-stop | diff-fails | nodiff-foreign) : >"$p.failed" && exit 0 ;; esac
         cat "$p.out" >&2
         exit 1
       }
@@ -300,6 +306,10 @@ issue false 7 -
 issue-older false - -
 push-older true - -
 foreign-markers true - - README.md
+closing-marker-stop true - - README.md
+bare-marker-stop true - - README.md
+crlf-marker-stop true - - README.md
+near-markers true - - README.md
 no-issues true - -
 rerun true - -
 list-fails true - -
@@ -468,6 +478,14 @@ CASES
   # Copier's own markers in such a file go to its .rej file, as in any other.
   git -C nodiff-copier.git show chore/copier-update:notes.md | has -qx 'project line'
   git -C nodiff-copier.git show chore/copier-update:notes.md.rej | has -qx '<<<<<<< before updating'
+  # The update also stops on half a marker pair, one with no label, and one before a CR.
+  for r in closing-marker-stop bare-marker-stop crlf-marker-stop; do
+    test -e "$r.failed"
+    grep -qxF '::error::.copier-answers.yml: the update adds conflict markers to README.md' "$r.out"
+    (! git -C "$r.git" rev-parse --verify refs/heads/chore/copier-update 2>/dev/null)
+  done
+  # Lines that only look like markers do not stop it.
+  git -C near-markers.git show chore/copier-update:README.md | has -qxF '<<<<<<<< x'
   # With Issues turned off and no App, a workflow change fails the run with both remedies named,
   # in the log and the step summary: no issue, no push.
   test -e issue-no-issues.failed
