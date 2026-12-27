@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Print a hash of every file at REV but .github/release-review, which holds this hash for
+# Print a hash of every file at REV but .github/release-review, which holds this hash and
 # the commit the release review last covered. With --check, exit 1 unless the stamp at REV
 # matches REV's hash: tag-release.sh and the release workflow both run that check, so a
 # tag pushed by hand is refused too.
@@ -33,32 +33,26 @@ reviewed=$(git show "$rev:.github/release-review" 2>/dev/null) || {
   echo "no release review recorded: review the release, then run just review-stamp and merge it" >&2
   exit 1
 }
-# The file holds one object id (SHA-1 or SHA-256) and a newline, as just review-stamp writes it.
-[[ $reviewed =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || {
-  echo ".github/release-review at $rev is not one hash on one line (an editor may have added a CR or spaces): run just review-stamp and merge it" >&2
+# The hash, then the commit it hashed, as just review-stamp writes them. Object ids are SHA-1
+# or SHA-256. An older stamp has no commit line.
+id='[0-9a-f]{40}([0-9a-f]{24})?'
+[[ $reviewed =~ ^$id($'\n'$id)?$ ]] || {
+  echo ".github/release-review at $rev is not a hash line and a commit line (an editor may have added a CR or spaces): run just review-stamp and merge it" >&2
   exit 1
 }
 current=$(stamp "$rev") || {
   echo "can't hash $rev for the release review check" >&2
   exit 1
 }
-[[ $reviewed == "$current" ]] && exit 0
+[[ $(sed -n 1p <<<"$reviewed") == "$current" ]] && exit 0
 
-# Name the commit to diff from. A shallow clone, as in a workflow, lacks the history for it.
-since=
-if [ "$(git rev-parse --is-shallow-repository)" = false ]; then
-  since=$(git log -1 --format=%h "$rev" -- .github/release-review)
-fi
-if [ -z "$since" ]; then
-  echo "the tree changed after the release review stamp: review the change, then run just review-stamp and merge it" >&2
+stamped=$(sed -n 2p <<<"$reviewed")
+if [ -z "$stamped" ]; then
+  # From the parent, since a release workflow checks a commit that already has the new tag.
+  prev=$(git describe --tags --abbrev=0 --match 'v*' "$rev^" 2>/dev/null) || prev=
+  echo "the tree changed after the release review, and its stamp names no commit: review the whole release${prev:+ (git diff $prev $rev)} again, then run just review-stamp and merge it" >&2
   exit 1
 fi
-# A stamp squash-merged onto a main that moved meanwhile carries the other change in its
-# own commit, so a diff from it would show nothing.
-if [[ $(git show "$since:.github/release-review") != "$(stamp "$since")" ]]; then
-  prev=$(git describe --tags --abbrev=0 --match 'v*' "$rev" 2>/dev/null) || prev=
-  echo "the stamp commit $since also holds changes the review did not see: review the whole release${prev:+ (git diff $prev $rev)} again, then run just review-stamp and merge it" >&2
-  exit 1
-fi
-echo "the tree changed after the release review: review git diff $since $rev, then run just review-stamp and merge it" >&2
+# A squash merge leaves that commit off main, so a fresh clone has to fetch it by id.
+echo "the tree changed after the release review: run git fetch origin $stamped, review git diff $stamped $rev, then run just review-stamp and merge it" >&2
 exit 1

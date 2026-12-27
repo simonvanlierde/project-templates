@@ -38,9 +38,30 @@ git add .github/release-review
 git commit -q -m stamp
 expect 0 '' --check HEAD
 good=$(cat .github/release-review)
-for bad in "$good"$'\r' "$good  "; do
+# The stamp may name the commit it hashed on a second line, and nothing after it.
+both=$good$'\n'$(git rev-parse HEAD~1)
+printf '%s\n' "$both" >.github/release-review
+git commit -q -am 'name the commit'
+expect 0 '' --check HEAD
+for bad in "$good"$'\r' "$good  " "$both"$'\r' "$good"$'\n'"main" "$both"$'\n'"$good"; do
   printf '%s\n' "$bad" >.github/release-review
   git commit -q -am 'edit the stamp'
-  expect 1 ".github/release-review at HEAD is not one hash on one line (an editor may have added a CR or spaces): run just review-stamp and merge it" --check HEAD
+  expect 1 ".github/release-review at HEAD is not a hash line and a commit line (an editor may have added a CR or spaces): run just review-stamp and merge it" --check HEAD
 done
+# A stamp with no commit line names the tag before REV, not one on REV itself.
+printf '%s\n' "$good" >.github/release-review
+git commit -q -am 'an older stamp'
+git tag v0.1.0
+echo b >a.txt
+git commit -q -am 'after the stamp'
+git tag v0.2.0
+expect 1 'the tree changed after the release review, and its stamp names no commit: review the whole release (git diff v0.1.0 HEAD) again, then run just review-stamp and merge it' --check HEAD
+# One with a commit line names that commit, and how to get it.
+stamped=$(git rev-parse HEAD)
+printf '%s\n%s\n' "$(bash "$script")" "$stamped" >.github/release-review
+git commit -q -am 'stamp'
+expect 0 '' --check HEAD
+echo c >a.txt
+git commit -q -am 'after the stamp'
+expect 1 "the tree changed after the release review: run git fetch origin $stamped, review git diff $stamped HEAD, then run just review-stamp and merge it" --check HEAD
 echo "review-stamp.sh tests passed"

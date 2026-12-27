@@ -1,0 +1,14 @@
+# lychee reads this file from the repository root, in the lychee git hook and in links.yml.
+{% raw %}
+# lychee percent-encodes `{` as %7B and keeps `%`, so a Jinja expression in an HTML
+# template (href="{{ url_for(...) }}") reads as %7B%7B and a statement ({% ... %}) as
+# %7B%. Neither is a link until the app renders the page. A `{` before other encoded text,
+# such as the JSON in a badge URL (%7B%22), stays checked.
+{%- endraw %}
+exclude = ['%7B(%7B|%[^0-9A-F])']
+{%- if web_app %}
+{%- set public = ts_prefix ~ 'public' %}
+
+# Vite serves root-relative static assets from {{ public }}/.
+root_dir = "{{ public }}"
+{%- endif %}
