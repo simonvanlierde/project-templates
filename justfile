@@ -37,9 +37,17 @@ render-diff ref="main":
 
 # Stamp a hash of every file in HEAD after the release review; tag-release.sh and the release workflow refuse a tree that changed since.
 review-stamp:
-    template/.github/scripts/review-stamp.sh >.github/release-review
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if template/.github/scripts/review-stamp.sh --check HEAD 2>/dev/null; then
+        echo "The release review stamp already matches HEAD: nothing to commit"
+        exit 0
+    fi
+    # The commit goes on the second line, so the tag step can name the diff since the review.
+    stamp=$(template/.github/scripts/review-stamp.sh)
+    printf '%s\n%s\n' "$stamp" "$(git rev-parse HEAD)" >.github/release-review
     git add .github/release-review
-    if git diff --cached --quiet -- .github/release-review; then echo "The release review stamp already matches HEAD: nothing to commit"; else git commit -s -m "chore: record the release review" -- .github/release-review; fi
+    git commit -s -m "chore: record the release review" -- .github/release-review
 
 # Write the Levels table in docs/levels.md from levels.toml; `--check` fails when it is stale.
 levels-doc *args:

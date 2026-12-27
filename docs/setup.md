@@ -108,7 +108,7 @@ gh api -X PUT repos/OWNER/REPO/actions/permissions -F enabled=true -f allowed_ac
    compare links, and commits. For a web app, it also updates `package.json` in the same
    commit.
 3. Review everything the release ships and fix any issues until a pass finds nothing. Then
-   run `just review-stamp`, which commits `.github/release-review`, a hash of every file.
+   run `just review-stamp`, which commits `.github/release-review`, a hash of every file and the commit it covers.
    The stamp proves the tree has not changed since it was made, not that anyone reviewed it.
 4. Merge both commits to `main`, then run `just release X.Y.Z` again on up-to-date `main`.
    It refuses a `main` with no stamp or changes after the stamp, and names the diff to
