@@ -246,7 +246,7 @@ for r in y compose-astro; do
 done
 test ! -e compose-site/.github/workflows/advisories.yml
 # A root package.json the project added (rp) gets the npm ecosystem and a weekly audit at the
-# root; without one (ds) there is neither.
+# root; without one (ds), or with one that npm installs (rn), there is neither.
 wf=rp/.github/workflows/advisories.yml
 root_job=$(sed -n '/^  root:$/,/^  notify:$/p' "$wf")
 grep -qx '      - run: pnpm audit --audit-level=moderate' <<<"$root_job"
@@ -254,8 +254,10 @@ grep -qx '      - run: pnpm audit --audit-level=moderate' <<<"$root_job"
 grep -qx '    needs: \[.*'"'"'root'"'"'\]' "$wf"
 grep -A1 -x '  - package-ecosystem: npm' rp/.github/dependabot.yml | has -qx '    directory: /'
 grep -qx 'node_modules/' rp/.gitignore
-(lacks -q '^  root:' ds/.github/workflows/advisories.yml)
-(lacks -q 'package-ecosystem: npm' ds/.github/dependabot.yml)
+for r in ds rn; do
+  (lacks -q '^  root:' "$r/.github/workflows/advisories.yml")
+  (lacks -q 'package-ecosystem: npm' "$r/.github/dependabot.yml")
+done
 (lacks -q '^  site:' a/.github/workflows/advisories.yml)
 grep -qx '## \[Unreleased\]' a/CHANGELOG.md
 # Decision records default on for a web service (b), a data pipeline or web app (d) and a

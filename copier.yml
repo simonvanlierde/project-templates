@@ -1321,11 +1321,12 @@ compose_only:
   default: "{{ 'docker' in stacks and not docker_image }}"
 
 # Computed, not asked: a root package.json the project added itself, such as browser tests
-# for its docs. A ts package at the root is the template's own and already counted.
+# for its docs. Only one whose packageManager is pnpm: the audit job takes the pnpm version
+# from there. A ts package at the root is the template's own and already counted.
 root_pnpm:
   type: bool
   when: false
-  default: "{{ not ('ts' in stacks and ts_dir == '.') and _external_data.root_package | length > 0 }}"
+  default: "{{ not ('ts' in stacks and ts_dir == '.') and (_external_data.root_package.packageManager | default('')).startswith('pnpm@') }}"
 
 # Computed, not asked: a ts stack, the Astro site, the Starlight docs or a root package.json
 # of the project's own install Node packages with pnpm.

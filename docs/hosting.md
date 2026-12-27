@@ -279,7 +279,7 @@ updated page/config:
 | Starlight docs | `docs-site/public/og.png` | `OG` in `docs-site/astro.config.mjs` |
 
 The two site rows use the Playwright of the Starlight docs, or of a root `package.json` that
-lists it in `devDependencies`, when the project has either.
+lists it in `devDependencies` and sets `packageManager` to pnpm, when the project has either.
 
 Sites and docs sites need Node and pnpm installed for `just og-card`, even in a Python-only
 repo. If a repo has multiple targets, `just og-card` renders `docs/og-card.html` into each

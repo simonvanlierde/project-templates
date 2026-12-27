@@ -102,6 +102,7 @@ grep -qx '    pnpm install --frozen-lockfile' rp/justfile
 grep -qF 'pnpm exec playwright screenshot' rp/justfile
 (lacks -q 'pnpm dlx' st/justfile)
 (lacks -q 'pnpm dlx' rp/justfile)
+grep -qF 'pnpm dlx playwright@' rn/justfile
 grep -qF 'pnpm dlx playwright@' x/justfile
 grep -qx '<!-- project edit -->' r/docs/og-card.html
 grep -qF 'content="https://example-org.github.io/site-me/og.png"' y/site/src/layouts/Base.astro || grep -qF '"https://example-org.github.io/site-me/og.png"' y/site/src/layouts/Base.astro
