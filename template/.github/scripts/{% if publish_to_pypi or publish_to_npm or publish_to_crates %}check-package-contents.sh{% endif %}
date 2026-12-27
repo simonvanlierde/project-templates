@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Refuse a built package that lacks a file its list promises.
+# Usage: check-package-contents.sh LIST PACKAGE...
+# A PACKAGE is a wheel, an sdist, an npm tarball or a .crate. Each line of LIST is a file
+# inside the package: a wheel's own path, or for the tar formats the path below their one
+# top directory (name-version/ or package/). * matches any characters, / included. Blank
+# lines and lines that start with # are skipped. Exits 1 when a line matches no file, and
+# when the list promises nothing, so an emptied list cannot turn the check off.
+set -euo pipefail
+
+if [ "$#" -lt 2 ]; then
+  echo "usage: check-package-contents.sh LIST PACKAGE..." >&2
+  exit 2
+fi
+list=$1
+shift
+[ -f "$list" ] || {
+  echo "::error::$list is missing: it lists the files each package must hold"
+  exit 1
+}
+patterns=()
+bad=0
+# read trims the spaces around each line.
+while read -r pattern || [ -n "$pattern" ]; do
+  case $pattern in
+  '' | '#'*) continue ;;
+  # Tar listings may leave directories out while wheels list them, so a directory line
+  # would pass or fail by format. dir/* promises a file below it in every format.
+  */)
+    echo "::error::${list##*/} names the directory $pattern: write $pattern* to promise a file in it"
+    bad=1
+    ;;
+  *[!*?/]*) patterns+=("$pattern") ;;
+  *)
+    echo "::error::${list##*/} line $pattern matches any file, so it promises nothing"
+    bad=1
+    ;;
+  esac
+done <"$list"
+if [ "${#patterns[@]}" -eq 0 ]; then
+  echo "::error::${list##*/} promises no file: add one path per line"
+  exit 1
+fi
+[ "$bad" -eq 0 ] || exit 1
+
+missing=0
+for package in "$@"; do
+  name=${package##*/}
+  # Files only: one line per member, without directories.
+  case $package in
+  *.whl) files=$(unzip -Z1 "$package" | { grep -v '/$' || [ "$?" -eq 1 ]; }) ;;
+  *.tar.gz | *.tgz | *.crate)
+    # -tv starts each line with the member's type (d for a directory), in -t's order; the
+    # space paste adds keeps names apart from it.
+    listing=$(paste -d ' ' <(tar -tvzf "$package" | cut -c1) <(tar -tzf "$package"))
+    top=${listing#??}
+    top=${top%%[/$'\n']*}
+    files=
+    while IFS= read -r member; do
+      case ${member#??} in
+      "$top" | "$top"/*) ;;
+      *)
+        echo "::error::$name holds ${member#??} outside its top directory $top/"
+        exit 1
+        ;;
+      esac
+      case $member in
+      d*) ;;
+      *) files+=${member#??"$top"/}$'\n' ;;
+      esac
+    done <<<"$listing"
+    ;;
+  *)
+    echo "::error::$package is not a wheel, sdist, npm tarball or .crate"
+    exit 1
+    ;;
+  esac
+  for pattern in "${patterns[@]}"; do
+    found=
+    while IFS= read -r file; do
+      # shellcheck disable=SC2053 # the line is a glob
+      if [[ $file == $pattern ]]; then
+        found=1
+        break
+      fi
+    done <<<"$files"
+    if [ -z "$found" ]; then
+      echo "::error::$name lacks $pattern, which ${list##*/} promises"
+      missing=1
+    fi
+  done
+done
+exit "$missing"

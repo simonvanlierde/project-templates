@@ -5,10 +5,6 @@
   padding: 0;
 }
 
-.chooser [data-question] {
-  margin: 1.5em 0;
-}
-
 .chooser legend {
   font-weight: 700;
   margin-bottom: 0.6em;
@@ -30,22 +26,19 @@
   padding: 0.5em 0.75em;
 }
 
+/* The accent plum keeps 3:1 against the page in both schemes; the wider border takes
+   1px of padding so the label does not grow. */
 .chooser label:has(input:checked) {
   background: var(--md-accent-fg-color--transparent);
-  border-color: var(--md-primary-fg-color);
-}
-
-.chooser [data-question] > label {
-  font-weight: 700;
-  margin-bottom: 0.6em;
+  border: 2px solid var(--md-accent-fg-color);
+  padding: calc(0.5em - 1px) calc(0.75em - 1px);
 }
 
 .chooser input {
-  accent-color: var(--md-primary-fg-color);
+  accent-color: var(--md-accent-fg-color);
   flex: none;
 }
 
-.chooser select,
 .chooser [data-chooser-copy] {
   background: var(--md-default-bg-color);
   border: 1px solid var(--md-default-fg-color--light);
@@ -57,10 +50,6 @@
   padding: 0.5em 0.75em;
 }
 
-.chooser select {
-  width: 100%;
-}
-
 .chooser [data-chooser-copy] {
   cursor: pointer;
   font-weight: 700;
@@ -70,7 +59,7 @@
   background: var(--md-accent-fg-color--transparent);
 }
 
-.chooser :is(input, select, [data-chooser-copy]):focus-visible {
+.chooser :is(input, [data-chooser-copy]):focus-visible {
   outline: 2px solid var(--md-accent-fg-color);
   outline-offset: 3px;
 }
@@ -96,4 +85,13 @@
   position: absolute;
   white-space: nowrap;
   width: 1px;
+}
+
+/* The site's plum in place of the theme's blue note colour. */
+.md-typeset details.chooser-more {
+  background-color: var(--md-accent-fg-color--transparent);
+}
+
+.md-typeset .chooser-more > summary::before {
+  background-color: var(--md-accent-fg-color);
 }

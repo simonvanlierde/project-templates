@@ -47,7 +47,8 @@ assert.ok(urls.length > 1, "The sitemap lists no pages");
 const browser = await chromium.launch();
 const problems = [];
 try {
-  for (const colorScheme of ["light", "dark"]) {
+  // The two colour schemes run at once, each in its own context.
+  const checkScheme = async (colorScheme) => {
     const context = await browser.newContext({ colorScheme });
     await context.route("**/*", (route) => {
       if (new URL(route.request().url()).origin === origin) return route.continue();
@@ -89,7 +90,8 @@ try {
       .waitFor({ timeout: 5000 })
       .catch(() => problems.push(`${colorScheme}: "/" did not open the search`));
     await context.close();
-  }
+  };
+  await Promise.all(["light", "dark"].map(checkScheme));
 } finally {
   await browser.close();
   server.close();

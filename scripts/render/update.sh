@@ -645,6 +645,9 @@ sample_tpl=$out/sample-tpl
 sample_up=$out/sample-up
 mkdir -p "$sample_tpl"
 cp -R "$repo/copier.yml" "$repo/includes" "$repo/template" "$sample_tpl/"
+# The renders below predate the Starlight 404 page, which the second commit adds.
+starlight_404=("$sample_tpl"/template/*docs-site*/src/pages/404.astro)
+mv "${starlight_404[0]}" "$out/starlight-404.astro"
 # These throwaway repos have no remote, and a host commit hook can read such a repo as public: --no-verify.
 git_t=(git -C "$sample_tpl")
 "${git_t[@]}" init -q
@@ -690,9 +693,11 @@ find "$sample_tpl/template" -type f \( -name '*test_add.py*' -o -name '__init__.
   -o -path '*worker*/index.ts' -o -path '*worker*/index.test.ts' -o -path '*worker*/index.mjs' \
   -o -path '*worker*/index.test.mjs' -o -name 'index.astro.jinja' -o -name 'about.md' \
   -o -name '0001-start-from-project-templates.md.jinja' \) -exec sh -c 'echo "// changed upstream" >>"$1"' _ {} \;
-"${git_t[@]}" commit -q --no-verify -am "change the samples"
+mv "$out/starlight-404.astro" "${starlight_404[0]}"
+"${git_t[@]}" add -A
+"${git_t[@]}" commit -q --no-verify -m "change the samples, add the Starlight 404 page"
 # shellcheck disable=SC2031 # COPIER_VERSION is set at file top
-uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --defaults --vcs-ref=HEAD "$sample_up" >"$out/sample-up.log" 2>&1
+uvx --exclude-newer "1 week" "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --defaults --vcs-ref=HEAD "$sample_up" >"$out/sample-up.log" 2>&1
 grep -q 'Updating to template version' "$out/sample-up.log"
 back=$(cd "$sample_up" && for f in "${samples[@]}"; do if [ -e "$f" ]; then echo "$f"; fi; done)
 test -z "$back" || {
@@ -701,12 +706,15 @@ test -z "$back" || {
 }
 for f in "${owned[@]}"; do test -f "$sample_up/$f"; done
 # shellcheck disable=SC2031 # COPIER_VERSION is set at file top
-uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --defaults --vcs-ref=HEAD "$sample_up-docs" >"$out/sample-up-docs.log" 2>&1
+uvx --exclude-newer "1 week" "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --defaults --vcs-ref=HEAD "$sample_up-docs" >"$out/sample-up-docs.log" 2>&1
 for f in "${owned_docs[@]}"; do test -f "$sample_up-docs/$f"; done
+# A site made before the 404 page does not get it: its own astro.config.mjs keeps Starlight's
+# 404 route, which the page would collide with.
+test ! -e "$sample_up-docs/docs-site/src/pages/404.astro"
 grep -qxF 'Sitemap: https://example.org/docs/sitemap.xml' "$sample_up/docs/robots.txt"
 grep -qxF 'Sitemap: https://example.org/docs/sitemap-index.xml' "$sample_up-docs/docs-site/public/robots.txt"
 # shellcheck disable=SC2031 # COPIER_VERSION is set at file top
-uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --defaults --vcs-ref=HEAD "$sample_up-bin" >"$out/sample-up-bin.log" 2>&1
+uvx --exclude-newer "1 week" "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --defaults --vcs-ref=HEAD "$sample_up-bin" >"$out/sample-up-bin.log" 2>&1
 grep -qx 'fn main() {}' "$sample_up-bin/src/main.rs"
 grep -qxF 'If src/main.rs is your own, remove serde_json and jsonschema from Cargo.toml unless it uses them.' "$out/sample-up-bin.log"
 
@@ -848,7 +856,7 @@ PYTEST
   "${git_extras[@]}" add copier.yml includes template
   "${git_extras[@]}" commit -qm extras
   # shellcheck disable=SC2329 # bg runs it.
-  update_in() { cd "$1" && uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --vcs-ref=HEAD --defaults --quiet; }
+  update_in() { cd "$1" && uvx --exclude-newer "1 week" "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --vcs-ref=HEAD --defaults --quiet; }
   for selection in extras-all extras-some extras-none extras-rust level-silver level-none; do bg update_in "$out/$selection"; done
   bg_wait
   uv run --no-project --with pyyaml python - "$out" <<'PYTEST'
@@ -911,7 +919,7 @@ PYTEST
   cp -R "$repo/copier.yml" "$repo/includes" "$repo/template" "$early_tpl/"
   "${git_early[@]}" add -A
   "${git_early[@]}" commit -qm extras
-  (cd "$early_rust" && uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --vcs-ref=HEAD --defaults --quiet --data rust_version=1.96.0)
+  (cd "$early_rust" && uvx --exclude-newer "1 week" "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --vcs-ref=HEAD --defaults --quiet --data rust_version=1.96.0)
   grep -qx 'level: standard' "$early_rust/.copier-answers.yml"
   (lacks -q platforms "$early_rust/.copier-answers.yml")
   test ! -e "$early_rust/.github/workflows/platforms.yml"
@@ -930,7 +938,7 @@ PYTEST
   git -C "$out/extras-all" -c core.hooksPath=/dev/null commit -qm migrated
   (
     cd "$out/extras-all"
-    uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --vcs-ref=HEAD --defaults --quiet --data 'extras=[]'
+    uvx --exclude-newer "1 week" "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --vcs-ref=HEAD --defaults --quiet --data 'extras=[]'
   )
   grep -qx 'extras: \[\]' "$out/extras-all/.copier-answers.yml"
   test ! -e "$out/extras-all/.github/workflows/cold-install.yml"
@@ -968,7 +976,7 @@ grep -qF 'cannot limit branches either' "$out/d/justfile"
   cp -R "$repo/includes" "$repo/template" "$win_tpl/"
   "${git_win[@]}" add -A copier.yml includes template
   "${git_win[@]}" commit -qm platforms
-  (cd "$p" && uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --vcs-ref=HEAD --defaults --quiet)
+  (cd "$p" && uvx --exclude-newer "1 week" "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --vcs-ref=HEAD --defaults --quiet)
   sed -n '/^extras:/,/^[a-z_]*:/p' "$p/.copier-answers.yml" | has -qx -- '- cold_install'
   sed -n '/^extras:/,/^[a-z_]*:/p' "$p/.copier-answers.yml" | has -qx -- '- platforms'
   (lacks -q python_windows "$p/.copier-answers.yml")
@@ -1007,7 +1015,7 @@ grep -qF 'cannot limit branches either' "$out/d/justfile"
   "${git_engine[@]}" commit -qm engine
   for stack in rust ts; do
     p=$out/engine-$stack
-    (cd "$p" && uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --vcs-ref=HEAD --defaults --quiet)
+    (cd "$p" && uvx --exclude-newer "1 week" "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --vcs-ref=HEAD --defaults --quiet)
     grep -qx 'docs_engine: zensical' "$p/.copier-answers.yml"
     test -f "$p/zensical.toml"
     test -f "$p/docs/assets/docs.css"
@@ -1057,7 +1065,7 @@ grep -qF 'cannot limit branches either' "$out/d/justfile"
   for p in compose-ctl compose-del py-del ts-docs; do
     flags=(--conflict rej)
     if [ "$p" = ts-docs ]; then flags+=(--data 'extras=[docs_site]'); fi
-    (cd "$out/$p" && uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --vcs-ref=HEAD --defaults --quiet "${flags[@]}")
+    (cd "$out/$p" && uvx --exclude-newer "1 week" "copier${COPIER_VERSION:+@$COPIER_VERSION}" update --vcs-ref=HEAD --defaults --quiet "${flags[@]}")
     (! git -C "$out/$p" diff --quiet -- .copier-answers.yml)
     rej=$(find "$out/$p" -name '*.rej')
     test -z "$rej" || {

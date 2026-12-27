@@ -40,6 +40,8 @@ export default defineConfig({
 {%- endif %}
       social: [{ icon: "github", label: "{{ project_name }} on GitHub", href: REPO }],
       editLink: { baseUrl: `${REPO}/edit/main/docs/` },
+      // src/pages/404.astro is the 404 page.
+      disable404Route: true,
       // Expressive Code adds an inline script and a `style` attribute to every token.
       expressiveCode: false,
       customCss: ["../docs/assets/docs-tokens.css", "./src/styles/docs.css"],

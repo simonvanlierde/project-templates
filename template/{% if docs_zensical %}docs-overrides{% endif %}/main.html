@@ -25,3 +25,16 @@
   <meta name="twitter:card" content="summary_large_image">
   {%- endif %}
 {% endblock %}
+
+{#- The theme titles the homepage "name - name"; this one is the bare site name. #}
+{% block htmltitle %}
+  {%- set home = false %}
+  {%- if page is defined and page.canonical_url is defined and page.canonical_url %}
+  {%- set home = page.canonical_url == (config.site_url if config.site_url[-1:] == "/" else config.site_url ~ "/") %}
+  {%- endif %}
+  {%- if home %}
+  <title>{{ config.site_name }}</title>
+  {%- else %}
+  {{ super() }}
+  {%- endif %}
+{% endblock %}

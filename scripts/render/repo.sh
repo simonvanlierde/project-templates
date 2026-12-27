@@ -369,7 +369,7 @@ grep -qx '      render: shell' a/.github/ISSUE_TEMPLATE/bug.yml
 # The browser field covers the environment question on the web form.
 (lacks -q 'id: environment' d/.github/ISSUE_TEMPLATE/bug.yml)
 grep -qx '    id: environment' a/.github/ISSUE_TEMPLATE/bug.yml
-uvx check-jsonschema --builtin-schema vendor.github-issue-forms \
+uvx --exclude-newer "1 week" --from "check-jsonschema==${CHECK_JSONSCHEMA_VERSION:-$(ci_pin CHECK_JSONSCHEMA_VERSION)}" check-jsonschema --builtin-schema vendor.github-issue-forms \
   a/.github/ISSUE_TEMPLATE/bug.yml d/.github/ISSUE_TEMPLATE/bug.yml
 # Levels (docs/levels.md): standard, the default for a public repo (a, m), adds the
 # test policy and a coding-standards line per stack; community (h) also adds the governance,
@@ -398,6 +398,13 @@ for heading in 'Threat model' 'Trust boundaries' 'Secure design principles' 'Wea
   grep -qx "## $heading" h/docs/assurance-case.md
 done
 test "$(wc -l <h/docs/assurance-case.md)" -le 60
+# W2 names the advisory scan wherever advisories.yml renders: a Compose-only repo has one
+# for Starlight docs (cr) and none beside a plain site (compose-site).
+# shellcheck disable=SC2016 # literal backticks in the Markdown row
+grep -qxF '| W2 | A dependency with a known vulnerability | Lockfiles, a weekly advisory scan | `.github/workflows/advisories.yml` |' cr/docs/assurance-case.md
+test -f cr/.github/workflows/advisories.yml
+grep -qxF '| W2 | A dependency with a known vulnerability | Lockfiles | TODO |' compose-site/docs/assurance-case.md
+test ! -e compose-site/.github/workflows/advisories.yml
 grep -qF '| Maintainer |' h/GOVERNANCE.md
 grep -q "linked to \[the open issue\](https://github.com/example-org/example/issues)" h/docs/roadmap.md
 # A public reader sees no TODO: the render fills the rows it knows, the claims it cannot make

@@ -6,8 +6,9 @@ name: rust release
 # https://crates.io/crates/{{ crate_name }}/settings for repo {{ github_user }}/{{ slug }},
 # workflow `rust-release.yml`, environment `crates`.
 #
-# Trusted publishing cannot create a crate: publish 0.1.0 by hand first
-# (`cargo publish` with a short-lived API token), then add the publisher.
+# Trusted publishing cannot create a crate: publish the scaffold as 0.0.0 by hand first
+# (`cargo publish` with a short-lived API token), then add the publisher. The checklist
+# in .github/first-release.md has the steps.
 #
 # In the repo's Settings > Environments, limit `crates` to tags matching `v*` and add
 # yourself as a required reviewer. Otherwise anyone who can push a branch can
@@ -56,6 +57,9 @@ jobs:
     timeout-minutes: 20
     outputs:
       notes: {% raw %}${{ steps.notes.outputs.sha256 }}{% endraw %}
+{%- if public %}
+      digest: {% raw %}${{ steps.digest.outputs.value }}{% endraw %}
+{%- endif %}
 {%- if rust_dir != '.' %}
     defaults:
       run:
@@ -115,16 +119,12 @@ jobs:
       # Builds the crate from its packaged files, as crates.io users get it, and refuses
       # missing metadata or a dirty tree.
       - run: cargo package --locked --target-dir "$RUNNER_TEMP/package-target"
-{%- if public %}
-{%- if rust_kind == 'library' %}
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
-        with:
-          name: crate
-          path: {% raw %}${{ runner.temp }}{% endraw %}/package-target/package/{{ crate_name }}-*.crate
-          if-no-files-found: error
-{%- endif %}
+      # Every file .github/crate-contents.txt promises, before upload.
+      - name: check the package contents
+        run: |
+          "$GITHUB_WORKSPACE/.github/scripts/check-package-contents.sh" "$GITHUB_WORKSPACE/.github/crate-contents.txt" "$RUNNER_TEMP"/package-target/package/{{ crate_name }}-*.crate
+{%- if public %}
 
       - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
         if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
@@ -152,6 +152,21 @@ jobs:
           jq -r '.resolve.root as $root | if $root == null then error("Cargo metadata has no root package") else .packages[] | select(.id == $root) | .dependencies[] | select(.kind == null) | .name end' <<<"$metadata" |
             "$GITHUB_WORKSPACE/.github/scripts/check-sbom.sh" "sbom/$name.json" 1.5
 
+      # What publish attests must be what was built here, recorded before any upload: one
+      # hash:name pair per file{{ ', and the binaries job adds the archives' if rust_kind == 'binary' }}.
+      - id: digest
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
+        run: echo "value=$(sha256sum {{ '"$RUNNER_TEMP"/package-target/package/' ~ crate_name ~ '-*.crate ' if rust_kind == 'library' }}sbom/* | awk '{ sub(/.*\//, "", $2); print $1 ":" $2 }' | xargs)" >>"$GITHUB_OUTPUT"
+{%- if rust_kind == 'library' %}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
+        with:
+          name: crate
+          path: {% raw %}${{ runner.temp }}{% endraw %}/package-target/package/{{ crate_name }}-*.crate
+          if-no-files-found: error
+{%- endif %}
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
         with:
@@ -164,6 +179,14 @@ jobs:
     needs: build
     runs-on: {% raw %}${{ matrix.os }}{% endraw %}
     timeout-minutes: 20
+{%- if public %}
+    # Each target sets only its own output, so the four never overwrite each other.
+    outputs:
+      x86_64-unknown-linux-gnu: {% raw %}${{ steps.digest.outputs.x86_64-unknown-linux-gnu }}{% endraw %}
+      aarch64-unknown-linux-gnu: {% raw %}${{ steps.digest.outputs.aarch64-unknown-linux-gnu }}{% endraw %}
+      aarch64-apple-darwin: {% raw %}${{ steps.digest.outputs.aarch64-apple-darwin }}{% endraw %}
+      x86_64-pc-windows-msvc: {% raw %}${{ steps.digest.outputs.x86_64-pc-windows-msvc }}{% endraw %}
+{%- endif %}
     strategy:
       fail-fast: true
       matrix:
@@ -259,6 +282,17 @@ jobs:
           [ "$host" = "$TARGET" ] || { echo "::notice::$TARGET does not run on $host, so its --version is not checked"; exit 0; }
           got=$("$unpacked/$binary" --version)
           [ "${got##* }" = "${TAG#v}" ] || { echo "::error::$TARGET reports '$got', not ${TAG#v}"; exit 1; }
+{%- if public %}
+
+      - id: digest
+        env:
+          TARGET: {% raw %}${{ matrix.target }}{% endraw %}
+        run: |-
+          set -euo pipefail
+          # Not every runner image has both sha256sum and shasum.
+          if command -v sha256sum >/dev/null; then sum=(sha256sum); else sum=(shasum -a 256); fi
+          echo "$TARGET=$(cd dist && "${sum[@]}" -- * | awk '{ print $1 ":" $2 }')" >>"$GITHUB_OUTPUT"
+{%- endif %}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -303,6 +337,21 @@ jobs:
         with:
           name: sbom
           path: dist/
+      - name: refuse a package that changed after the build
+        if: {% raw %}${{ !github.event.repository.private }}{% endraw %}
+        env:
+          EXPECTED: >-
+            {% raw %}${{ needs.build.outputs.digest }}{% endraw %}
+{%- if rust_kind == 'binary' %}
+{%- for target in ['x86_64-unknown-linux-gnu', 'aarch64-unknown-linux-gnu', 'aarch64-apple-darwin', 'x86_64-pc-windows-msvc'] %}
+            {% raw %}${{ needs.binaries.outputs.{% endraw %}{{ target }}{% raw %} }}{% endraw %}
+{%- endfor %}
+{%- endif %}
+        run: |-
+          set -euo pipefail
+          want=$(xargs -n1 <<<"$EXPECTED" | LC_ALL=C sort)
+          got=$(cd dist && sha256sum -- * | awk '{ print $1 ":" $2 }' | LC_ALL=C sort)
+          [ "$got" = "$want" ] || { echo "::error::a file in dist/ changed after the build"; exit 1; }
       # A signed build-provenance attestation per file, so anyone can check where it was
       # built: `gh attestation verify <file> --repo <owner>/<repo>`.
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2

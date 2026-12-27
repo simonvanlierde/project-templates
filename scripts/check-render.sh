@@ -165,7 +165,7 @@ copier_pin=$(pin copier_version)
 # shellcheck disable=SC2034 # read in scripts/render/
 howfairis_pin=$(pin howfairis_version)
 # shellcheck disable=SC2034 # read in scripts/render/
-copier=(uvx "copier${COPIER_VERSION:+@$COPIER_VERSION}" copy --defaults --overwrite)
+copier=(uvx --exclude-newer "1 week" "copier${COPIER_VERSION:+@$COPIER_VERSION}" copy --defaults --overwrite)
 
 render=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/render
 if grep -nE '(^|[^|])\| *grep -[a-zA-Z]*q' "$render"/*.sh >&2; then

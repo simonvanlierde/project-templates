@@ -1,0 +1,11 @@
+# Files the npm tarball must hold, one path per line as it sits below package/; * matches
+# any characters, / included. The release build fails when one is missing, before anything
+# is signed or uploaded (.github/scripts/check-package-contents.sh). This list is yours:
+# copier update leaves it alone. Add a line for each data file the package must ship.
+package.json
+dist/index.js
+dist/index.d.ts
+README.md
+{%- if license != 'none' %}
+LICENSE
+{%- endif %}

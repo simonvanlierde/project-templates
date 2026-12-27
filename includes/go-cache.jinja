@@ -1,15 +1,23 @@
-{#- A library has no go.sum to name the govulncheck it runs, so its key does. -#}
+{#- The key names the Go version and each tool `go run` compiles at a pinned version
+    (govulncheck in a library, which has no go.sum to name it; osv-scanner where the
+    license check runs), so a bump of either saves a fresh cache. -#}
 {% macro go_cache(prefix) -%}
+{%- set key_prefix = ['go-${{ runner.os }}', '${{ steps.go-env.outputs.version }}']
+  + (['govulncheck-' ~ govulncheck_version] if go_kind == 'library' else [])
+  + (['osv-' ~ osv_scanner_version] if license != 'none' else []) -%}
 - id: go-env
   working-directory: {{ prefix or '.' }}
   run: |
     modcache=$(go env GOMODCACHE)
     buildcache=$(go env GOCACHE)
+    version=$(go env GOVERSION)
     test -n "$modcache"
     test -n "$buildcache"
+    test -n "$version"
     {
       echo "modcache=$modcache"
       echo "buildcache=$buildcache"
+      echo "version=$version"
     } >> "$GITHUB_OUTPUT"
 - id: go-cache
   uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -17,6 +25,6 @@
     path: |
       {% raw %}${{ steps.go-env.outputs.modcache }}{% endraw %}
       {% raw %}${{ steps.go-env.outputs.buildcache }}{% endraw %}
-    key: go-{% raw %}${{ runner.os }}-{% endraw %}{{ 'govulncheck-' ~ govulncheck_version ~ '-' if go_kind == 'library' }}{% raw %}${{ hashFiles('{% endraw %}{{ prefix }}go.mod{% raw %}', '{% endraw %}{{ prefix }}go.sum{% raw %}') }}{% endraw %}
-    restore-keys: go-{% raw %}${{ runner.os }}-{% endraw %}
+    key: {{ key_prefix | join('-') }}-{% raw %}${{ hashFiles('{% endraw %}{{ prefix }}go.mod{% raw %}', '{% endraw %}{{ prefix }}go.sum{% raw %}') }}{% endraw %}
+    restore-keys: {{ key_prefix | join('-') }}-
 {%- endmacro %}

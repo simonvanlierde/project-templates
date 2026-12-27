@@ -10,7 +10,8 @@ follows the [code of conduct](CODE_OF_CONDUCT.md).
 ## Set up and check
 
 [DEVELOPMENT.md](DEVELOPMENT.md) says how to install the tools, render an untagged change,
-and run `just check`.
+and run `just check`. [ARCHITECTURE.md](ARCHITECTURE.md) shows how the questions, the
+template files and the checks fit together.
 
 The hooks in [.pre-commit-config.yaml](.pre-commit-config.yaml) are the coding standards:
 shellcheck and shfmt for shell, yamllint and yamlfmt for YAML, rumdl for Markdown,
@@ -19,11 +20,10 @@ projects' own linters, such as ruff and biome, run in CI on each render.
 
 ## Add a test with each change
 
-A change comes with tests. One that adds a question, an answer, or a generated file adds
-the test that proves it in the same pull request: a case in `scripts/render/`, which
-`scripts/check-render.sh` runs, or a step in the CI job for that stack. A bug fix adds a
-test that fails without the fix. Fix each warning a hook or linter gives, or silence it
-where it occurs and say why.
+A change comes with tests. One that adds a question, an answer, or a generated file
+follows the [Add a question](DEVELOPMENT.md#add-a-question) checklist, which says where
+its render and its checks go. A bug fix adds a test that fails without the fix. Fix each
+warning a hook or linter gives, or silence it where it occurs and say why.
 
 ## Write pull requests for any reader
 
@@ -59,9 +59,11 @@ the right to submit it under the MIT license
 
 ## How pull requests merge
 
-A ruleset on `main` requires the `ci ok`, `git hooks`, `renovate extract` and `DCO sign-off`
-checks. GitHub's auto-merge lands a pull request once they pass, which is also how Renovate's
-non-major updates merge.
+A ruleset on `main` requires two checks: `DCO sign-off`, and `ci ok`, which passes only
+when every job in `.github/workflows/ci.yml` passes. Those jobs include `git hooks`,
+`renovate extract`, the render checks and each stack's own job. GitHub's auto-merge
+lands a pull request once both checks pass, which is also how Renovate's non-major
+updates merge.
 
 ## Who maintains this
 

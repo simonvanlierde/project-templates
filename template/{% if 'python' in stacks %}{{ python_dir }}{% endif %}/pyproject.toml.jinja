@@ -1,7 +1,7 @@
 {#- `readme` and `license-files` resolve against this file's directory and cannot
-    escape it. A nested package therefore gets its own README and drops
-    license-files instead of pointing at an unreachable LICENSE. The SPDX
-    expression below still records the license. -#}
+    escape it. A nested package therefore gets its own README, and its own copy of
+    LICENSE when it is published; an unpublished one drops license-files. The SPDX
+    expression below records the license either way. -#}
 [project]
 name = "{{ slug }}"
 version = "0.1.0"
@@ -11,7 +11,7 @@ requires-python = ">={{ python_min if python_kind == 'library' else python_versi
 authors = [{ name = {{ author_name | to_json }}, email = {{ author_email | to_json }} }]
 {%- if license != 'none' %}
 license = "{{ license }}"
-{%- if python_dir == '.' %}
+{%- if python_dir == '.' or publish_to_pypi %}
 license-files = ["LICENSE"]
 {%- endif %}
 {%- endif %}
@@ -177,7 +177,13 @@ error-on-warning = false
 # failures, so a deprecation shows up in CI, not after the upgrade that removes it.
 [tool.pytest]
 minversion = "9.0"
+{%- if 'live' in extras %}
+# Tests marked live call real services: `just py-live` and the weekly live.yml run them.
+addopts = ["-ra", "--import-mode=importlib", "-m", "not live"]
+markers = ["live: calls a real external service; deselected unless run with -m live"]
+{%- else %}
 addopts = ["-ra", "--import-mode=importlib"]
+{%- endif %}
 testpaths = ["tests"]
 strict = true
 {% if python_kind == 'web-service' -%}
@@ -213,7 +219,7 @@ PC902 = "the hooks run in CI's checks workflow, not on pre-commit.ci"
 PC903 = "the hooks run in CI's checks workflow, not on pre-commit.ci"
 {%- if license == 'none' %}
 PY003 = "no license yet (license=none)"
-{%- elif python_dir != '.' %}
+{%- elif python_dir != '.' and not publish_to_pypi %}
 PY003 = "LICENSE sits at the repo root, out of reach of license-files (see the top of this file)"
 {%- endif %}
 {%- if python_dir != '.' %}

@@ -136,7 +136,9 @@ gh api -X PUT repos/OWNER/REPO/actions/permissions -F enabled=true -f allowed_ac
   (including `output.schema.json` when present), check `--version` where runnable, and
   verify attestations before publishing.
 - **npm (`ts-release.yml`):** publishes to npm. Creates the GitHub release only when neither
-  PyPI nor crates.io is enabled.
+  PyPI nor crates.io is enabled. The two workflows run on their own, so PyPI or crates.io can
+  take the version while npm fails. Re-run the npm job if the cause has passed. A fix that
+  needs a new commit needs a new patch tag, because the other registry keeps this version.
 - **No registry enabled:** `release.yml` creates the GitHub release from `CHANGELOG.md`.
 
 ### Extra Python release assets
@@ -177,7 +179,9 @@ dependencies ([decision 0013](decisions/0013-native-package-manager-sboms.md)).
 
 1. Configure trusted publishers on [pypi.org](https://pypi.org/manage/account/publishing/),
    [npmjs.com](https://docs.npmjs.com/trusted-publishers/), or crates.io (`just repo-settings`
-   prints the crates.io URL). For npm and crates.io, publish `0.1.0` manually first.
+   prints the crates.io URL). Trusted publishing cannot create an npm package or a crate, so
+   publish the scaffold as `0.0.0` by hand first. Then run `just release 0.1.0`.
+   `.github/first-release.md` has the commands.
 2. Turn on publishing in Copier:
 
    ```sh
@@ -218,9 +222,10 @@ Notes:
 
 ### First release
 
-Public citable projects, `standard`/`community` projects, and repos with `publish_to_pypi`
-or `publish_to_crates` get `.github/first-release.md`. It lists only the one-time release
-steps your answers need: signing key, PyPI or crates.io trusted publishing, Zenodo,
+Public citable projects, `standard`/`community` projects, and repos with `publish_to_pypi`,
+`publish_to_crates` or `publish_to_npm` get `.github/first-release.md`. It lists only the
+one-time release steps your answers need: signing key, PyPI trusted publishing, the `0.0.0`
+hand-publish and trusted publisher for crates.io or npm, Zenodo,
 [Software Heritage](https://archive.softwareheritage.org/save/),
 [Research Software Directory](https://research-software-directory.org), and the OpenSSF
 Best Practices badge.

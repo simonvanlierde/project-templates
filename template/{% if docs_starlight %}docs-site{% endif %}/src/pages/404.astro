@@ -1,0 +1,12 @@
+---
+// Old doc URLs land here, so the page offers the ways back in. astro.config.mjs turns off
+// Starlight's own 404 route, which looks for a docs/404.md and warns on every build without one.
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+---
+
+<StarlightPage frontmatter={{ title: "Page not found", template: "splash", editUrl: false, pagefind: false }}>
+  <p>
+    This page moved or never existed. Go to the <a href={import.meta.env.BASE_URL}>overview</a>, or search the docs
+    (press <kbd>/</kbd>).
+  </p>
+</StarlightPage>

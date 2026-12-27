@@ -36,6 +36,8 @@ env:
   JACTIONLINT_VERSION: 2.3.0
   # renovate: datasource=pypi depName=check-jsonschema
   CHECK_JSONSCHEMA_VERSION: 0.39.0
+  # renovate: datasource=pypi depName=pytest-cov
+  PYTEST_COV_VERSION: 7.1.0
   # renovate: datasource=pypi depName=rust-just
   JUST_VERSION: 1.59.0
   # renovate: datasource=npm depName=renovate
@@ -242,7 +244,7 @@ jobs:
         run: |
           set -euo pipefail
           printf '%s\n' "$ANSWERS" >"$RUNNER_TEMP/answers.yml"
-          uvx "copier@$COPIER_VERSION" copy --vcs-ref=HEAD --defaults --overwrite \
+          uvx --exclude-newer "1 week" "copier@$COPIER_VERSION" copy --vcs-ref=HEAD --defaults --overwrite \
             --data-file "$RUNNER_TEMP/answers.yml" . "$RUNNER_TEMP/proj"
 
       - &just
@@ -607,7 +609,7 @@ jobs:
           TAG=$(git describe --tags --abbrev=0)
           PROJ="$RUNNER_TEMP/proj"
           git init -q "$PROJ"
-          uvx "copier@$COPIER_VERSION" copy --vcs-ref="$TAG" --defaults --overwrite \
+          uvx --exclude-newer "1 week" "copier@$COPIER_VERSION" copy --vcs-ref="$TAG" --defaults --overwrite \
             --data project_name=update-me --data 'stacks=[python,ts,docker]' \
             --data python_dir=api . "$PROJ"
           # The answers name the GitHub source; point the update at the pushed commit.
@@ -616,7 +618,7 @@ jobs:
           git -C "$PROJ" add -A
           git -C "$PROJ" commit -qm scaffold
           # --conflict rej: the default inline markers would pass every check unseen.
-          uvx "copier@$COPIER_VERSION" update --vcs-ref=HEAD --defaults --conflict rej "$PROJ"
+          uvx --exclude-newer "1 week" "copier@$COPIER_VERSION" update --vcs-ref=HEAD --defaults --conflict rej "$PROJ"
           test -z "$(find "$PROJ" -name '*.rej' -print -quit)"
           grep -q '"attrs>=25' "$PROJ/api/pyproject.toml"
           cd "$PROJ/api" && just py-sync py-check
@@ -629,7 +631,7 @@ jobs:
           TAG=$(git describe --tags --abbrev=0)
           PROJ="$RUNNER_TEMP/pipe"
           git init -q "$PROJ"
-          uvx "copier@$COPIER_VERSION" copy --vcs-ref="$TAG" --defaults --overwrite \
+          uvx --exclude-newer "1 week" "copier@$COPIER_VERSION" copy --vcs-ref="$TAG" --defaults --overwrite \
             --data project_name=pipe-me --data 'stacks=[python]' --data python_kind=data-pipeline . "$PROJ"
           grep -qx 'python_kind: data-pipeline' "$PROJ/.copier-answers.yml"
           test -f "$PROJ/sources.toml"
@@ -637,7 +639,7 @@ jobs:
           (cd "$PROJ" && uv lock -q)
           git -C "$PROJ" add -A
           git -C "$PROJ" commit -qm scaffold
-          uvx "copier@$COPIER_VERSION" update --vcs-ref=HEAD --defaults --conflict rej "$PROJ"
+          uvx --exclude-newer "1 week" "copier@$COPIER_VERSION" update --vcs-ref=HEAD --defaults --conflict rej "$PROJ"
           test -z "$(find "$PROJ" -name '*.rej' -print -quit)"
           grep -qx 'python_kind: data-pipeline' "$PROJ/.copier-answers.yml"
           test -f "$PROJ/sources.toml"
@@ -651,7 +653,7 @@ jobs:
           set -euo pipefail
           PROJ="$RUNNER_TEMP/web"
           git init -q "$PROJ"
-          uvx "copier@$COPIER_VERSION" copy --vcs-ref=v0.12.0 --defaults --overwrite \
+          uvx --exclude-newer "1 week" "copier@$COPIER_VERSION" copy --vcs-ref=v0.12.0 --defaults --overwrite \
             --data project_name=web-me --data 'stacks=[ts]' --data ts_kind=web-app --data user_data=browser . "$PROJ"
           sed -i "s|^_src_path: .*|_src_path: $GITHUB_WORKSPACE|" "$PROJ/.copier-answers.yml"
           printf '# Product\n\nThis app wrote its own.\n' >"$RUNNER_TEMP/PRODUCT.md"
@@ -660,7 +662,7 @@ jobs:
           rm "$PROJ/tests/e2e/reflow.spec.ts"
           git -C "$PROJ" add -A
           git -C "$PROJ" commit -qm scaffold
-          uvx "copier@$COPIER_VERSION" update --vcs-ref=HEAD --defaults --conflict rej "$PROJ"
+          uvx --exclude-newer "1 week" "copier@$COPIER_VERSION" update --vcs-ref=HEAD --defaults --conflict rej "$PROJ"
           test -z "$(find "$PROJ" -name '*.rej' -print -quit)"
           cmp "$RUNNER_TEMP/PRODUCT.md" "$PROJ/PRODUCT.md"
           cmp "$RUNNER_TEMP/DESIGN.md" "$PROJ/DESIGN.md"
@@ -912,7 +914,7 @@ jobs:
 
       - name: scaffold
         run: |
-          uvx "copier@$COPIER_VERSION" copy --vcs-ref=HEAD --defaults --overwrite \
+          uvx --exclude-newer "1 week" "copier@$COPIER_VERSION" copy --vcs-ref=HEAD --defaults --overwrite \
             --data project_name=ci-fullstack --data 'stacks=[python,ts,docker]' \
             --data python_kind=web-service --data python_dir=api --data ts_dir=web \
             --data app_port=9000 . "$RUNNER_TEMP/proj"
@@ -1182,12 +1184,76 @@ jobs:
         working-directory: ${{ runner.temp }}/proj
         run: uv sync && uv run pytest
 
+  scripts-coverage:
+    # Coverage of this repo's own scripts, uploaded as the generated python.yml and ts.yml do.
+    name: script coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - *checkout
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
+
+      # The check-level hook's dependencies, so the pins live in one place.
+      - name: check_level.py tests
+        run: |
+          set -euo pipefail
+          deps=$(sed -n 's/^ *additional_dependencies: \[\(jsonschema.*pytest.*\)\]$/\1/p' .pre-commit-config.yaml | tr -d ' ')
+          test -n "$deps"
+          IFS=, read -ra pins <<<"$deps"
+          uv run --no-project --exclude-newer "1 week" "${pins[@]/#/--with=}" --with "pytest-cov==$PYTEST_COV_VERSION" \
+            pytest -q --cov=scripts --cov-report=xml:coverage.xml scripts/test_check_level.py
+
+      - id: chooser-node
+        run: |
+          node=$(scripts/pin.sh node_version)
+          test -n "$node"
+          echo "node=$node" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.chooser-node.outputs.node }}
+          package-manager-cache: false
+
+      - name: chooser tests
+        run: >-
+          node --test --experimental-test-coverage
+          --test-reporter=spec --test-reporter-destination=stdout
+          --test-reporter=lcov --test-reporter-destination=lcov.info
+          scripts/test-chooser.mjs
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scripts-coverage
+          path: |
+            coverage.xml
+            lcov.info
+          if-no-files-found: error
+          retention-days: 7
+
+      # Fork pull requests and a repo without the secret get no token: say so instead of a failed upload.
+      - id: codecov
+        env:
+          HAS_TOKEN: ${{ secrets.CODECOV_TOKEN != '' }}
+        run: |
+          if [ "$HAS_TOKEN" = true ]; then
+            echo "upload=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Codecov upload skipped::no CODECOV_TOKEN secret; the reports are in the scripts-coverage artifact"
+          fi
+      - if: steps.codecov.outputs.upload == 'true'
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage.xml,lcov.info
+
   ok:
     # The one ci check the main ruleset requires (with DCO sign-off, its own workflow),
     # so jobs and matrix rows can change without touching repo settings. always(): a skipped job must fail it.
     name: ci ok
     if: always()
-    needs: [hooks, renovate, python, python-windows, render, render-refusals, render-checks, update, typescript, rust, go, fullstack]
+    needs: [hooks, renovate, python, python-windows, render, render-refusals, render-checks, update, typescript, rust, go, fullstack, scripts-coverage]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

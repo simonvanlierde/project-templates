@@ -6,15 +6,11 @@ Notes for coding agents working on this Copier template. `just` lists the comman
   copy as they are. The questions and validators are in `copier.yml`.
 - Test a change by rendering it: `just check` runs the git hooks and
   `scripts/check-render.sh`, which renders every answer set with `--vcs-ref=HEAD`
-  (uncommitted edits included). A new question, answer or file adds a render to
-  `scripts/render/cases.sh` and its checks to that area's file in `scripts/render/`.
-  cases.sh renders first; every other area reads only the cases renders, so it runs
-  alone, again on the same output, or in any `render-checks` group in ci.yml. An area
-  builds or edits only in its own copy of a render, never in the render itself; each
-  check-render.sh run first removes what earlier runs left beside the cases renders. A new
-  area goes into `all_areas` and one ci.yml group; the refusals area checks the two agree.
-- The cases area tags HEAD only in a private clone under OUT, so cases runs share no ref:
-  they can overlap in one worktree or many, and a `git fetch` cannot break them.
+  (uncommitted edits included). A new question, answer or file follows the "Add a
+  question" checklist in `DEVELOPMENT.md`. `ARCHITECTURE.md` describes the render areas
+  and the rules a new area follows.
+- Cases runs share no ref, so they can overlap in one worktree or many, and a `git fetch`
+  cannot break them. Give each run a new output directory.
 - A render from an untagged commit records your local path as `_src_path`. Render a
   real project from a pushed tag.
 - Every change that projects should receive goes in `CHANGELOG.md` under `[Unreleased]`,

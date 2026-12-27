@@ -181,8 +181,16 @@ repos:
         language: python
         files: ^(levels\.toml|docs/levels\.md|CHANGELOG\.md|scripts/levels_doc\.py)$
         pass_filenames: false
+      - id: levels-doc-tests
+        name: levels_doc.py tests
+        entry: pytest -q scripts/test_levels_doc.py
+        language: python
+        additional_dependencies: [pytest==9.2.0]
+        files: ^scripts/(levels_doc|test_levels_doc)\.py$
+        pass_filenames: false
 
-  # Every question has a row in docs/usage.md; README and the chooser create the same directory.
+  # Every question has a row in docs/usage.md; README and the chooser create the same directory;
+  # DEVELOPMENT.md names the tools; ARCHITECTURE.md names every render area and real paths.
   - repo: local
     hooks:
       - id: doc-facts
@@ -190,8 +198,19 @@ repos:
         entry: python scripts/check_doc_facts.py
         language: python
         additional_dependencies: [pyyaml==6.0.3]
-        files: ^(copier\.yml|README\.md|docs/(usage|choose)\.md|scripts/check_doc_facts\.py)$
+        files: ^(copier\.yml|README\.md|DEVELOPMENT\.md|ARCHITECTURE\.md|docs/(usage|choose)\.md|scripts/(check_doc_facts\.py|check-render\.sh))$
         pass_filenames: false
+
+  # Copier's dependencies resolve at run time, on a host with the maintainer's credentials:
+  # wait a week for new releases, as `just docs` and the generated copier-update do. Per call,
+  # not UV_EXCLUDE_NEWER, which would override each render's own exclude-newer.
+  - repo: local
+    hooks:
+      - id: copier-release-age
+        name: uvx copier calls pass --exclude-newer "1 week"
+        entry: '^(?!.*exclude-newer).*\buvx\b.*\bcopier(@|\$\{|"?\s+(copy|update|recopy)\b)'
+        language: pygrep
+        files: ^(scripts/|\.github/workflows/|justfile$|DEVELOPMENT\.md$)
 
   # check_level.py's tests, on small repos it writes to a temp dir.
   - repo: local

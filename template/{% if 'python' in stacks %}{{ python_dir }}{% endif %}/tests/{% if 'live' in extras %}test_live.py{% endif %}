@@ -1,0 +1,13 @@
+"""Tests against the real services the other tests fake: replace with your own.
+
+Marked live, so `pytest` and `just py-check` skip them. `just py-live` runs them, and so
+does live.yml every week, which opens an issue when one fails.
+"""
+
+import pytest
+
+
+@pytest.mark.live
+def test_service_answers() -> None:
+    """Call a real service the project depends on, and check the answer has the shape the fakes assume."""
+    pytest.skip("no live test yet")

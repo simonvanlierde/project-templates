@@ -29,6 +29,10 @@
     "rust",
     "go",
     "docker",
-    "dependency updates"
+    "dependency updates",
+    "copier-template",
+    "scaffolding",
+    "uv",
+    "github actions"
   ]
 }

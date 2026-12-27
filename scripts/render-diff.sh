@@ -33,7 +33,7 @@ copier_version=$(sed -n 's/^ *COPIER_VERSION: *//p' .github/workflows/ci.yml)
 export repo copier_version out
 # One render: SIDE REF CASE ANSWERS_FILE. A full SHA is a ref copier accepts; HEAD adds dirty edits.
 render_one() {
-  uvx --quiet "copier@$copier_version" copy --defaults --overwrite --quiet \
+  uvx --quiet --exclude-newer "1 week" "copier@$copier_version" copy --defaults --overwrite --quiet \
     --data-file "$4" --vcs-ref="$2" "$repo" "$out/$1/$3" >"$out/logs/$1-$3.log" 2>&1 ||
     {
       echo "render-diff: $1 render of $3 failed, see $out/logs/$1-$3.log" >&2

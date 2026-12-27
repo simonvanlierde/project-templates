@@ -12,7 +12,7 @@ name: ts release
 # dispatch an edited copy of this workflow and publish from it.
 #
 # The package must already exist on npm: trusted publishing cannot create it, so
-# publish the first version manually (`pnpm publish`). npm adds the provenance
+# publish the scaffold as 0.0.0 by hand first (.github/first-release.md has the steps). npm adds the provenance
 # attestation itself over OpenID Connect (OIDC). There is no --provenance flag.
 #
 # The build job re-runs the full suite because a release tag can point at any
@@ -120,6 +120,11 @@ jobs:
       # Lints the tarball that is uploaded: exports map, types resolution, and what
       # `files` actually included. ts.yml runs the same check on each pull request.
       - run: pnpm exec publint dist-pack/*.tgz
+
+      # Every file .github/npm-contents.txt promises, before upload.
+      - name: check the package contents
+        run: |
+          "$GITHUB_WORKSPACE/.github/scripts/check-package-contents.sh" "$GITHUB_WORKSPACE/.github/npm-contents.txt" dist-pack/*.tgz
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

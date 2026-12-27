@@ -8,7 +8,7 @@ date: {{ '%Y-%m-%d' | strftime }}
 ## Context and Problem Statement
 
 {{ project_name }} needs a build, checks, CI and release steps for
-{%- if stacks %} {{ stacks | join(', ') }}{% else %} its docs{% endif %}. Writing them by hand
+{{- ' ' ~ stacks | join(', ') }}. Writing them by hand
 costs a day and drifts from the other projects that solve the same problems.
 
 ## Considered Options

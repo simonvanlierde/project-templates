@@ -30,8 +30,7 @@ bg "${copier[@]}" --vcs-ref=HEAD \
 # up-paths. The rust crate and go module are the binary kind. Render a has the
 # libraries. All publish flags on, so the release workflows could collide and
 # docker.yml renders its push job. Codecov is on here and in d. The only
-# one with the mutation extra, which the ts library (stryker) is the first to show. The
-# only level=minimal render.
+# one with the mutation extra, which the ts library (stryker) is the first to show.
 bg "${copier[@]}" --vcs-ref=HEAD \
   --data 'extras=[codecov,codspeed,profiling,cold_install,mutation]' --data project_name=mono-me --data 'stacks=[python,ts,rust,go,docker]' \
   --data python_dir=api --data ts_dir=apps/web \
@@ -52,8 +51,9 @@ bg "${copier[@]}" --vcs-ref=HEAD \
 # only one with Renovate, and the only web-app: Preact, nested, so the e2e job's
 # paths are audited with the rest. Its user_data answer is the one that adds terms.md.
 # It also has the static site, so both kinds of preview share one retire workflow.
+# The only render with the live extra: its tests and weekly workflow run from pipe.
 d_args=(
-  --data 'extras=[codecov,cold_install,platforms]' --data project_name=pipe-me --data 'stacks=[python,ts,docker]'
+  --data 'extras=[codecov,cold_install,platforms,live]' --data project_name=pipe-me --data 'stacks=[python,ts,docker]'
   --data python_kind=data-pipeline --data python_dir=pipe --data license=Apache-2.0
   --data ts_dir=web --data ts_kind=web-app --data web_framework=preact --data user_data=accounts
   --data dependency_bot=renovate
@@ -101,9 +101,11 @@ grep -q 'project edit' "$out/d/web/PRODUCT.md"
 
 # h: a go library named like the Example file. The unit test must not share its path
 # with example_test.go, which a project_name of `example` would otherwise claim. The
-# only community-level render, and the docs site without an API reference.
-"${copier[@]}" --vcs-ref=HEAD \
-  --data 'extras=[docs_site,cold_install]' --data project_name=example --data 'stacks=[go]' --data level=community . "$out/h"
+# only community-level render without a published package, and the docs site without an
+# API reference. Its description reaches the package comment.
+h_args=(--data 'extras=[docs_site,cold_install]' --data project_name=example --data 'stacks=[go]' --data level=community
+  --data 'project_description=An example library')
+"${copier[@]}" --vcs-ref=HEAD "${h_args[@]}" . "$out/h"
 # go.mod belongs to the project once written: `go mod tidy` rewrites it.
 echo '// project edit' >>"$out/h/go.mod"
 echo 'project edit' >>"$out/h/docs/index.md"
@@ -113,8 +115,7 @@ for f in GOVERNANCE.md docs/roadmap.md docs/assurance-case.md .github/allowed_si
   test -f "$out/h/$f"
   echo 'project edit' >>"$out/h/$f"
 done
-bg "${copier[@]}" --vcs-ref=HEAD \
-  --data 'extras=[docs_site,cold_install]' --data project_name=example --data 'stacks=[go]' --data level=community . "$out/h" >/dev/null
+bg "${copier[@]}" --vcs-ref=HEAD "${h_args[@]}" . "$out/h" >/dev/null
 
 # m: every stack a library, nested, with both extras, and the docs site with an API reference: mutation.yml and property.yml get a
 # job for each. a has libraries too but no extras, so it must render neither. Also the
@@ -162,28 +163,34 @@ bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site]' --data project_name
 # decision_records passed with --data must not read as an update.
 # sp: a Python library that picks it has no API reference. zt: a TypeScript repo picks Zensical,
 # and zs, its twin, keeps the default: Starlight beside a package at the root. st and zt answer
-# robots_txt=true, without which a docs site under /<repo>/ gets no robots.txt.
+# robots_txt=true, without which a docs site under /<repo>/ gets no robots.txt. zs has the
+# Starlight render's description.
 bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=star-me --data 'stacks=[rust]' \
   --data decision_records=true --data robots_txt=true . "$out/st"
 bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=sp-me --data 'stacks=[python]' \
   --data docs_engine=starlight . "$out/sp"
 bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=zt-me --data 'stacks=[ts]' \
   --data docs_engine=zensical --data robots_txt=true . "$out/zt"
-bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=zs-me --data 'stacks=[ts]' . "$out/zs"
+bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=zs-me --data 'stacks=[ts]' \
+  --data 'project_description=A Starlight site' . "$out/zs"
 # cr: a Compose-only repo with Starlight docs and Renovate, so only its docs give it
-# advisories.yml.
+# advisories.yml. At the community level, its assurance case names that scan.
 bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site]' --data project_name=cr-me --data 'stacks=[docker]' \
-  --data docs_engine=starlight --data dependency_bot=renovate . "$out/cr"
+  --data docs_engine=starlight --data dependency_bot=renovate --data level=community . "$out/cr"
 # r and t: a Rust and a TypeScript library alone, so each gets the citation files with
 # only its own manifest beside them, and t's hooks run through pnpm. Both have the
 # static site: r the plain one, t the Astro one beside a package at the root.
 r_args=(--data project_name=crate-me --data 'stacks=[rust]' --data site=plain)
 bg "${copier[@]}" --vcs-ref=HEAD "${r_args[@]}" . "$out/r"
-# publish_to_crates: a binary at the root (cb) and a library in a subdirectory (cl).
+# publish_to_crates: a binary at the root (cb) and a library in a subdirectory (cl). cb is
+# the community-level render with a published package, cl the citable one whose author
+# has a single name.
 bg "${copier[@]}" --vcs-ref=HEAD --data project_name=crates-bin --data 'stacks=[rust]' --data rust_kind=binary \
-  --data project_description='A binary crate' --data license=MIT --data publish_to_crates=true . "$out/cb"
+  --data project_description='A binary crate' --data license=MIT --data publish_to_crates=true \
+  --data level=community . "$out/cb"
 bg "${copier[@]}" --vcs-ref=HEAD --data project_name=crates-lib --data 'stacks=[rust]' --data rust_kind=library \
-  --data rust_dir=crates/lib --data project_description='A library crate' --data license=MIT --data publish_to_crates=true . "$out/cl"
+  --data rust_dir=crates/lib --data project_description='A library crate' --data license=MIT --data publish_to_crates=true \
+  --data author_name=Lovelace . "$out/cl"
 # cn: crates.io beside npm. rust-release.yml makes the GitHub release; ts-release.yml makes none.
 bg "${copier[@]}" --vcs-ref=HEAD --data project_name=crates.npm --data 'stacks=[ts,rust]' --data ts_kind=library --data rust_kind=library \
   --data publish_to_npm=true --data project_description='A library on npm and crates.io' --data license=MIT --data publish_to_crates=true . "$out/cn"
@@ -219,10 +226,10 @@ done
 echo '// project edit' >>"$out/y/site/astro.config.mjs"
 echo 'project edit' >>"$out/y/site/package.json"
 bg "${copier[@]}" --vcs-ref=HEAD "${y_args[@]}" . "$out/y" >/dev/null
-# hush-plain and hush-astro: a site in a private repo, with a description that needs
-# escaping in HTML.
+# hush-plain and hush-astro: a site in a private repo, with a name long enough to wrap on the
+# social card and a description that needs escaping in HTML.
 for s in plain astro; do
-  bg "${copier[@]}" --vcs-ref=HEAD --data project_name=hush-me --data 'stacks=[python]' \
+  bg "${copier[@]}" --vcs-ref=HEAD --data project_name=my-long-research-pipeline-name --data 'stacks=[python]' \
     --data 'project_description=Tidies "<b>" tags & more' \
     --data public=false --data site=$s . "$out/hush-$s" >/dev/null
 done
@@ -296,8 +303,9 @@ bg "${copier[@]}" --vcs-ref=HEAD \
   --data project_name=compose-me --data 'stacks=[docker]' \
   --data author_email=1+ada@users.noreply.github.com . "$out/compose"
 c=$out/compose
+# compose-site is the community-level render with no advisory scan.
 "${copier[@]}" --vcs-ref=HEAD --data project_name=compose-site --data 'stacks=[docker]' \
-  --data site=plain . "$out/compose-site" 2>"$out/compose-site.log" || {
+  --data site=plain --data level=community . "$out/compose-site" 2>"$out/compose-site.log" || {
   cat "$out/compose-site.log" >&2
   exit 1
 }
@@ -407,6 +415,8 @@ if [ -n "${CI:-}" ] || { command -v just >/dev/null && docker info >/dev/null 2>
   # A project whose file is compose.yml needs no symlink: Compose finds it itself.
   git -C "$out/compose-site" mv compose.yaml compose.yml
   (cd "$out/compose-site" && just docker-check)
+else
+  echo "check-render: skipped the Compose .env checks (needs just and a running Docker)" >&2
 fi
 # down removes the containers of an overlay dropped from COMPOSE_FILE; docker-check keeps Compose's own file lookup.
 grep -qxF '    docker compose down --remove-orphans' "$out/compose/just/docker.just"
@@ -437,9 +447,10 @@ grep -qF 'name: refuse a tag that differs from package.json' "$out/pw/.github/wo
 grep -qF 'web/package.json is at $app, not' "$out/pw/.github/workflows/python-release.yml"
 
 # rsren: Rust with Renovate. Cargo has no release-age cutoff, so its relock gets its own
-# branch that waits for review, and the uv and pnpm relocks still merge themselves.
+# branch that waits for review, and the uv and pnpm relocks still merge themselves. Also
+# the Rust render without a license, and CodSpeed for Rust alone.
 "${copier[@]}" --vcs-ref=HEAD --data project_name=rs-renovate --data 'stacks=[rust]' \
-  --data dependency_bot=renovate . "$out/rsren" >/dev/null 2>&1
+  --data dependency_bot=renovate --data license=none --data 'extras=[codspeed]' . "$out/rsren" >/dev/null 2>&1
 uv run --no-project --with json5 python - "$out/rsren/renovate.json5" "$out/d/renovate.json5" <<'PY'
 import json5, sys
 rust, other = (json5.load(open(p)) for p in sys.argv[1:])
@@ -499,9 +510,11 @@ bg "${copier[@]}" --vcs-ref=HEAD --data project_name=agl-me --data 'stacks=[pyth
 # gpl: a TypeScript stack under the GPL, whose check refuses the AGPL (agl accepts it).
 bg "${copier[@]}" --vcs-ref=HEAD --data project_name=gpl-me --data 'stacks=[python,ts]' \
   --data license=GPL-3.0-or-later . "$out/gpl" >/dev/null
-# j: a private web app, so its legal pages must not link a repo visitors can't open.
+# j: a private web app, so its legal pages must not link a repo visitors can't open, not
+# even the license it names. React under a path of a custom domain.
 bg "${copier[@]}" --vcs-ref=HEAD --data project_name=private-web --data 'stacks=[ts]' \
-  --data ts_kind=web-app --data user_data=browser --data public=false . "$out/j"
+  --data ts_kind=web-app --data user_data=browser --data public=false --data license=MIT \
+  --data site_url=https://example.org/private-web/ . "$out/j"
 # s: a name ending in `.`, which the slug drops: `app-.example-org.workers.dev` is no hostname.
 bg "${copier[@]}" --vcs-ref=HEAD --data project_name=app. --data 'stacks=[ts]' \
   --data ts_kind=web-app --data user_data=browser . "$out/s"
@@ -510,11 +523,12 @@ bg "${copier[@]}" --vcs-ref=HEAD --data project_name=edge-me --data 'stacks=[ts]
   --data ts_kind=web-app --data user_data=nothing --data worker=true \
   --data site_url=https://app.example.org/ --data public_data=true . "$out/wk"
 # cfp and cfa: the site on a Worker instead of Pages. cfp is the plain one with the Worker
-# script and a custom domain; cfa the Astro one at its default workers.dev address.
+# script and a custom domain; cfa the Astro one at its default workers.dev address, beside
+# a TypeScript package whose package.json pins pnpm for the deploy.
 bg "${copier[@]}" --vcs-ref=HEAD --data project_name=cf-me --data 'stacks=[python]' \
   --data site=plain --data site_host=cloudflare --data worker=true \
   --data site_url=https://demo.example.org --data public_data=true . "$out/cfp"
-bg "${copier[@]}" --vcs-ref=HEAD --data project_name=cfa-me --data 'stacks=[python]' \
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=cfa-me --data 'stacks=[python,ts]' \
   --data site=astro --data site_host=cloudflare . "$out/cfa"
 # dp: a data-pipeline at the root, whose python.yml ends on the revisions job's `run:` block.
 bg "${copier[@]}" --vcs-ref=HEAD --data project_name=dp-me --data 'stacks=[python]' \
@@ -529,26 +543,33 @@ bg "${copier[@]}" --vcs-ref=HEAD --data project_name=dpn-me --data 'stacks=[pyth
 # footer copyright as raw HTML, so the name is escaped and no " · none" follows it.
 bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site]' --data project_name=zn-me --data 'stacks=[python]' \
   --data license=none --data 'author_name=Ada <b> & Co' . "$out/zn"
-# nw: a nested web app beside the docs site, the allowed twin of the root-web-app refusal.
+# nw: a nested web app beside the docs site, the allowed twin of the root-web-app refusal,
+# with the Worker script.
 bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=nw-me --data 'stacks=[ts]' \
-  --data ts_kind=web-app --data ts_dir=web --data web_framework=preact --data user_data=nothing . "$out/nw"
+  --data ts_kind=web-app --data ts_dir=web --data web_framework=preact --data user_data=nothing \
+  --data worker=true . "$out/nw"
 # cfd: a site on a Worker leaves GitHub Pages to the docs site.
 bg "${copier[@]}" --vcs-ref=HEAD --data 'extras=[docs_site,cold_install]' --data project_name=cfd-me --data 'stacks=[python]' \
   --data site=plain --data site_host=cloudflare . "$out/cfd"
 
-# sv: a Svelte web app at the root, which replaces the React starter files.
+# sv: a Svelte web app at the root, which replaces the React starter files, under a path.
 bg "${copier[@]}" --vcs-ref=HEAD --data project_name=svelte-me --data 'stacks=[ts]' \
   --data ts_kind=web-app --data web_framework=svelte --data user_data=accounts \
-  --data 'project_description=A small {demo}' . "$out/sv"
+  --data 'project_description=A small {demo}' --data site_url=https://example.org/svelte-me/ . "$out/sv"
 # svr: the Svelte app with Renovate, which holds TypeScript below 7 as Dependabot does in sv.
+# The web app without a license, whose privacy page then claims no free-software terms.
 bg "${copier[@]}" --vcs-ref=HEAD --data project_name=svelte-renovate --data 'stacks=[ts]' \
   --data ts_kind=web-app --data web_framework=svelte --data user_data=nothing \
-  --data dependency_bot=renovate . "$out/svr"
+  --data dependency_bot=renovate --data license=none . "$out/svr"
 
 # wp: a nested web app under a two-segment path on a custom domain, which production
-# routes to the Worker in place of --domain, with public data under that path.
-bg "${copier[@]}" --vcs-ref=HEAD --data project_name=path-me --data 'stacks=[ts]' \
+# routes to the Worker in place of --domain, with public data under that path. A nested
+# binary crate beside it publishes to crates.io, so rust-release.yml checks the app's version
+# and builds the binaries in the crate's directory.
+bg "${copier[@]}" --vcs-ref=HEAD --data project_name=path-me --data 'stacks=[ts,rust]' \
   --data ts_kind=web-app --data ts_dir=web --data web_framework=preact --data user_data=nothing \
+  --data rust_kind=binary --data rust_dir=crates/cli --data publish_to_crates=true \
+  --data 'project_description=Tools under a path' \
   --data site_url=https://example.org/tools/path-me/ --data public_data=true . "$out/wp"
 bg_wait
 # A public repo without an open-source license is also outside the badge scope.

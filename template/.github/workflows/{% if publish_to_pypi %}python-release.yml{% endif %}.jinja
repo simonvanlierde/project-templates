@@ -108,6 +108,15 @@ jobs:
 
       - run: uv build
 
+      # Every file .github/wheel-contents.txt and sdist-contents.txt promise, before upload.
+      - name: check the package contents
+        run: |
+          set -uo pipefail
+          status=0
+          "$GITHUB_WORKSPACE/.github/scripts/check-package-contents.sh" "$GITHUB_WORKSPACE/.github/wheel-contents.txt" dist/*.whl || status=1
+          "$GITHUB_WORKSPACE/.github/scripts/check-package-contents.sh" "$GITHUB_WORKSPACE/.github/sdist-contents.txt" dist/*.tar.gz || status=1
+          exit "$status"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
@@ -304,6 +313,17 @@ jobs:
           name: sbom-attestation
           overwrite: true # a re-run of this job uploads it again
           path: {% raw %}${{ steps.attest-sbom.outputs.bundle-path }}{% endraw %}
+      # PyPI keeps what it takes, so check the signer and tag before the upload, not only after it.
+      - name: verify attestations before publishing
+        env:
+          GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
+          GH_REPO: {% raw %}${{ github.repository }}{% endraw %}
+          BUNDLE: {% raw %}${{ steps.attest.outputs.bundle-path }}{% endraw %}
+        run: |-
+          set -euo pipefail
+          for file in dist/*; do
+            gh attestation verify "$file" --repo "$GH_REPO" --bundle "$BUNDLE" --signer-workflow "$GH_REPO/.github/workflows/python-release.yml" --source-ref "$GITHUB_REF"
+          done
       # A file PyPI already has must be this build's: skip-existing below would pass over a
       # different one. Re-run only the failed job, since a new build of the same tag can differ.
       - name: refuse a file PyPI has with other content

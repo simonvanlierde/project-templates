@@ -162,7 +162,7 @@ grep -qxF '        run: docker run --rm "$TAG"' c/.github/workflows/docker.yml
 # shellcheck disable=SC2016 # the same literal
 smoke_d=$(sed -n 's/^        run: docker run --rm "$TAG" //p' d/.github/workflows/docker.yml | sort -u)
 test "$smoke_d" = 'pipe-me status'
-if [ -n "${CI:-}" ] || docker compose version >/dev/null 2>&1; then
+if [ -n "${CI:-}" ] || docker info >/dev/null 2>&1; then
   for r in a b c d; do docker compose -f "$r/compose.yaml" config -q; done
   # The pipeline image builds and passes docker.yml's smoke test.
   img="$out/d-image"
@@ -176,6 +176,8 @@ if [ -n "${CI:-}" ] || docker compose version >/dev/null 2>&1; then
   docker run --rm "$tag" $smoke_d || rc=$?
   docker rmi -f "$tag" >/dev/null
   test "$rc" -eq 0
+else
+  echo "check-render: skipped the Compose config and pipeline image checks (needs a running Docker)" >&2
 fi
 # Every workflow that publishes from a tag checks it against .github/allowed_signers on the
 # default branch, and every render that has one gets that file. e renders the last commit,
