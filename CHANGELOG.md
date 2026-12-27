@@ -60,6 +60,7 @@ Upgrade steps:
 
 ### Fixed
 
+- A Starlight docs build installs without a peer dependency warning again. `@astrojs/mdx` 8.2.0 wants `@astrojs/markdown-satteri` 0.5, which no Starlight release takes yet, so `docs-site/pnpm-workspace.yaml` holds `@astrojs/mdx` at 8.1.6.
 - `tag-release.sh` checks the version's CHANGELOG section with `release-notes.sh`, as the release workflow does, so a heading with no entries stops before the tag is made. It used to pass, and the workflow failed after the tag was public. With no `CHANGELOG.md` on main it now says so.
 - `just release X.Y.Z` refuses a `CHANGELOG.md` that already has a hand-written `## [X.Y.Z]` heading without a date. It used to cut `[Unreleased]` into a second, dated `X.Y.Z` section above it.
 - A published Python, npm or Rust package in a subdirectory ships its own LICENSE, and npm and Rust ones a README. The release tools read only the package's directory, so these packages went out without them.
