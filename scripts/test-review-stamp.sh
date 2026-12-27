@@ -55,5 +55,13 @@ git tag v0.1.0
 echo b >a.txt
 git commit -q -am 'after the stamp'
 git tag v0.2.0
-expect 1 'the release review stamp names no commit: review the whole release (git diff v0.1.0 HEAD) again, then run just review-stamp and merge it' --check HEAD
+expect 1 'the tree changed after the release review, and its stamp names no commit: review the whole release (git diff v0.1.0 HEAD) again, then run just review-stamp and merge it' --check HEAD
+# One with a commit line names that commit, and how to get it.
+stamped=$(git rev-parse HEAD)
+printf '%s\n%s\n' "$(bash "$script")" "$stamped" >.github/release-review
+git commit -q -am 'stamp'
+expect 0 '' --check HEAD
+echo c >a.txt
+git commit -q -am 'after the stamp'
+expect 1 "the tree changed after the release review: run git fetch origin $stamped, review git diff $stamped HEAD, then run just review-stamp and merge it" --check HEAD
 echo "review-stamp.sh tests passed"

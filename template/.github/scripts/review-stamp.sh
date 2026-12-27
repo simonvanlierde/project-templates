@@ -50,8 +50,9 @@ stamped=$(sed -n 2p <<<"$reviewed")
 if [ -z "$stamped" ]; then
   # From the parent, since a release workflow checks a commit that already has the new tag.
   prev=$(git describe --tags --abbrev=0 --match 'v*' "$rev^" 2>/dev/null) || prev=
-  echo "the release review stamp names no commit: review the whole release${prev:+ (git diff $prev $rev)} again, then run just review-stamp and merge it" >&2
+  echo "the tree changed after the release review, and its stamp names no commit: review the whole release${prev:+ (git diff $prev $rev)} again, then run just review-stamp and merge it" >&2
   exit 1
 fi
-echo "the tree changed after the release review: review git diff $stamped $rev, then run just review-stamp and merge it" >&2
+# A squash merge leaves that commit off main, so a fresh clone has to fetch it by id.
+echo "the tree changed after the release review: run git fetch origin $stamped, review git diff $stamped $rev, then run just review-stamp and merge it" >&2
 exit 1

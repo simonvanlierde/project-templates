@@ -190,12 +190,12 @@ cp -R k "$rel/w"
   git commit -q -s -am 'docs: change after the review'
   git push -q origin main
   (! just release 0.1.0 >release.log 2>&1)
-  grep -qxF "the tree changed after the release review: review git diff $stamped $(git rev-parse HEAD), then run just review-stamp and merge it" release.log
+  grep -qxF "the tree changed after the release review: run git fetch origin $stamped, review git diff $stamped $(git rev-parse HEAD), then run just review-stamp and merge it" release.log
   # The release workflow runs the same check on its shallow checkout of a tag pushed by hand.
   rm -rf "$rel/shallow"
   git clone -q --depth 1 "file://$rel/origin.git" "$rel/shallow"
   (cd "$rel/shallow" && ! .github/scripts/review-stamp.sh --check HEAD) >release.log 2>&1
-  grep -qxF "the tree changed after the release review: review git diff $stamped HEAD, then run just review-stamp and merge it" release.log
+  grep -qxF "the tree changed after the release review: run git fetch origin $stamped, review git diff $stamped HEAD, then run just review-stamp and merge it" release.log
   # A stamp squash-merged onto a main that moved carries the other change in its own
   # commit, which the diff from the stamped commit shows.
   stamped=$(git rev-parse HEAD)
@@ -204,13 +204,13 @@ cp -R k "$rel/w"
   git commit -q -s -am 'chore: record the release review (#2)'
   git push -q origin main
   (! just release 0.1.0 >release.log 2>&1)
-  grep -qxF "the tree changed after the release review: review git diff $stamped $(git rev-parse HEAD), then run just review-stamp and merge it" release.log
+  grep -qxF "the tree changed after the release review: run git fetch origin $stamped, review git diff $stamped $(git rev-parse HEAD), then run just review-stamp and merge it" release.log
   # A stamp made before it recorded its commit names no diff to review.
   .github/scripts/review-stamp.sh HEAD~1 >.github/release-review
   git commit -q -s -am 'chore: record the release review'
   git push -q origin main
   (! just release 0.1.0 >release.log 2>&1)
-  grep -qxF "the release review stamp names no commit: review the whole release again, then run just review-stamp and merge it" release.log
+  grep -qxF "the tree changed after the release review, and its stamp names no commit: review the whole release again, then run just review-stamp and merge it" release.log
   just review-stamp >/dev/null
   # A stamp the check refuses is written again, also when its hash still matches.
   printf '%s\nmain\n' "$(sed -n 1p .github/release-review)" >.github/release-review
