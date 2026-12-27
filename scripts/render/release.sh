@@ -723,6 +723,7 @@ for render, workflow, build, artifact in cases:
             (work / "dist").mkdir()
             for name in ("index.js", "index.d.ts", "main.js"):
                 (work / "dist" / name).write_text("export {};\n")
+            (work / "dist-pack").mkdir()  # npm pack, unlike pnpm, does not create it
             made = subprocess.run(pack, cwd=work, env=env, capture_output=True, text=True)
             assert made.returncode == 0, (render, made)
         else:
